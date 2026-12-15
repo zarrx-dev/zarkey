@@ -4,7 +4,7 @@ import { Group } from "../../components/group";
 import { SettingRow } from "../../components/setting-row";
 import { SiteTile } from "../../components/site-tile";
 import { sans, type Theme, useStyles } from "../../theme";
-import { appBuild, appVersion } from "./app-info";
+import { appBuild, appCommit, appVersion } from "./app-info";
 import { Body, PageFrame } from "./page-frame";
 
 export const licences: {
@@ -37,7 +37,9 @@ export function AboutScreen() {
           <SettingRow
             icon="info"
             title="Version"
-            value={build ? `${appVersion()}, build ${build}` : appVersion()}
+            value={[appVersion(), build && `(${build})`, appCommit()]
+              .filter(Boolean)
+              .join(" ")}
             noChevron
           />
           <SettingRow

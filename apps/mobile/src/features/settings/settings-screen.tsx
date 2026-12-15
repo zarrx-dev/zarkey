@@ -16,7 +16,7 @@ import {
 } from "../../lib/settings";
 import { timeAgo } from "../../lib/time-ago";
 import { gap, type ThemePreference } from "../../theme";
-import { appVersion } from "./app-info";
+import { appCommit, appVersion } from "./app-info";
 import { labelOf, lockSummary, vaultListOptions } from "./format";
 import { IconsSheet, iconsSummary } from "./icons-sheet";
 import { keysSummary, loadKeysInfo } from "./keys-data";
@@ -139,7 +139,9 @@ export function SettingsScreen() {
             <SettingRow
               icon="info"
               title="About"
-              value={`Version ${appVersion()}`}
+              value={["Version", appVersion(), appCommit()]
+                .filter(Boolean)
+                .join(" ")}
               onPress={() => router.push("/settings/about")}
             />
           </Group>

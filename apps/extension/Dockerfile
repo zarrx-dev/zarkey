@@ -1,13 +1,17 @@
 # Build context is the repo root:
-#   docker build -f apps/extension/Dockerfile --build-arg ZARKEY_EXT_VERSION=0.1.1 -t zarkey-extension:dev .
+#   docker build -f apps/extension/Dockerfile --build-arg ZARKEY_EXT_VERSION=0.1.0.1 \
+#     --build-arg ZARKEY_EXT_COMMIT=$(git rev-parse --short=7 HEAD) -t zarkey-extension:dev .
 #
 # Builds the extension, then serves it as a signed CRX plus an auto-update
 # manifest. The signing key (EXTENSION_KEY_B64) is read at start-up only.
+# .git is not in the build context, so the commit comes in as a build argument.
 
 FROM node:24-slim AS build
 ARG ZARKEY_EXT_VERSION
+ARG ZARKEY_EXT_COMMIT
 ENV CI=true \
-    ZARKEY_EXT_VERSION=${ZARKEY_EXT_VERSION}
+    ZARKEY_EXT_VERSION=${ZARKEY_EXT_VERSION} \
+    ZARKEY_EXT_COMMIT=${ZARKEY_EXT_COMMIT}
 RUN corepack enable
 WORKDIR /repo
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml .npmrc ./
