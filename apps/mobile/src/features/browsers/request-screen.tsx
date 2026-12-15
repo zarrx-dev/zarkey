@@ -1,0 +1,692 @@
+import {
+  decoyNumbers,
+  matchNumber,
+  type PairingKeys,
+  phoneOpenRequest,
+  type RequestKind,
+  sealAnswer,
+} from "@zarkey/protocol";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { moveTaskToBack } from "../../../modules/zarkey-keystore";
+import { currentCode } from "../../autofill/fill-values";
+import { Button } from "../../components/button";
+import { Group } from "../../components/group";
+import { ListRow } from "../../components/list-row";
+import { NumberChips } from "../../components/number-chips";
+import { RequestBlock } from "../../components/request-block";
+import { Result } from "../../components/result";
+import { Screen } from "../../components/screen";
+import { SearchBar } from "../../components/search-bar";
+import { TopBar } from "../../components/top-bar";
+import {
+  endBrowser,
+  listBrowsers,
+  markBrowserUsed,
+  readBrowserSecrets,
+  setBrowserClient,
+} from "../../lib/browsers";
+import { hostOfOrigin, matchDomain } from "../../lib/entry-match";
+import { describeEntry } from "../../lib/entry-path";
+import {
+  lastUsedFor,
+  noteLoginSent,
+  recentLoginFor,
+  setLastUsed,
+} from "../../lib/last-used";
+import { isEnded, timeLeftLabel } from "../../lib/pairing-time";
+import { dismissSignIn } from "../../lib/push";
+import {
+  fetchRequest,
+  postAnswer,
+  RelayRequestError,
+} from "../../lib/relay-client";
+import { useVault } from "../../lib/vault";
+import { sans, type Theme, useStyles } from "../../theme";
+import { UnlockGate } from "../vault/unlock-gate";
+import { VaultSearch } from "../vault/vault-list";
+import { type SignupDone, SignupStep } from "./signup-step";
+
+const REQUEST_SECONDS = 60;
+const CLOSE_AFTER_SENT_MS = 1500;
+const EXPIRED_REQUEST = "request expired";
+const SEARCH_RESULTS = 20;
+
+type Loaded = {
+  host: string;
+  browserName: string;
+  /** When the pairing ends (ms since the epoch); null or unset means never. */
+  expiresAt?: number | null;
+  relayUrl: string;
+  kind: RequestKind;
+  /** The username or email typed on the page; sign-up only. */
+  username?: string;
+  /** Request time in milliseconds, from the browser's clock. */
+  time: number;
+  pairing: PairingKeys;
+  numbers: number[];
+  correct: number;
+};
+
+type Outcome =
+  | { kind: "approved" }
+  | { kind: "created"; path: string; sent: boolean }
+  | { kind: "denied"; wrong: number | null }
+  | { kind: "expired" }
+  | { kind: "failed"; text: string };
+
+class NoCodeError extends Error {}
+
+const NOT_PAIRED = "This browser is not paired";
+
+function isPairingEnded(error: unknown): boolean {
+  return error instanceof RelayRequestError && error.code === "pairing_ended";
+}
+
+function isGone(error: unknown): boolean {
+  return (
+    error instanceof RelayRequestError &&
+    (error.status === 404 ||
+      error.status === 409 ||
+      error.status === 410 ||
+      error.code === "expired")
+  );
+}
+
+function nameOf(path: string): string {
+  return path.split("/").at(-1) ?? path;
+}
+
+/** Decrypts the chosen entry and sends the login or the code sealed. Rendered only while unlocked. */
+function Sender({
+  path,
+  loaded,
+  q,
+  onSent,
+  onFailed,
+}: {
+  path: string;
+  loaded: Loaded;
+  q: string;
+  onSent: () => void;
+  onFailed: (error: unknown) => void;
+}) {
+  const { read } = useVault();
+  const started = useRef(false);
+
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    const run = async () => {
+      const entry = await read(path);
+      let body: ReturnType<typeof sealAnswer>;
+      if (loaded.kind === "code") {
+        const code = currentCode(entry);
+        if (code === null) throw new NoCodeError();
+        body = sealAnswer(loaded.pairing, q, { status: "code", code });
+      } else {
+        body = sealAnswer(loaded.pairing, q, {
+          status: "approved",
+          username: entry.login?.trim() || nameOf(path),
+          password: entry.password,
+        });
+      }
+      await postAnswer(loaded.relayUrl, body);
+      markBrowserUsed(loaded.pairing.rid, Date.now(), loaded.host);
+    };
+    run().then(onSent, onFailed);
+  }, [read, path, loaded, q, onSent, onFailed]);
+
+  return null;
+}
+
+type AccountRowsProps = {
+  paths: string[];
+  tagged: string | null;
+  faded?: Set<string>;
+  highlight?: string;
+  onPick: (path: string) => void;
+};
+
+function AccountRows({
+  paths,
+  tagged,
+  faded,
+  highlight,
+  onPick,
+}: AccountRowsProps) {
+  const { height } = useWindowDimensions();
+  const styles = useStyles(makeStyles);
+  if (paths.length === 0) return null;
+  return (
+    <ScrollView
+      style={[styles.list, { maxHeight: height * 0.4 }]}
+      keyboardShouldPersistTaps="handled"
+    >
+      <Group>
+        {paths.map((path) => {
+          const shown = describeEntry(path);
+          const dim = faded?.has(path) ?? false;
+          return (
+            <ListRow
+              key={path}
+              title={nameOf(path)}
+              sub={path}
+              kind={shown.kind}
+              letters={shown.letters}
+              icon={{ path }}
+              highlight={highlight}
+              tag={path === tagged ? "Last used" : undefined}
+              note={dim ? "No code" : undefined}
+              faded={dim}
+              onPress={dim ? undefined : () => onPick(path)}
+            />
+          );
+        })}
+      </Group>
+    </ScrollView>
+  );
+}
+
+/** The sign-in request from a paired browser: number match, then the account to send. */
+export function RequestScreen() {
+  const router = useRouter();
+  const styles = useStyles(makeStyles);
+  const insets = useSafeAreaInsets();
+  const { q, rid, from } = useLocalSearchParams<{
+    q: string;
+    rid: string;
+    from?: string;
+  }>();
+  const { entries, reload } = useVault();
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [matched, setMatched] = useState(false);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState("");
+  const [noCode, setNoCode] = useState<Set<string>>(() => new Set());
+  const [now, setNow] = useState(() => Date.now());
+  const [signupBusy, setSignupBusy] = useState(false);
+  const chosenRef = useRef<string | null>(null);
+  chosenRef.current = chosen;
+
+  // Back one screen; opened by tapping a notification, also send the app to the background so the phone returns to the app the owner was in.
+  const fromNotification = from === "notification";
+  const close = useCallback(() => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/");
+    }
+    if (fromNotification) moveTaskToBack();
+  }, [router, fromNotification]);
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
+
+  useEffect(() => {
+    let active = true;
+    const run = async () => {
+      const browser = listBrowsers().find((b) => b.rid === rid);
+      if (!browser || !q) {
+        setOutcome({ kind: "failed", text: NOT_PAIRED });
+        return;
+      }
+      if (isEnded(browser, Date.now())) {
+        endBrowser(browser.rid, "time");
+        setOutcome({ kind: "failed", text: NOT_PAIRED });
+        return;
+      }
+      try {
+        const secrets = await readBrowserSecrets(browser);
+        const pairing: PairingKeys = {
+          pairKey: secrets.pairKey,
+          rid: browser.rid,
+          t: secrets.t,
+        };
+        const env = await fetchRequest(browser.relayUrl, q, rid, secrets.t);
+        const request = phoneOpenRequest(pairing, q, env);
+        if (!active) return;
+        setBrowserClient(browser.rid, request.client);
+        const correct = matchNumber(pairing.pairKey, q);
+        setLoaded({
+          host: hostOfOrigin(request.origin) ?? request.origin,
+          browserName: browser.browserName,
+          expiresAt: browser.expiresAt,
+          relayUrl: browser.relayUrl,
+          kind: request.kind,
+          username: request.username,
+          time: request.time,
+          pairing,
+          numbers: decoyNumbers(correct),
+          correct,
+        });
+      } catch (error) {
+        if (!active) return;
+        if (isPairingEnded(error)) {
+          endBrowser(browser.rid, "time");
+          setOutcome({ kind: "failed", text: NOT_PAIRED });
+        } else if (
+          isGone(error) ||
+          (error as Error).message === EXPIRED_REQUEST
+        ) {
+          setOutcome({ kind: "expired" });
+        } else if (error instanceof RelayRequestError) {
+          setOutcome({ kind: "failed", text: error.message });
+        } else {
+          setOutcome({
+            kind: "failed",
+            text: "This request could not be opened",
+          });
+        }
+      }
+    };
+    void run();
+    return () => {
+      active = false;
+    };
+  }, [q, rid]);
+
+  const active = loaded !== null && outcome === null;
+  const waiting = active && chosen === null && !signupBusy;
+
+  useEffect(() => {
+    if (!active) return;
+    const timer = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(timer);
+  }, [active]);
+
+  const seconds = loaded
+    ? Math.max(
+        0,
+        Math.min(
+          REQUEST_SECONDS,
+          Math.ceil((loaded.time + REQUEST_SECONDS * 1000 - now) / 1000),
+        ),
+      )
+    : null;
+
+  useEffect(() => {
+    if (waiting && seconds === 0) setOutcome({ kind: "expired" });
+  }, [waiting, seconds]);
+
+  // Once the request has ended (answered, denied, expired or gone), its notification goes too.
+  const ended = outcome !== null;
+  useEffect(() => {
+    if (ended && q) void dismissSignIn(q);
+  }, [ended, q]);
+
+  useEffect(() => {
+    const sentOk =
+      outcome?.kind === "approved" ||
+      (outcome?.kind === "created" && outcome.sent);
+    if (!sentOk) return;
+    const timer = setTimeout(close, CLOSE_AFTER_SENT_MS);
+    return () => clearTimeout(timer);
+  }, [outcome, close]);
+
+  // The accounts offered after the right number, the last used one first.
+  const list = useMemo(() => {
+    if (!loaded || !matched) return { paths: [] as string[], tagged: null };
+    const known = new Set(entries.map((e) => e.path));
+    const matches = matchDomain(
+      loaded.host,
+      entries.map((e) => e.path),
+    );
+    const remembered =
+      loaded.kind === "code"
+        ? (recentLoginFor(loaded.pairing.rid, loaded.host) ??
+          lastUsedFor(loaded.host))
+        : lastUsedFor(loaded.host);
+    const tagged = remembered && known.has(remembered) ? remembered : null;
+    const paths = tagged
+      ? [tagged, ...matches.filter((p) => p !== tagged)]
+      : matches;
+    return { paths, tagged };
+  }, [loaded, matched, entries]);
+
+  const found = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return [];
+    return entries
+      .map((e) => e.path)
+      .filter((path) => path.toLowerCase().includes(needle))
+      .slice(0, SEARCH_RESULTS);
+  }, [entries, query]);
+
+  const deny = (wrong: number | null) => {
+    if (!loaded || !q) return;
+    setOutcome({ kind: "denied", wrong });
+    try {
+      void postAnswer(
+        loaded.relayUrl,
+        sealAnswer(loaded.pairing, q, { status: "denied" }),
+      ).catch(() => undefined);
+    } catch {
+      // The request times out on its own.
+    }
+  };
+
+  const pick = (value: number) => {
+    if (!loaded) return;
+    if (value !== loaded.correct) {
+      deny(value);
+      return;
+    }
+    setMatched(true);
+  };
+
+  const onSent = useCallback(() => {
+    const path = chosenRef.current;
+    if (path && loaded) {
+      setLastUsed(loaded.host, path);
+      if (loaded.kind === "login") {
+        noteLoginSent(loaded.pairing.rid, loaded.host, path);
+      }
+    }
+    setChosen(null);
+    setOutcome({ kind: "approved" });
+  }, [loaded]);
+
+  const onFailed = useCallback(
+    (error: unknown) => {
+      if (error instanceof NoCodeError) {
+        const path = chosenRef.current;
+        if (path) setNoCode((prev) => new Set(prev).add(path));
+        setChosen(null);
+        return;
+      }
+      setChosen(null);
+      if (isPairingEnded(error)) {
+        if (rid) endBrowser(rid, "time");
+        setOutcome({ kind: "failed", text: NOT_PAIRED });
+      } else if (isGone(error)) setOutcome({ kind: "expired" });
+      else if (error instanceof RelayRequestError) {
+        setOutcome({ kind: "failed", text: error.message });
+      } else {
+        setOutcome({ kind: "failed", text: "Could not open this login" });
+      }
+    },
+    [rid],
+  );
+
+  const sendSignup = useCallback(
+    async (username: string, password: string) => {
+      if (!loaded || !q) throw new Error("no request");
+      try {
+        await postAnswer(
+          loaded.relayUrl,
+          sealAnswer(loaded.pairing, q, {
+            status: "created",
+            username,
+            password,
+          }),
+        );
+      } catch (error) {
+        if (isPairingEnded(error)) endBrowser(loaded.pairing.rid, "time");
+        throw error;
+      }
+      markBrowserUsed(loaded.pairing.rid, Date.now(), loaded.host);
+    },
+    [loaded, q],
+  );
+
+  const onSignupDone = useCallback(
+    (result: SignupDone) => {
+      setSignupBusy(false);
+      if (result.kind === "failed") {
+        setOutcome({ kind: "failed", text: result.text });
+        return;
+      }
+      if (loaded) setLastUsed(loaded.host, result.path);
+      setOutcome({ kind: "created", path: result.path, sent: result.sent });
+    },
+    [loaded],
+  );
+
+  const nothingText = loaded
+    ? loaded.kind === "signup"
+      ? "Nothing was saved."
+      : `Nothing was sent to ${loaded.host}.`
+    : undefined;
+
+  const heading =
+    loaded?.kind === "code" ? "Send which code?" : "Send which account?";
+
+  /** The screen; `sending` once unlocked and the answer is on its way, else the account list stays. */
+  const renderLayout = (sending: boolean) => {
+    let zone: React.ReactNode;
+    if (outcome?.kind === "created") {
+      const name = loaded?.browserName ?? "the browser";
+      zone = (
+        <>
+          <Result
+            state={outcome.sent ? "approved" : "failed"}
+            title={
+              outcome.sent
+                ? `Saved and sent to ${name}`
+                : `Saved, but ${name} did not get it`
+            }
+            text={outcome.path}
+            monoText
+          />
+          {outcome.sent ? null : (
+            <Button variant="tonal" label="Close" large full onPress={close} />
+          )}
+        </>
+      );
+    } else if (outcome?.kind === "approved" || (sending && outcome === null)) {
+      zone =
+        outcome?.kind === "approved" ? (
+          <Result
+            state="approved"
+            title={`Sent to ${loaded?.browserName ?? "the browser"}`}
+          />
+        ) : (
+          <Result state="working" title="Sending" />
+        );
+    } else if (outcome) {
+      const result =
+        outcome.kind === "denied" ? (
+          <Result state="denied" title="Request denied" text={nothingText} />
+        ) : outcome.kind === "expired" ? (
+          <Result state="expired" title="Request expired" text={nothingText} />
+        ) : (
+          <Result state="failed" title="Request failed" text={outcome.text} />
+        );
+      zone = (
+        <>
+          {result}
+          {loaded && outcome.kind === "denied" && outcome.wrong !== null ? (
+            <NumberChips
+              slim
+              values={loaded.numbers}
+              wrong={outcome.wrong}
+              disabled
+            />
+          ) : null}
+          <Button variant="tonal" label="Close" large full onPress={close} />
+        </>
+      );
+    } else if (loaded && !matched) {
+      zone = (
+        <>
+          <Text style={styles.question}>Tap the number shown in Brave</Text>
+          <View style={styles.afterQuestion}>
+            <NumberChips slim values={loaded.numbers} onPick={pick} />
+          </View>
+        </>
+      );
+    } else if (loaded?.kind === "signup") {
+      zone = (
+        <SignupStep
+          host={loaded.host}
+          initialUsername={loaded.username}
+          send={sendSignup}
+          onBusy={setSignupBusy}
+          onDone={onSignupDone}
+        />
+      );
+    } else if (loaded) {
+      const faded = loaded.kind === "code" ? noCode : undefined;
+      zone =
+        list.paths.length > 0 ? (
+          <>
+            <View style={styles.questionRow}>
+              <Text style={styles.question}>{heading}</Text>
+              <Button
+                variant="text"
+                icon="search"
+                label="Search"
+                small
+                onPress={() => setSearching(true)}
+              />
+            </View>
+            <AccountRows
+              paths={list.paths}
+              tagged={list.tagged}
+              faded={faded}
+              onPick={setChosen}
+            />
+          </>
+        ) : (
+          <>
+            <Text style={styles.question}>{heading}</Text>
+            <View style={styles.search}>
+              <SearchBar
+                placeholder="Search the vault"
+                value={query}
+                onChangeText={setQuery}
+                onBack={() => setQuery("")}
+              />
+            </View>
+            <AccountRows
+              paths={found}
+              tagged={null}
+              faded={faded}
+              highlight={query.trim() || undefined}
+              onPick={setChosen}
+            />
+          </>
+        );
+    } else {
+      zone = <Result state="working" title="Opening request" />;
+    }
+
+    const finished = outcome !== null;
+    const centered = outcome !== null || sending;
+
+    return (
+      <Screen>
+        <TopBar
+          title={
+            loaded?.kind === "signup" ? "Sign-up request" : "Sign-in request"
+          }
+          icon={loaded?.kind === "signup" ? "user" : "shield"}
+        >
+          {waiting ? (
+            <Button
+              variant="outlined"
+              label="Deny"
+              small
+              onPress={() => deny(null)}
+            />
+          ) : null}
+        </TopBar>
+        <View style={styles.blockArea}>
+          {loaded ? (
+            <RequestBlock
+              site={loaded.host}
+              kind={loaded.kind}
+              device={
+                typeof loaded.expiresAt === "number"
+                  ? `${loaded.browserName} · ${timeLeftLabel(loaded.expiresAt, Date.now())} left`
+                  : loaded.browserName
+              }
+              seconds={finished ? null : seconds}
+              expired={outcome?.kind === "expired"}
+            />
+          ) : null}
+        </View>
+        <View
+          style={[
+            styles.zone,
+            { paddingBottom: 22 + insets.bottom },
+            centered && styles.zoneResult,
+          ]}
+        >
+          {zone}
+        </View>
+      </Screen>
+    );
+  };
+
+  if (searching) {
+    return (
+      <Screen>
+        <VaultSearch
+          entries={entries}
+          onClose={() => setSearching(false)}
+          onOpen={(path) => {
+            setSearching(false);
+            setChosen(path);
+          }}
+        />
+      </Screen>
+    );
+  }
+
+  if (chosen !== null && outcome === null && loaded && q) {
+    return (
+      <UnlockGate onBack={() => setChosen(null)} waiting={renderLayout(false)}>
+        <Sender
+          path={chosen}
+          loaded={loaded}
+          q={q}
+          onSent={onSent}
+          onFailed={onFailed}
+        />
+        {renderLayout(true)}
+      </UnlockGate>
+    );
+  }
+
+  return renderLayout(false);
+}
+
+const makeStyles = ({ colors, radii }: Theme) =>
+  StyleSheet.create({
+    blockArea: { flex: 1, justifyContent: "center", paddingVertical: 12 },
+    zone: {
+      paddingHorizontal: 16,
+      paddingTop: 18,
+      borderTopLeftRadius: radii.xxl,
+      borderTopRightRadius: radii.xxl,
+      backgroundColor: colors.surfaceLow,
+    },
+    zoneResult: { alignItems: "stretch", gap: 22, paddingTop: 28 },
+    question: {
+      ...sans(21, { weight: 600, axis: "title", leading: 1.2 }),
+      flexShrink: 1,
+      color: colors.onSurface,
+    },
+    questionRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+    },
+    afterQuestion: { marginTop: 18 },
+    search: { marginTop: 14, marginHorizontal: -16, marginBottom: 10 },
+    list: { marginTop: 14, flexGrow: 0 },
+  });

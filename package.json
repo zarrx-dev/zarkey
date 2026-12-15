@@ -1,0 +1,16 @@
+{
+  "name": "zarkey",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "packageManager": "pnpm@11.21.0",
+  "scripts": {
+    "lint": "biome check --write .",
+    "format": "biome format --write .",
+    "native:build": "pnpm --filter @zarkey/native run ubrn:android",
+    "android:build": "scripts/build-android.sh",
+    "mobile:android": "pnpm --filter mobile run android"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.8"
+  }
+}

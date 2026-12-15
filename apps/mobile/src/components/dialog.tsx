@@ -1,0 +1,94 @@
+import type { ReactNode } from "react";
+import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { sans, type Theme, textStyles, useStyles, useTheme } from "../theme";
+import { Icon, type IconName } from "./icon";
+
+type DialogProps = {
+  visible: boolean;
+  onClose: () => void;
+  title: string;
+  text?: string;
+  /** Red icon above the title. */
+  icon?: IconName;
+  /** Text buttons, right aligned. */
+  actions?: ReactNode;
+};
+
+/** Centred dialog over a scrim. */
+export function Dialog({
+  visible,
+  onClose,
+  title,
+  text,
+  icon,
+  actions,
+}: DialogProps) {
+  const { colors, shadows } = useTheme();
+  const styles = useStyles(makeStyles);
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onClose}
+    >
+      <View style={styles.root}>
+        <Pressable
+          accessibilityLabel="Close"
+          onPress={onClose}
+          style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]}
+        />
+        <View style={[styles.dialog, { boxShadow: shadows.dialog }]}>
+          {icon ? (
+            <View style={styles.icon}>
+              <Icon name={icon} size={28} color={colors.errorText} />
+            </View>
+          ) : null}
+          <Text accessibilityRole="header" style={styles.title}>
+            {title}
+          </Text>
+          {text ? <Text style={styles.text}>{text}</Text> : null}
+          {actions ? <View style={styles.actions}>{actions}</View> : null}
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const makeStyles = ({ colors, radii }: Theme) =>
+  StyleSheet.create({
+    root: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      padding: 24,
+    },
+    dialog: {
+      width: "100%",
+      maxWidth: 360,
+      paddingTop: 24,
+      paddingHorizontal: 24,
+      paddingBottom: 16,
+      borderRadius: radii.xxl,
+      backgroundColor: colors.surfaceHigh,
+    },
+    icon: { alignItems: "center", marginBottom: 12 },
+    title: {
+      ...textStyles.dialogTitle,
+      textAlign: "center",
+      color: colors.onSurface,
+    },
+    text: {
+      ...sans(15, { leading: 1.45 }),
+      marginTop: 12,
+      color: colors.onSurfaceVariant,
+    },
+    actions: {
+      flexDirection: "row",
+      justifyContent: "flex-end",
+      gap: 8,
+      marginTop: 20,
+    },
+  });

@@ -1,0 +1,113 @@
+{
+  "expo": {
+    "name": "Zarkey",
+    "slug": "zarkey",
+    "scheme": "zarkey",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.zarrx.zarkey"
+    },
+    "android": {
+      "package": "com.zarrx.zarkey",
+      "adaptiveIcon": {
+        "backgroundColor": "#0F2A2E",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
+    },
+    "plugins": [
+      "expo-dev-client",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "buildArchs": ["arm64-v8a"]
+          }
+        }
+      ],
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/RobotoFlex-w400-d100-o13.ttf",
+            "./assets/fonts/RobotoFlex-w400-d100-o14.ttf",
+            "./assets/fonts/RobotoFlex-w400-d100-o15.ttf",
+            "./assets/fonts/RobotoFlex-w400-d100-o16.ttf",
+            "./assets/fonts/RobotoFlex-w400-d100-o17.ttf",
+            "./assets/fonts/RobotoFlex-w400-d100-o22.ttf",
+            "./assets/fonts/RobotoFlex-w500-d100-o13.ttf",
+            "./assets/fonts/RobotoFlex-w500-d100-o14.ttf",
+            "./assets/fonts/RobotoFlex-w500-d100-o15.ttf",
+            "./assets/fonts/RobotoFlex-w500-d100-o16.ttf",
+            "./assets/fonts/RobotoFlex-w500-d110-o28.ttf",
+            "./assets/fonts/RobotoFlex-w500-d120-o96.ttf",
+            "./assets/fonts/RobotoFlex-w600-d100-o13.ttf",
+            "./assets/fonts/RobotoFlex-w600-d100-o14.ttf",
+            "./assets/fonts/RobotoFlex-w600-d100-o15.ttf",
+            "./assets/fonts/RobotoFlex-w600-d100-o16.ttf",
+            "./assets/fonts/RobotoFlex-w600-d100-o17.ttf",
+            "./assets/fonts/RobotoFlex-w600-d108-o16.ttf",
+            "./assets/fonts/RobotoFlex-w600-d108-o18.ttf",
+            "./assets/fonts/RobotoFlex-w600-d110-o28.ttf",
+            "./assets/fonts/RobotoFlex-w600-d118-o60.ttf",
+            "./assets/fonts/RobotoFlex-w600-d120-o96.ttf",
+            "./assets/fonts/RobotoFlex-w700-d100-o13.ttf",
+            "./assets/fonts/RobotoFlex-w700-d100-o16.ttf",
+            "./assets/fonts/RobotoFlex-w700-d120-o96.ttf"
+          ]
+        }
+      ],
+      "expo-router",
+      "expo-notifications",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon-light.png",
+          "imageWidth": 288,
+          "backgroundColor": "#F5F7F7",
+          "dark": {
+            "image": "./assets/splash-icon-dark.png",
+            "backgroundColor": "#0F2A2E"
+          }
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-navigation-bar",
+        {
+          "enforceContrast": false
+        }
+      ]
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "expo-navigation-bar": {
+        "enforceContrast": false
+      },
+      "eas": {
+        "projectId": "bc6916ff-1a49-4413-9031-a631d92f512b"
+      }
+    }
+  }
+}

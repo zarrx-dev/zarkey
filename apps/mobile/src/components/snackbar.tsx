@@ -1,0 +1,107 @@
+import { useEffect } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  contentMaxWidth,
+  sans,
+  type Theme,
+  useStyles,
+  useTheme,
+} from "../theme";
+import { Icon, type IconName } from "./icon";
+
+type SnackbarProps = {
+  text: string;
+  visible: boolean;
+  onDismiss?: () => void;
+  icon?: IconName;
+  /** Milliseconds before onDismiss is called. */
+  duration?: number;
+  /** Extra space above the bottom edge, for screens with a nav bar. */
+  offset?: number;
+  /** A text button at the end of the bar. */
+  action?: { label: string; onPress: () => void };
+};
+
+/** Short message pinned to the bottom of the parent. */
+export function Snackbar({
+  text,
+  visible,
+  onDismiss,
+  icon = "check",
+  duration = 4000,
+  offset = 0,
+  action,
+}: SnackbarProps) {
+  const { colors, shadows } = useTheme();
+  const styles = useStyles(makeStyles);
+  const insets = useSafeAreaInsets();
+
+  useEffect(() => {
+    if (!visible || !onDismiss) return;
+    const timer = setTimeout(onDismiss, duration);
+    return () => clearTimeout(timer);
+  }, [visible, onDismiss, duration]);
+
+  if (!visible) return null;
+  return (
+    <View
+      pointerEvents="box-none"
+      style={[styles.wrap, { bottom: 16 + offset + insets.bottom }]}
+    >
+      <View
+        accessibilityLiveRegion="polite"
+        style={[styles.bar, { boxShadow: shadows.one }]}
+      >
+        <Icon name={icon} size={22} color={colors.glow} />
+        <Text style={styles.text}>{text}</Text>
+        {action ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={action.onPress}
+            style={styles.action}
+          >
+            <Text style={styles.actionText}>{action.label}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+const makeStyles = ({ colors, radii }: Theme) =>
+  StyleSheet.create({
+    wrap: {
+      position: "absolute",
+      left: 16,
+      right: 16,
+      alignItems: "center",
+      zIndex: 12,
+    },
+    bar: {
+      width: "100%",
+      maxWidth: contentMaxWidth,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      minHeight: 52,
+      paddingVertical: 8,
+      paddingHorizontal: 16,
+      borderRadius: radii.md,
+      backgroundColor: colors.inverseSurface,
+    },
+    text: {
+      ...sans(14.5, { leading: 1.35 }),
+      flex: 1,
+      color: colors.inverseOnSurface,
+    },
+    action: {
+      minHeight: 44,
+      paddingHorizontal: 12,
+      justifyContent: "center",
+    },
+    actionText: {
+      ...sans(14.5, { weight: 600 }),
+      color: colors.glow,
+    },
+  });

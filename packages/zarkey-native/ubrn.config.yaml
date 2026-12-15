@@ -1,0 +1,8 @@
+---
+rust:
+  directory: ../..
+  manifestPath: core/crates/ffi/Cargo.toml
+jsi2:
+  ts: src/generated
+  androidTargets:
+    - arm64-v8a

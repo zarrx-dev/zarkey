@@ -1,0 +1,113 @@
+# Zarkey
+
+A personal password manager where the phone is the only place secrets live. Browsers store nothing: when a site needs a login, the browser extension asks the paired phone over an end-to-end encrypted channel, the user approves with a fingerprint, and the phone sends back just that one credential.
+
+Website: https://zarkey.zarrx.com
+
+## How it works
+
+- Secrets stay in a `pass`-compatible, GPG-encrypted git repository that you own.
+- The phone app reads that repository, syncs it with git and decrypts entries only when needed.
+- The browser extension pairs with the phone by QR code. It never keeps a secret after filling a form.
+- A relay forwards encrypted messages between the browser and the phone. It cannot read them.
+- The phone also provides Android autofill for apps and browsers on the phone itself.
+
+## Components
+
+| Path | What it is |
+|---|---|
+| `core/` | Rust core: OpenPGP, the password store, git sync, one-time codes, password generator. `core/crates/ffi` exposes it to the app through UniFFI. |
+| `apps/mobile` | Android app (Expo and React Native) with a native Kotlin autofill service. |
+| `apps/extension` | Browser extension (TypeScript, built with WXT). |
+| `apps/relay` | Relay server: Node.js with SQLite, shipped as a Docker image. |
+| `packages/protocol` | Pairing and request/answer crypto shared by the extension, the app and the relay. |
+| `packages/zarkey-native` | React Native bindings for the Rust core, generated with uniffi-bindgen-react-native. |
+
+## Status
+
+Early development. Android comes first; iOS comes later.
+
+## Install
+
+- Android app: Google Play, coming soon.
+- Browser extension: Chrome Web Store, coming soon.
+
+## Self-hosting the relay
+
+The relay is optional to run yourself. It is a small Node.js server that stores only encrypted messages and push tokens in a SQLite file.
+
+Image: `ghcr.io/zarrx-dev/zarkey-relay` (linux/amd64 and linux/arm64).
+
+Copy [apps/relay/compose.example.yml](apps/relay/compose.example.yml), then:
+
+```sh
+docker compose up -d
+curl http://localhost:8787/health
+```
+
+Settings (environment variables):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PORT` | `8787` | Port the server listens on. |
+| `DB_PATH` | `/data/relay.db` in the image | SQLite file. Keep it on a volume. |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` or `silent`. |
+| `EXPO_ACCESS_TOKEN` | empty | Optional token for Expo push notifications. |
+
+Put a reverse proxy with HTTPS in front of it. The health endpoint is `GET /health`.
+
+Each extension pairing uses the relay it was made on. A relay setting in the extension is coming; until then, build the extension yourself with `WXT_RELAY_URL` set to your relay (see below).
+
+## Building from source
+
+Requirements: Node.js 24, pnpm 11 (see `packageManager` in `package.json`), and the Rust toolchain in `rust-toolchain.toml` (installed by rustup). The Android app also needs the Android SDK and NDK, a JDK 17 and `cargo-ndk`.
+
+```sh
+pnpm install --frozen-lockfile
+```
+
+Relay:
+
+```sh
+pnpm --filter @zarkey/relay test
+pnpm --filter @zarkey/relay run build          # bundle to apps/relay/dist/main.mjs
+docker build -f apps/relay/Dockerfile -t zarkey-relay .
+```
+
+Extension:
+
+```sh
+pnpm --filter @zarkey/extension test
+WXT_RELAY_URL=https://relay.example.com pnpm --filter @zarkey/extension run build
+```
+
+The result is in `apps/extension/.output`. `build:firefox` builds for Firefox.
+
+Rust core:
+
+```sh
+cargo test --workspace
+```
+
+Android app:
+
+```sh
+pnpm native:build                              # builds the Rust core for arm64 and generates the bindings
+cd apps/mobile
+pnpm exec expo prebuild --platform android --clean
+cd android && ./gradlew assembleRelease
+```
+
+The app uses Firebase Cloud Messaging for push. Put your own `google-services.json` in `apps/mobile/` before building (it is not in the repository). Set `APP_VARIANT=development` to build the "Zarkey (Dev)" variant, which installs next to the normal app.
+
+Lint and format with `pnpm lint` (Biome).
+
+## Security
+
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
+## License
+
+[GNU AGPL v3](LICENSE) (AGPL-3.0-only).
+
+Designed and developed by Zarrx Technologies.

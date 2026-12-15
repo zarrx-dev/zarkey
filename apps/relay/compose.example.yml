@@ -1,0 +1,18 @@
+# Example for self-hosting the relay. Put a reverse proxy with HTTPS in front of port 8787.
+# EXPO_ACCESS_TOKEN is optional: set it only if your Expo push account requires a token.
+services:
+  relay:
+    image: ghcr.io/zarrx-dev/zarkey-relay:latest
+    restart: unless-stopped
+    environment:
+      PORT: "8787"
+      DB_PATH: /data/relay.db
+      LOG_LEVEL: info
+      EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
+    volumes:
+      - relay-data:/data
+    ports:
+      - "8787:8787"
+
+volumes:
+  relay-data:

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 20 68 68">
+  <title>Zarkey</title>
+  <circle cx="54" cy="54" r="28" fill="none" stroke="#FFFFFF" stroke-opacity=".4" stroke-width="8"/>
+  <circle cx="54" cy="54" r="28" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-dasharray="123 176" transform="rotate(-90 54 54)"/>
+  <circle cx="40" cy="54" r="5.5" fill="none" stroke="#FFFFFF" stroke-width="3.5"/>
+  <circle cx="54" cy="54" r="7" fill="#FFFFFF"/>
+  <circle cx="68" cy="54" r="5.5" fill="none" stroke="#FFFFFF" stroke-width="3.5"/>
+</svg>

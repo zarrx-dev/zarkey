@@ -1,0 +1,12 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["ZarkeyKeystoreModule"]
+  },
+  "android": {
+    "modules": [
+      "expo.modules.zarkeykeystore.ZarkeyKeystoreModule",
+      "expo.modules.zarkeykeystore.autofill.ZarkeyAutofillModule"
+    ]
+  }
+}

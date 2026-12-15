@@ -1,0 +1,28 @@
+[workspace]
+members = ["core/crates/core", "core/crates/ffi"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+base64 = "0.22"
+git2 = { version = "0.21", default-features = false, features = ["ssh", "https", "vendored-libgit2", "vendored-openssl"] }
+libgit2-sys = "0.18"
+openssl-sys = "0.9"
+pgp = "0.21"
+rand = "0.8"
+serde = { version = "=1.0.229", default-features = false, features = ["std", "derive"] }
+serde_json = "=1.0.154"
+ssh-key = { version = "=0.6.7", default-features = false, features = ["std", "ed25519"] }
+thiserror = "2"
+totp-rs = { version = "=6.0.0", features = ["otpauth", "zeroize"] }
+tokio = { version = "1", default-features = false, features = ["rt"] }
+# ubrn 0.31 generates bindings for exactly this uniffi series.
+uniffi = { version = "0.31", features = ["tokio"] }
+zeroize = "1"
+rpassword = "7"
+tempfile = "3"

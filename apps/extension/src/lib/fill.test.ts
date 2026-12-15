@@ -1,0 +1,144 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { scanLoginForm } from "./fill.ts";
+
+function page(html: string): void {
+  document.body.innerHTML = html;
+}
+
+function input(selector: string): HTMLInputElement {
+  const el = document.querySelector<HTMLInputElement>(selector);
+  if (!el) {
+    throw new Error(`missing ${selector}`);
+  }
+  return el;
+}
+
+const creds = { username: "alex-dev", password: "s3cret pass" };
+
+beforeEach(() => {
+  document.body.innerHTML = "";
+});
+
+describe("scanLoginForm", () => {
+  it("fills a plain username and password form", () => {
+    page(`<form>
+      <input type="text" name="username">
+      <input type="password" name="password">
+    </form>`);
+    const result = scanLoginForm(creds);
+    expect(result).toEqual({
+      hasPassword: true,
+      usernameFilled: true,
+      passwordFilled: true,
+    });
+    expect(input("[name=username]").value).toBe("alex-dev");
+    expect(input("[name=password]").value).toBe("s3cret pass");
+  });
+
+  it("fills an email and password form and skips a search box", () => {
+    page(`
+      <input type="search" name="q">
+      <form>
+        <input type="email" id="email" autocomplete="username">
+        <input type="password" autocomplete="current-password">
+      </form>`);
+    scanLoginForm(creds);
+    expect(input("#email").value).toBe("alex-dev");
+    expect(input("[type=search]").value).toBe("");
+    expect(input("[type=password]").value).toBe("s3cret pass");
+  });
+
+  it("finds the username after hidden fields and ignores a field after the password", () => {
+    page(`<form>
+      <input type="hidden" name="csrf" value="abc">
+      <input type="text" name="honeypot" style="display:none">
+      <div hidden><input type="text" name="login-hidden"></div>
+      <input type="text" name="login">
+      <input type="password" name="pw">
+      <input type="text" name="after">
+    </form>`);
+    scanLoginForm(creds);
+    expect(input("[name=login]").value).toBe("alex-dev");
+    expect(input("[name=csrf]").value).toBe("abc");
+    expect(input("[name=honeypot]").value).toBe("");
+    expect(input("[name=login-hidden]").value).toBe("");
+    expect(input("[name=after]").value).toBe("");
+    expect(input("[name=pw]").value).toBe("s3cret pass");
+  });
+
+  it("uses the nearest text input before the password when no name looks like a username", () => {
+    page(`<form>
+      <input type="text" name="first">
+      <input type="text" name="second">
+      <input type="password">
+    </form>`);
+    scanLoginForm(creds);
+    expect(input("[name=first]").value).toBe("");
+    expect(input("[name=second]").value).toBe("alex-dev");
+  });
+
+  it("changes a React-like input only through the native setter", () => {
+    page(`<input type="text" name="user"><input type="password" name="pw">`);
+    const seen: string[] = [];
+    for (const name of ["user", "pw"]) {
+      const el = input(`[name=${name}]`);
+      // React keeps a tracked value on the element itself and fires onChange
+      // on an input event only when the real value differs from it.
+      let tracked = "";
+      const protoSetter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      );
+      Object.defineProperty(el, "value", {
+        configurable: true,
+        get: () => protoSetter?.get?.call(el) as string,
+        set: (v: string) => {
+          tracked = v;
+          protoSetter?.set?.call(el, v);
+        },
+      });
+      el.addEventListener("input", () => {
+        const real = protoSetter?.get?.call(el) as string;
+        if (real !== tracked) {
+          tracked = real;
+          seen.push(`${name}=${real}`);
+        }
+      });
+    }
+    scanLoginForm(creds);
+    expect(seen).toEqual(["user=alex-dev", "pw=s3cret pass"]);
+  });
+
+  it("fires input and change events", () => {
+    page(`<input type="text" name="user"><input type="password" name="pw">`);
+    const events: string[] = [];
+    for (const type of ["input", "change"]) {
+      document.addEventListener(type, (e) => {
+        events.push(`${type}:${(e.target as HTMLInputElement).name}`);
+      });
+    }
+    scanLoginForm(creds);
+    expect(events).toEqual([
+      "input:user",
+      "change:user",
+      "input:pw",
+      "change:pw",
+    ]);
+  });
+
+  it("only looks when fill is null", () => {
+    page(`<input type="text" name="user"><input type="password" name="pw">`);
+    expect(scanLoginForm(null)).toEqual({
+      hasPassword: true,
+      usernameFilled: false,
+      passwordFilled: false,
+    });
+    expect(input("[name=pw]").value).toBe("");
+  });
+
+  it("reports no login form without a visible password field", () => {
+    page(`<input type="text"><input type="password" style="display:none">`);
+    expect(scanLoginForm(null).hasPassword).toBe(false);
+    expect(scanLoginForm(creds).passwordFilled).toBe(false);
+  });
+});

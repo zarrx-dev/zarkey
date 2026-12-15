@@ -1,0 +1,20 @@
+[package]
+name = "zarkey-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "zarkey_ffi"
+crate-type = ["lib", "cdylib"]
+
+[dependencies]
+thiserror.workspace = true
+tokio.workspace = true
+uniffi.workspace = true
+zarkey-core = { path = "../core" }
+zeroize.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

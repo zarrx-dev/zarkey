@@ -1,0 +1,481 @@
+import QRCode from "qrcode";
+import { IS_DEV, REQUEST_LIFETIME_MS } from "../../lib/config.ts";
+import { type PageProbe, send, type View } from "../../lib/messages.ts";
+import { cleanName, MAX_NAME_LENGTH } from "../../lib/state.ts";
+import { icon } from "./icons.ts";
+import "./style.css";
+
+const app = document.getElementById("app") as HTMLElement;
+
+let current: View = {
+  state: { kind: "idle" },
+  phones: [],
+  currentPhoneId: null,
+  qr: null,
+  busy: false,
+};
+/** The "Filled" view this popup already showed: kept until the user acts, since the background resets it to idle. */
+let shownFilled: View | null = null;
+let page: PageProbe | null = null;
+/** The phone picker in the foot. */
+let menuOpen = false;
+let screen: "home" | "settings" = "home";
+/** The phone being renamed, and the text typed so far. */
+let editingId: string | null = null;
+let draft = "";
+/** How many phones there were when "Pair another phone" was pressed; set while that pairing runs. */
+let pairFrom: number | null = null;
+let pairStarting = false;
+/** A selector to focus after the next render. */
+let pendingFocus: string | null = null;
+let ticker: number | undefined;
+
+function esc(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function host(origin: string): string {
+  try {
+    return new URL(origin).host;
+  } catch {
+    return origin;
+  }
+}
+
+function button(
+  action: string,
+  label: string,
+  variant: "filled" | "tonal" | "outlined",
+  opts: { icon?: string; large?: boolean; disabled?: boolean } = {},
+): string {
+  return `<button class="zk-btn zk-btn--${variant} zk-btn--full${opts.large ? " zk-btn--lg" : ""}" data-action="${action}"${opts.disabled ? " disabled" : ""}>${opts.icon ? icon(opts.icon) : ""}${esc(label)}</button>`;
+}
+
+function result(
+  state: "ok" | "denied" | "expired" | "info" | "failed",
+  title: string,
+  text?: string,
+): string {
+  const icons = {
+    ok: "check",
+    denied: "close",
+    expired: "clock",
+    info: "info",
+    failed: "alert",
+  };
+  return `<div class="zk-result" data-state="${state}"><span class="zk-result__icon">${icon(icons[state])}</span><div><h2 class="zk-result__title">${esc(title)}</h2>${text ? `<p class="zk-result__text">${esc(text)}</p>` : ""}</div></div>`;
+}
+
+function footHtml(): string {
+  const { phones, currentPhoneId } = current;
+  const chosen = phones.find((p) => p.id === currentPhoneId) ?? phones[0];
+  if (!chosen) {
+    return "";
+  }
+  const settings = `<button class="zk-icon-btn" data-action="settings" aria-label="Settings">${icon("settings")}</button>`;
+  if (phones.length < 2) {
+    return `<div class="zk-popup__foot">${icon("phone")}<span>${esc(chosen.name)}</span>${settings}</div>`;
+  }
+  const items = phones
+    .map((p) => {
+      const on = p.id === chosen.id;
+      return `<button class="zk-menu__item${on ? " is-on" : ""}" role="menuitemradio" aria-checked="${on}" data-action="select" data-id="${esc(p.id)}">${icon("phone")}<span>${esc(p.name)}</span>${on ? icon("check").replace('class="zk-i"', 'class="zk-i zk-menu__check"') : ""}</button>`;
+    })
+    .join("");
+  return `<div class="zk-popup__foot"><button class="zk-foot-pick" data-action="menu" aria-label="Choose phone" aria-haspopup="menu" aria-expanded="${menuOpen}">${icon("phone")}<span>${esc(chosen.name)}</span>${icon("chevron").replace('class="zk-i"', 'class="zk-i zk-foot-pick__caret"')}</button>${settings}${menuOpen ? `<div class="zk-menu" role="menu" aria-label="Phones">${items}</div>` : ""}</div>`;
+}
+
+function shell(body: string, foot: boolean): string {
+  return `<div class="zk-popup__head"><span class="zk-site-tile">${icon("key")}</span>Zarkey</div><div class="zk-popup__body">${body}</div>${foot ? footHtml() : ""}`;
+}
+
+function settingsRow(p: { id: string; name: string }): string {
+  const id = esc(p.id);
+  const lead = icon("phone").replace(
+    'class="zk-i"',
+    'class="zk-i zk-srow__icon"',
+  );
+  if (p.id === editingId) {
+    const bad = cleanName(draft) === null;
+    return `<div class="zk-srow">${lead}<span class="zk-row__text"><input class="zk-srow__field" id="rename" type="text" maxlength="${MAX_NAME_LENGTH}" autocomplete="off" spellcheck="false" aria-label="Phone name" value="${esc(draft)}"></span><span class="zk-srow__acts"><button class="zk-icon-btn" data-action="save" aria-label="Save"${bad ? " disabled" : ""}>${icon("check")}</button><button class="zk-icon-btn" data-action="cancel-rename" aria-label="Cancel">${icon("close")}</button></span></div>`;
+  }
+  const name = esc(p.name);
+  return `<div class="zk-srow">${lead}<span class="zk-row__text"><span class="zk-row__title" title="${name}">${name}</span></span><button class="zk-icon-btn zk-srow__rename" data-action="rename" data-id="${id}" aria-label="Rename ${name}">${icon("edit")}</button><span class="zk-srow__action"><button class="zk-btn zk-btn--tonal zk-btn--small" data-action="unpair" data-id="${id}" aria-label="Unpair ${name}">Unpair</button></span></div>`;
+}
+
+function settingsView(): string {
+  return `<div class="zk-popup__head zk-popup__head--back"><button class="zk-icon-btn" data-action="back" aria-label="Back">${icon("back")}</button>Settings</div><div class="zk-popup__body zk-popup__body--list"><div>${current.phones.map(settingsRow).join("")}</div>${button("pair", "Pair another phone", "outlined", { icon: "plus" })}<p class="zk-popup__version">Zarkey ${esc(chrome.runtime.getManifest().version)}</p></div>`;
+}
+
+function fmt(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function renameCursor(): { start: number; end: number } {
+  const input = document.getElementById("rename") as HTMLInputElement;
+  const end = input.value.length;
+  return { start: input.selectionStart ?? end, end: input.selectionEnd ?? end };
+}
+
+/** Puts focus back after the markup was replaced. */
+function restoreFocus(typing: { start: number; end: number } | null): void {
+  const input = document.getElementById("rename") as HTMLInputElement | null;
+  if (input && (typing || pendingFocus === "#rename")) {
+    input.focus();
+    const at = typing ?? { start: input.value.length, end: input.value.length };
+    input.setSelectionRange(at.start, at.end);
+  } else if (pendingFocus) {
+    app.querySelector<HTMLElement>(pendingFocus)?.focus();
+  }
+  pendingFocus = null;
+}
+
+function render(): void {
+  window.clearInterval(ticker);
+  const { state } = current;
+  const paired = current.phones.length > 0;
+  let html: string;
+  let foot = paired;
+  const inSettings =
+    screen === "settings" && paired && state.kind !== "pairing";
+
+  switch (state.kind) {
+    case "pairing":
+      foot = false;
+      html = shell(
+        `<div class="zk-qr" id="qr"></div><h2 class="zk-popup__title">Scan with Zarkey on your phone</h2><div class="zk-short-code zk-short-code--sm">${esc(state.code)}</div>${button("cancel", "Cancel", "outlined")}`,
+        false,
+      );
+      break;
+    case "waiting":
+      foot = false;
+      html = shell(
+        `<div class="zk-popup__number">${state.number}</div><h2 class="zk-popup__title">Tap ${state.number} on your phone</h2><span class="zk-chip">${icon("phone")}<span>${esc(state.phoneName)}</span></span><span class="zk-chip">${state.want === "code" ? `${icon("key")}<span>${esc(`Code for ${host(state.origin)}`)}</span>` : state.want === "signup" ? `${icon("plus")}<span>${esc(`New login for ${host(state.origin)}`)}</span>` : `${icon("globe")}<span>${esc(host(state.origin))}</span>`}</span><div class="zk-expiry">${icon("clock")}<span>Expires in</span><span class="zk-expiry__track"><i id="bar"></i></span><b id="time"></b></div>${button("cancel", "Cancel", "outlined")}`,
+        false,
+      );
+      break;
+    case "filled":
+      html = shell(
+        state.code
+          ? result("ok", "Code filled", host(state.origin))
+          : state.created
+            ? result(
+                "ok",
+                "Login created",
+                `${host(state.origin)}, ${state.username}`,
+              )
+            : result(
+                "ok",
+                state.identifier === "email"
+                  ? "Email filled"
+                  : state.identifier === "username"
+                    ? "Username filled"
+                    : "Filled",
+                `${host(state.origin)}, ${state.username}`,
+              ),
+        foot,
+      );
+      break;
+    case "denied":
+      html = shell(
+        `${result("denied", "Denied on the phone", host(state.origin))}${button("reset", "Close", "tonal")}`,
+        foot,
+      );
+      break;
+    case "timeout":
+      html = shell(
+        `${result("expired", "Timed out", host(state.origin))}${button(state.want === "code" ? "fill-code" : state.want === "signup" ? "fill-signup" : "fill", "Try again", "filled", { icon: "sync" })}`,
+        foot,
+      );
+      break;
+    case "error":
+      html = shell(
+        `${result("failed", "Something went wrong", state.message)}${button("reset", "Close", "tonal")}`,
+        foot,
+      );
+      break;
+    default:
+      if (!paired) {
+        html = shell(
+          `<span class="zk-site-tile zk-site-tile--xl">${icon("phone")}</span>${button("pair", "Pair with your phone", "filled", { large: true })}`,
+          false,
+        );
+      } else if (page?.status === "login" || page?.status === "identifier") {
+        html = shell(
+          `<span class="zk-site-tile zk-site-tile--xl">${icon("globe")}</span><h2 class="zk-popup__title">${esc(host(page.origin))}</h2>${button("fill", "Fill from phone", "filled", { icon: "phone", large: true, disabled: current.busy })}`,
+          true,
+        );
+      } else if (page?.status === "signup") {
+        html = shell(
+          `<span class="zk-site-tile zk-site-tile--xl">${icon("globe")}</span><h2 class="zk-popup__title">${esc(host(page.origin))}</h2>${button("fill-signup", "Create login with phone", "filled", { icon: "phone", large: true, disabled: current.busy })}`,
+          true,
+        );
+      } else if (page?.status === "code") {
+        html = shell(
+          `<span class="zk-site-tile zk-site-tile--xl">${icon("globe")}</span><h2 class="zk-popup__title">${esc(host(page.origin))}</h2>${button("fill-code", "Fill code from phone", "filled", { icon: "phone", large: true, disabled: current.busy })}`,
+          true,
+        );
+      } else if (page?.status === "unrecognised-box") {
+        html = shell(
+          `<span class="zk-site-tile zk-site-tile--xl">${icon("globe")}</span><h2 class="zk-popup__title">${esc(host(page.origin))}</h2>${button("fill", "Fill login", "tonal", { icon: "phone", large: true, disabled: current.busy })}${button("fill-code", "Fill code", "tonal", { icon: "key", large: true, disabled: current.busy })}`,
+          true,
+        );
+      } else {
+        html = shell(
+          page ? result("info", "No login form on this page") : "",
+          true,
+        );
+      }
+  }
+  const typing =
+    document.activeElement?.id === "rename" ? renameCursor() : null;
+  app.innerHTML = inSettings ? settingsView() : html;
+  restoreFocus(typing);
+
+  if (state.kind === "pairing" && current.qr) {
+    const qr = current.qr;
+    if (IS_DEV) {
+      (document.getElementById("qr") as HTMLElement).dataset.qr = qr;
+    }
+    QRCode.toString(qr, {
+      type: "svg",
+      margin: 0,
+      errorCorrectionLevel: "M",
+      color: { dark: "#0F2A2E", light: "#FFFFFF" },
+    })
+      .then((svg) => {
+        const el = document.getElementById("qr");
+        if (el) {
+          el.innerHTML = svg;
+        }
+      })
+      .catch(() => {});
+  }
+  if (state.kind === "waiting" && !inSettings) {
+    const deadline = state.deadline;
+    const tick = () => {
+      const left = Math.max(0, deadline - Date.now());
+      const bar = document.getElementById("bar");
+      const time = document.getElementById("time");
+      if (bar) {
+        bar.style.width = `${Math.round((100 * left) / REQUEST_LIFETIME_MS)}%`;
+      }
+      if (time) {
+        time.textContent = fmt(Math.ceil(left / 1000));
+      }
+    };
+    tick();
+    ticker = window.setInterval(tick, 250);
+  }
+}
+
+async function refresh(): Promise<void> {
+  const next = await send<View>({ type: "view" });
+  if (next.state.kind === "filled") {
+    shownFilled = next;
+  } else if (shownFilled && next.state.kind !== "idle") {
+    shownFilled = null;
+  }
+  // The phones are always the live list, even under a result shown once.
+  current = shownFilled
+    ? {
+        ...shownFilled,
+        phones: next.phones,
+        currentPhoneId: next.currentPhoneId,
+      }
+    : next;
+  if (pairFrom !== null && !pairStarting && current.state.kind !== "pairing") {
+    // A pairing started from Settings ended: back to Settings, or home after a new phone or with none.
+    const before = pairFrom;
+    pairFrom = null;
+    if (current.state.kind === "error" && current.state.tabId === undefined) {
+      current = await send<View>({ type: "reset" });
+    }
+    const now = current.phones.length;
+    screen = now === 0 || now > before ? "home" : "settings";
+  }
+  if (current.phones.length === 0) {
+    screen = "home";
+    editingId = null;
+  } else if (editingId && !current.phones.some((p) => p.id === editingId)) {
+    editingId = null;
+  }
+  page =
+    current.state.kind === "idle" && current.phones.length > 0
+      ? await send<PageProbe>({ type: "probe" })
+      : null;
+  if (page?.status === "filled") {
+    // A held password was just filled: show that result.
+    await refresh();
+    return;
+  }
+  render();
+}
+
+async function act(action: string, id?: string): Promise<void> {
+  switch (action) {
+    case "menu":
+      menuOpen = !menuOpen;
+      pendingFocus = menuOpen ? ".zk-menu__item.is-on" : null;
+      render();
+      return;
+    case "select":
+      menuOpen = false;
+      pendingFocus = ".zk-foot-pick";
+      if (id) {
+        current = await send<View>({ type: "select-phone", id });
+      }
+      await refresh();
+      return;
+    case "settings":
+      menuOpen = false;
+      screen = "settings";
+      editingId = null;
+      pendingFocus = '[data-action="back"]';
+      render();
+      return;
+    case "back":
+      screen = "home";
+      editingId = null;
+      pendingFocus = '[data-action="settings"]';
+      render();
+      return;
+    case "rename": {
+      editingId = id ?? null;
+      draft = current.phones.find((p) => p.id === id)?.name ?? "";
+      pendingFocus = "#rename";
+      render();
+      return;
+    }
+    case "cancel-rename": {
+      pendingFocus = `[data-action="rename"][data-id="${editingId}"]`;
+      editingId = null;
+      render();
+      return;
+    }
+    case "save": {
+      const name = cleanName(draft);
+      if (editingId && name) {
+        const target = editingId;
+        pendingFocus = `[data-action="rename"][data-id="${target}"]`;
+        editingId = null;
+        current = await send<View>({
+          type: "rename-phone",
+          id: target,
+          name,
+        });
+      }
+      await refresh();
+      return;
+    }
+  }
+  menuOpen = false;
+  shownFilled = null;
+  switch (action) {
+    case "pair":
+      // Only a pairing started from Settings returns there; a first pairing keeps its own error view.
+      pairFrom = current.phones.length > 0 ? current.phones.length : null;
+      pairStarting = true;
+      try {
+        current = await send<View>({ type: "start-pairing" });
+      } finally {
+        pairStarting = false;
+      }
+      break;
+    case "fill":
+      current = await send<View>({ type: "fill" });
+      break;
+    case "fill-code":
+      current = await send<View>({ type: "fill", want: "code" });
+      break;
+    case "fill-signup":
+      current = await send<View>({ type: "fill", want: "signup" });
+      break;
+    case "cancel":
+      current = await send<View>({ type: "cancel" });
+      break;
+    case "reset":
+      current = await send<View>({ type: "reset" });
+      window.close();
+      break;
+    case "unpair":
+      editingId = null;
+      if (id) {
+        current = await send<View>({ type: "unpair", id });
+      }
+      break;
+  }
+  await refresh();
+}
+
+document.addEventListener("click", (event) => {
+  const target = (event.target as HTMLElement).closest<HTMLElement>(
+    "[data-action]",
+  );
+  if (target?.dataset.action) {
+    void act(target.dataset.action, target.dataset.id);
+  } else if (menuOpen) {
+    menuOpen = false;
+    render();
+  }
+});
+
+app.addEventListener("input", (event) => {
+  const field = event.target as HTMLInputElement;
+  if (field.id === "rename") {
+    draft = field.value;
+    const save = app.querySelector<HTMLButtonElement>('[data-action="save"]');
+    if (save) {
+      save.disabled = cleanName(draft) === null;
+    }
+  }
+});
+
+document.addEventListener("keydown", (event) => {
+  const field = event.target as HTMLElement;
+  if (event.key === "Escape") {
+    if (editingId) {
+      event.preventDefault();
+      void act("cancel-rename");
+    } else if (menuOpen) {
+      event.preventDefault();
+      menuOpen = false;
+      pendingFocus = ".zk-foot-pick";
+      render();
+    }
+  } else if (event.key === "Enter" && field.id === "rename") {
+    event.preventDefault();
+    void act("save");
+  } else if (menuOpen && event.key === "Tab") {
+    menuOpen = false;
+    render();
+  } else if (
+    menuOpen &&
+    ["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)
+  ) {
+    event.preventDefault();
+    const items = [...app.querySelectorAll<HTMLElement>(".zk-menu__item")];
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    const to =
+      event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? items.length - 1
+          : (at + (event.key === "ArrowDown" ? 1 : -1) + items.length) %
+            items.length;
+    items[to]?.focus();
+  }
+});
+
+// Tells the background the popup is open; it closes with the popup.
+chrome.runtime.connect({ name: "popup" });
+
+chrome.storage.onChanged.addListener(() => {
+  void refresh();
+});
+
+void refresh();

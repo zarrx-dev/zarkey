@@ -1,0 +1,31 @@
+{
+  "name": "@zarkey/relay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Zarkey relay: an untrusted message relay between the browser extension and the phone",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zarrx-dev/zarkey.git"
+  },
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "start": "node src/node/main.ts",
+    "build": "esbuild src/node/main.ts --bundle --platform=node --target=node24 --format=esm --external:bufferutil --external:utf-8-validate --banner:js=\"import{createRequire}from'node:module';const require=createRequire(import.meta.url);\" --outfile=dist/main.mjs",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.10",
+    "@zarkey/protocol": "workspace:*",
+    "hono": "4.13.20",
+    "ws": "8.22.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "@types/ws": "8.18.2",
+    "esbuild": "0.28.2",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

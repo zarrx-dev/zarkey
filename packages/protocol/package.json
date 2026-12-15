@@ -1,0 +1,30 @@
+{
+  "name": "@zarkey/protocol",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Zarkey wire messages and cryptography shared by the extension, the relay and the phone app",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zarrx-dev/zarkey.git"
+  },
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@noble/ciphers": "2.4.0",
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

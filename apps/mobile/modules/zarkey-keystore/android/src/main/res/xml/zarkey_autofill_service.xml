@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The settings activity is a class of this module, because the app's own activity class
+     depends on the build variant (com.zarrx.zarkey or com.zarrx.zarkey.dev). -->
+<autofill-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:supportsInlineSuggestions="true"
+    android:settingsActivity="expo.modules.zarkeykeystore.autofill.AutofillSettingsActivity" />

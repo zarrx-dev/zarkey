@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="3 3 102 102" width="1152" height="1152">
+  <title>Zarkey splash, light</title>
+  <circle cx="54" cy="54" r="28" fill="none" stroke="#5F7A7D" stroke-width="7"/>
+  <circle cx="54" cy="54" r="28" fill="none" stroke="#3DB873" stroke-width="7" stroke-linecap="round" stroke-dasharray="123 176" transform="rotate(-90 54 54)"/>
+  <circle cx="41" cy="54" r="5" fill="none" stroke="#0F2A2E" stroke-width="3"/>
+  <circle cx="54" cy="54" r="6.5" fill="#3DB873"/>
+  <circle cx="67" cy="54" r="5" fill="none" stroke="#0F2A2E" stroke-width="3"/>
+</svg>

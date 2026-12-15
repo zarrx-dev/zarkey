@@ -1,0 +1,42 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
+  <!-- Package visibility for app icons: only apps that have a launcher icon, not every package. -->
+  <queries>
+    <intent>
+      <action android:name="android.intent.action.MAIN" />
+      <category android:name="android.intent.category.LAUNCHER" />
+    </intent>
+  </queries>
+
+  <application>
+    <!-- Zarkey as the phone's autofill service. Declared here so it survives `expo prebuild`. -->
+    <service
+      android:name="expo.modules.zarkeykeystore.autofill.ZarkeyAutofillService"
+      android:exported="true"
+      android:permission="android.permission.BIND_AUTOFILL_SERVICE">
+      <intent-filter>
+        <action android:name="android.service.autofill.AutofillService" />
+      </intent-filter>
+      <meta-data
+        android:name="android.autofill"
+        android:resource="@xml/zarkey_autofill_service" />
+    </service>
+
+    <!-- Unlock and fill for one autofill suggestion, and the Search Zarkey picker. -->
+    <activity
+      android:name="expo.modules.zarkeykeystore.autofill.AutofillActivity"
+      android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode|smallestScreenSize"
+      android:excludeFromRecents="true"
+      android:exported="false"
+      android:taskAffinity=""
+      android:theme="@style/Theme.ZarkeyAutofill"
+      android:windowSoftInputMode="adjustNothing" />
+
+    <!-- Settings button next to Zarkey in Android's autofill service list. -->
+    <activity
+      android:name="expo.modules.zarkeykeystore.autofill.AutofillSettingsActivity"
+      android:exported="true"
+      android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+  </application>
+</manifest>
