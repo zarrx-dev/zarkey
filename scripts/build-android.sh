@@ -36,7 +36,9 @@ done
 
 ROOT="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
 SHA="$(git -C "$ROOT" rev-parse --short=7 "$REF")"
-VERSION_CODE="$(git -C "$ROOT" rev-list --count "$REF")"
+# +200: the repo history restarted at the public release; earlier builds went up to about 170,
+# and Android refuses to install a lower versionCode over an installed app.
+VERSION_CODE="$(( $(git -C "$ROOT" rev-list --count "$REF") + 200 ))"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 REMOTE_DIR="builds/$STAMP"   # relative to the remote home
 OUT_DIR="$ROOT/scratchpad/builds"
