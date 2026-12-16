@@ -1,0 +1,63 @@
+name: Bug report
+description: Something does not work as expected.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not report security problems here. Use the private link on the issue chooser page instead.
+        Never paste passwords, keys or secrets.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Android app
+        - Browser extension
+        - Relay
+        - Core
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App or extension version (Settings > About shows it with the commit)
+      placeholder: "0.1.0 (abc1234)"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Tap ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Device or browser
+      placeholder: "Pixel 8, Android 15 / Brave 1.80"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Remove anything private first.
+    validations:
+      required: false
