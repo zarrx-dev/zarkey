@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- **core**: Cloning an empty store now starts on the `main` branch instead of one named by the device's git settings, so the first push lands on the remote's branch.
+
 ### Added
 
 - **mobile**: Android app that reads a `pass`-compatible, GPG-encrypted git store, syncs it with git, decrypts entries only when needed and provides Android autofill.
