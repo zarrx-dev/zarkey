@@ -80,6 +80,8 @@ pnpm mobile:android                            # builds and runs on a connected 
 
 Set `APP_VARIANT=development` to build the "Zarkey (Dev)" variant, which installs next to the normal app. See the README for a release build.
 
+Pull requests run these checks automatically (Biome, the JavaScript tests, typechecks and builds, and the Rust format, clippy and test checks).
+
 ## Making a change
 
 - Keep one change per pull request. Small pull requests get reviewed faster.

@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  js:
+    name: JavaScript
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The pnpm version comes from "packageManager" in package.json.
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # Read-only check. "pnpm lint" rewrites files, so it is not used here.
+      - name: Biome
+        run: pnpm exec biome ci .
+
+      - name: Protocol tests
+        run: pnpm --filter @zarkey/protocol test
+
+      - name: Relay tests
+        run: pnpm --filter @zarkey/relay test
+
+      - name: Extension tests
+        run: pnpm --filter @zarkey/extension test
+
+      - name: Relay typecheck
+        run: pnpm --filter @zarkey/relay exec tsc --noEmit
+
+      - name: Extension typecheck
+        run: pnpm --filter @zarkey/extension exec tsc --noEmit
+
+      - name: Relay build
+        run: pnpm --filter @zarkey/relay run build
+
+      - name: Extension build (Chrome)
+        run: pnpm --filter @zarkey/extension run build
+
+      - name: Extension build (Firefox)
+        run: pnpm --filter @zarkey/extension run build:firefox
+
+      # The Android app typecheck is not run here: it needs the generated
+      # @zarkey/native bindings, which come from the Android Rust build.
+
+  rust:
+    name: Rust
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # rust-toolchain.toml also lists the Android targets, which CI does not
+      # need. Install only the pinned channel with clippy and rustfmt, and select
+      # it through RUSTUP_TOOLCHAIN so rustup does not add the Android targets.
+      - name: Install Rust
+        run: |
+          set -eu
+          channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt --no-self-update
+          echo "RUSTUP_TOOLCHAIN=$channel" >> "$GITHUB_ENV"
+
+      - name: Cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace
