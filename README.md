@@ -2,7 +2,7 @@
 
 A personal password manager where the phone is the only place secrets live. Browsers store nothing: when a site needs a login, the browser extension asks the paired phone over an end-to-end encrypted channel, the user approves with a fingerprint, and the phone sends back just that one credential.
 
-Website: https://zarkey.zarrx.com
+Website: https://zarkey.zarrx.com · Contact: zarkey@zarrx.com
 
 ## How it works
 
@@ -14,14 +14,14 @@ Website: https://zarkey.zarrx.com
 
 ## Components
 
-| Path | What it is |
-|---|---|
-| `core/` | Rust core: OpenPGP, the password store, git sync, one-time codes, password generator. `core/crates/ffi` exposes it to the app through UniFFI. |
-| `apps/mobile` | Android app (Expo and React Native) with a native Kotlin autofill service. |
-| `apps/extension` | Browser extension (TypeScript, built with WXT). |
-| `apps/relay` | Relay server: Node.js with SQLite, shipped as a Docker image. |
-| `packages/protocol` | Pairing and request/answer crypto shared by the extension, the app and the relay. |
-| `packages/zarkey-native` | React Native bindings for the Rust core, generated with uniffi-bindgen-react-native. |
+| Path                     | What it is                                                                                                                                    |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `core/`                  | Rust core: OpenPGP, the password store, git sync, one-time codes, password generator. `core/crates/ffi` exposes it to the app through UniFFI. |
+| `apps/mobile`            | Android app (Expo and React Native) with a native Kotlin autofill service.                                                                    |
+| `apps/extension`         | Browser extension (TypeScript, built with WXT).                                                                                               |
+| `apps/relay`             | Relay server: Node.js with SQLite, shipped as a Docker image.                                                                                 |
+| `packages/protocol`      | Pairing and request/answer crypto shared by the extension, the app and the relay.                                                             |
+| `packages/zarkey-native` | React Native bindings for the Rust core, generated with uniffi-bindgen-react-native.                                                          |
 
 ## Status
 
@@ -47,12 +47,12 @@ curl http://localhost:8787/health
 
 Settings (environment variables):
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `PORT` | `8787` | Port the server listens on. |
-| `DB_PATH` | `/data/relay.db` in the image | SQLite file. Keep it on a volume. |
-| `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` or `silent`. |
-| `EXPO_ACCESS_TOKEN` | empty | Optional token for Expo push notifications. |
+| Variable            | Default                       | Meaning                                       |
+| ------------------- | ----------------------------- | --------------------------------------------- |
+| `PORT`              | `8787`                        | Port the server listens on.                   |
+| `DB_PATH`           | `/data/relay.db` in the image | SQLite file. Keep it on a volume.             |
+| `LOG_LEVEL`         | `info`                        | `debug`, `info`, `warn`, `error` or `silent`. |
+| `EXPO_ACCESS_TOKEN` | empty                         | Optional token for Expo push notifications.   |
 
 Put a reverse proxy with HTTPS in front of it. The health endpoint is `GET /health`.
 
@@ -101,6 +101,14 @@ cd android && ./gradlew assembleRelease
 The app uses Firebase Cloud Messaging for push. Put your own `google-services.json` in `apps/mobile/` before building (it is not in the repository). Set `APP_VARIANT=development` to build the "Zarkey (Dev)" variant, which installs next to the normal app.
 
 Lint and format with `pnpm lint` (Biome).
+
+## Contributing
+
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the setup, the checks and the commit format. Contributors sign the [Contributor License Agreement](CLA.md) once, on their first pull request.
+
+## Code of conduct
+
+This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md).
 
 ## Security
 
