@@ -15,6 +15,10 @@
     "build": "wxt build",
     "build:dev": "wxt build --mode development",
     "build:firefox": "wxt build -b firefox",
+    "build:store": "ZARKEY_EXT_TARGET=store wxt build",
+    "build:store:firefox": "ZARKEY_EXT_TARGET=store wxt build -b firefox",
+    "zip:store": "ZARKEY_EXT_TARGET=store wxt zip",
+    "zip:store:firefox": "ZARKEY_EXT_TARGET=store wxt zip -b firefox",
     "test": "vitest run",
     "test:e2e": "node test/e2e.mjs"
   },
