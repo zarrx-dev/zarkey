@@ -34,6 +34,10 @@ export interface PhoneInfo {
 
 export interface View {
   state: PopupState;
+  /** The relay new pairings will use. */
+  relayUrl: string;
+  /** The relay the existing pairings use (the first phone's), or null when none are paired. */
+  pairedRelayUrl: string | null;
   /** Paired phones, oldest first. */
   phones: PhoneInfo[];
   currentPhoneId: string | null;

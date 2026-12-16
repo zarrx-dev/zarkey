@@ -4,6 +4,7 @@ import {
   AnswerPost,
   b64urlDecode,
   b64urlEncode,
+  checkRelayUrl,
   createPairingOffer,
   decoyNumbers,
   type Envelope,
@@ -19,7 +20,10 @@ import {
   phoneAcceptPairing,
   phoneOpenOffer,
   phoneOpenRequest,
+  RELAY_PROTOCOL,
   RegisterPush,
+  RelayInfo,
+  RelayUrlError,
   RequestPlaintext,
   RequestPost,
   SetPairingExpiry,
@@ -590,5 +594,84 @@ describe("pairing end time", () => {
         pushToken: phone.registration.pushToken,
       }).success,
     ).toBe(true);
+  });
+});
+
+describe("checkRelayUrl", () => {
+  const problem = (url: string) => {
+    try {
+      checkRelayUrl(url);
+    } catch (error) {
+      return error instanceof RelayUrlError ? error.problem : "other";
+    }
+    return null;
+  };
+
+  it("accepts https, with a port, a path and trailing slashes stripped", () => {
+    expect(checkRelayUrl("https://relay.example.com")).toBe(
+      "https://relay.example.com",
+    );
+    expect(checkRelayUrl("https://relay.example.com:8443/")).toBe(
+      "https://relay.example.com:8443",
+    );
+    expect(checkRelayUrl("https://relay.example.com/zarkey//")).toBe(
+      "https://relay.example.com/zarkey",
+    );
+  });
+
+  it("accepts ports 1 and 65535 and refuses 0 and 65536", () => {
+    expect(problem("https://relay.example.com:1")).toBeNull();
+    expect(problem("https://relay.example.com:65535")).toBeNull();
+    expect(problem("https://relay.example.com:0")).toBe("port");
+    expect(problem("https://relay.example.com:65536")).toBe("port");
+    expect(problem("https://relay.example.com:99999")).toBe("port");
+  });
+
+  it("allows plain http only for localhost and 127.0.0.1", () => {
+    expect(checkRelayUrl("http://localhost:8787")).toBe(
+      "http://localhost:8787",
+    );
+    expect(checkRelayUrl("http://127.0.0.1:8787/")).toBe(
+      "http://127.0.0.1:8787",
+    );
+    expect(problem("http://relay.example.com")).toBe("scheme");
+  });
+
+  it("tells a malformed address from the other problems", () => {
+    expect(problem("relay.example.com")).toBe("invalid");
+    expect(problem("ftp://relay.example.com")).toBe("invalid");
+    expect(problem("https://")).toBe("invalid");
+    expect(problem("https://relay.example.com?x=1")).toBe("invalid");
+    expect(problem("https://relay example.com")).toBe("invalid");
+  });
+});
+
+describe("RelayInfo", () => {
+  const good = {
+    service: "zarkey-relay",
+    protocol: RELAY_PROTOCOL,
+    version: "0.1.0",
+  };
+
+  it("accepts the relay answer", () => {
+    expect(RelayInfo.safeParse(good).success).toBe(true);
+  });
+
+  it("accepts extra fields from a newer relay and strips them", () => {
+    const parsed = RelayInfo.safeParse({ ...good, extra: true });
+    expect(parsed.success).toBe(true);
+    expect(parsed.data).toEqual(good);
+  });
+
+  it("rejects another service, a bad protocol and a missing field", () => {
+    expect(RelayInfo.safeParse({ ...good, service: "other" }).success).toBe(
+      false,
+    );
+    expect(RelayInfo.safeParse({ ...good, protocol: 0 }).success).toBe(false);
+    expect(RelayInfo.safeParse({ ...good, protocol: 1.5 }).success).toBe(false);
+    expect(RelayInfo.safeParse({ ...good, protocol: "1" }).success).toBe(false);
+    expect(
+      RelayInfo.safeParse({ service: good.service, protocol: 1 }).success,
+    ).toBe(false);
   });
 });

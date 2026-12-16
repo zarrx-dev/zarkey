@@ -1,6 +1,11 @@
 import QRCode from "qrcode";
 import { IS_DEV, REQUEST_LIFETIME_MS } from "../../lib/config.ts";
 import { type PageProbe, send, type View } from "../../lib/messages.ts";
+import {
+  relayHost,
+  resetRelayUrl,
+  saveRelay,
+} from "../../lib/relay-setting.ts";
 import { cleanName, MAX_NAME_LENGTH } from "../../lib/state.ts";
 import { icon } from "./icons.ts";
 import "./style.css";
@@ -9,6 +14,8 @@ const app = document.getElementById("app") as HTMLElement;
 
 let current: View = {
   state: { kind: "idle" },
+  relayUrl: "",
+  pairedRelayUrl: null,
   phones: [],
   currentPhoneId: null,
   qr: null,
@@ -19,7 +26,11 @@ let shownFilled: View | null = null;
 let page: PageProbe | null = null;
 /** The phone picker in the foot. */
 let menuOpen = false;
-let screen: "home" | "settings" = "home";
+let screen: "home" | "settings" | "relay" = "home";
+/** The relay address being typed, the error under it, and whether it is being checked. */
+let relayDraft = "";
+let relayError: string | null = null;
+let relayChecking = false;
 /** The phone being renamed, and the text typed so far. */
 let editingId: string | null = null;
 let draft = "";
@@ -50,9 +61,30 @@ function button(
   action: string,
   label: string,
   variant: "filled" | "tonal" | "outlined",
-  opts: { icon?: string; large?: boolean; disabled?: boolean } = {},
+  opts: {
+    icon?: string;
+    large?: boolean;
+    disabled?: boolean;
+    busy?: boolean;
+  } = {},
 ): string {
-  return `<button class="zk-btn zk-btn--${variant} zk-btn--full${opts.large ? " zk-btn--lg" : ""}" data-action="${action}"${opts.disabled ? " disabled" : ""}>${opts.icon ? icon(opts.icon) : ""}${esc(label)}</button>`;
+  const lead = opts.busy
+    ? icon("spinner").replace('class="zk-i"', 'class="zk-i zk-spin"')
+    : opts.icon
+      ? icon(opts.icon)
+      : "";
+  return `<button class="zk-btn zk-btn--${variant} zk-btn--full${opts.large ? " zk-btn--lg" : ""}" data-action="${action}"${opts.disabled || opts.busy ? " disabled" : ""}>${lead}${esc(label)}</button>`;
+}
+
+function relayLine(): string {
+  return `<span class="zk-relay-line"><button data-action="relay" aria-label="Relay address">${icon("link")}<span>${esc(relayHost(current.relayUrl))}</span></button></span>`;
+}
+
+function relayView(): string {
+  const error = relayError
+    ? `<p class="zk-tf__err" id="relay-error" role="alert">${esc(relayError)}</p>`
+    : "";
+  return `<div class="zk-popup__head zk-popup__head--back"><button class="zk-icon-btn" data-action="back" aria-label="Back">${icon("back")}</button>Relay</div><div class="zk-popup__body zk-popup__body--list zk-popup__body--form"><div><label class="zk-tf${relayError ? " is-error" : ""}"><span class="zk-tf__text"><span class="zk-tf__label">Relay address</span><input class="zk-tf__input" id="relay" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(relayDraft)}"${relayError ? ' aria-invalid="true" aria-describedby="relay-error"' : ""}${relayChecking ? " disabled" : ""}></span></label>${error}</div>${button("relay-save", relayChecking ? "Checking" : "Save", "filled", { large: true, busy: relayChecking })}${button("relay-reset", "Reset", "outlined", { disabled: relayChecking })}</div>`;
 }
 
 function result(
@@ -112,24 +144,53 @@ function versionLabel(): string {
   return manifest.version_name ?? manifest.version;
 }
 
+/** The relay the existing pairings use; read only, since changing it means pairing again. */
+function pairedRelayRow(): string {
+  if (!current.pairedRelayUrl) {
+    return "";
+  }
+  const lead = icon("link").replace(
+    'class="zk-i"',
+    'class="zk-i zk-srow__icon"',
+  );
+  return `<div><div class="zk-srow">${lead}<span class="zk-row__text"><span class="zk-row__title">Relay</span><span class="zk-srow__value">${esc(relayHost(current.pairedRelayUrl))}</span></span></div></div>`;
+}
+
 function settingsView(): string {
-  return `<div class="zk-popup__head zk-popup__head--back"><button class="zk-icon-btn" data-action="back" aria-label="Back">${icon("back")}</button>Settings</div><div class="zk-popup__body zk-popup__body--list"><div>${current.phones.map(settingsRow).join("")}</div>${button("pair", "Pair another phone", "outlined", { icon: "plus" })}<p class="zk-popup__version">Zarkey ${esc(versionLabel())}</p></div>`;
+  return `<div class="zk-popup__head zk-popup__head--back"><button class="zk-icon-btn" data-action="back" aria-label="Back">${icon("back")}</button>Settings</div><div class="zk-popup__body zk-popup__body--list"><div>${current.phones.map(settingsRow).join("")}</div>${button("pair", "Pair another phone", "outlined", { icon: "plus" })}${pairedRelayRow()}<p class="zk-popup__version">Zarkey ${esc(versionLabel())}</p></div>`;
 }
 
 function fmt(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-function renameCursor(): { start: number; end: number } {
-  const input = document.getElementById("rename") as HTMLInputElement;
-  const end = input.value.length;
-  return { start: input.selectionStart ?? end, end: input.selectionEnd ?? end };
+type Typing = { id: string; start: number; end: number };
+
+/** Where the cursor is when a text box has focus, so a redraw can put it back. */
+function typingCursor(): Typing | null {
+  const active = document.activeElement;
+  if (
+    !(active instanceof HTMLInputElement) ||
+    (active.id !== "rename" && active.id !== "relay")
+  ) {
+    return null;
+  }
+  const end = active.value.length;
+  return {
+    id: active.id,
+    start: active.selectionStart ?? end,
+    end: active.selectionEnd ?? end,
+  };
 }
 
 /** Puts focus back after the markup was replaced. */
-function restoreFocus(typing: { start: number; end: number } | null): void {
-  const input = document.getElementById("rename") as HTMLInputElement | null;
-  if (input && (typing || pendingFocus === "#rename")) {
+function restoreFocus(typing: Typing | null): void {
+  const input = typing
+    ? (document.getElementById(typing.id) as HTMLInputElement | null)
+    : pendingFocus?.startsWith("#")
+      ? (app.querySelector(pendingFocus) as HTMLInputElement | null)
+      : null;
+  if (input) {
     input.focus();
     const at = typing ?? { start: input.value.length, end: input.value.length };
     input.setSelectionRange(at.start, at.end);
@@ -206,7 +267,7 @@ function render(): void {
     default:
       if (!paired) {
         html = shell(
-          `<span class="zk-site-tile zk-site-tile--xl">${icon("phone")}</span>${button("pair", "Pair with your phone", "filled", { large: true })}`,
+          `<span class="zk-site-tile zk-site-tile--xl">${icon("phone")}</span>${button("pair", "Pair with your phone", "filled", { large: true })}${relayLine()}`,
           false,
         );
       } else if (page?.status === "login" || page?.status === "identifier") {
@@ -236,9 +297,9 @@ function render(): void {
         );
       }
   }
-  const typing =
-    document.activeElement?.id === "rename" ? renameCursor() : null;
-  app.innerHTML = inSettings ? settingsView() : html;
+  const typing = typingCursor();
+  const inRelay = screen === "relay" && !paired && state.kind === "idle";
+  app.innerHTML = inSettings ? settingsView() : inRelay ? relayView() : html;
   restoreFocus(typing);
 
   if (state.kind === "pairing" && current.qr) {
@@ -304,8 +365,12 @@ async function refresh(): Promise<void> {
     screen = now === 0 || now > before ? "home" : "settings";
   }
   if (current.phones.length === 0) {
-    screen = "home";
+    if (screen === "settings") {
+      screen = "home";
+    }
     editingId = null;
+  } else if (screen === "relay") {
+    screen = "home";
   } else if (editingId && !current.phones.some((p) => p.id === editingId)) {
     editingId = null;
   }
@@ -344,10 +409,53 @@ async function act(action: string, id?: string): Promise<void> {
       render();
       return;
     case "back":
+      if (relayChecking) {
+        return;
+      }
+      pendingFocus =
+        screen === "relay"
+          ? '[data-action="relay"]'
+          : '[data-action="settings"]';
       screen = "home";
       editingId = null;
-      pendingFocus = '[data-action="settings"]';
       render();
+      return;
+    case "relay":
+      screen = "relay";
+      relayDraft = current.relayUrl;
+      relayError = null;
+      pendingFocus = "#relay";
+      render();
+      return;
+    case "relay-save": {
+      if (relayChecking) {
+        return;
+      }
+      relayChecking = true;
+      relayError = null;
+      render();
+      const checked = await saveRelay(relayDraft);
+      relayChecking = false;
+      if (checked.ok) {
+        screen = "home";
+        pendingFocus = '[data-action="relay"]';
+        await refresh();
+      } else {
+        relayError = checked.message;
+        pendingFocus = "#relay";
+        render();
+      }
+      return;
+    }
+    case "relay-reset":
+      if (relayChecking) {
+        return;
+      }
+      await resetRelayUrl();
+      screen = "home";
+      relayError = null;
+      pendingFocus = '[data-action="relay"]';
+      await refresh();
       return;
     case "rename": {
       editingId = id ?? null;
@@ -437,6 +545,13 @@ app.addEventListener("input", (event) => {
     if (save) {
       save.disabled = cleanName(draft) === null;
     }
+  } else if (field.id === "relay") {
+    relayDraft = field.value;
+    if (relayError) {
+      relayError = null;
+      field.closest(".zk-tf")?.classList.remove("is-error");
+      app.querySelector("#relay-error")?.remove();
+    }
   }
 });
 
@@ -455,6 +570,9 @@ document.addEventListener("keydown", (event) => {
   } else if (event.key === "Enter" && field.id === "rename") {
     event.preventDefault();
     void act("save");
+  } else if (event.key === "Enter" && field.id === "relay") {
+    event.preventDefault();
+    void act("relay-save");
   } else if (menuOpen && event.key === "Tab") {
     menuOpen = false;
     render();

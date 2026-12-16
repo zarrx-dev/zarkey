@@ -45,15 +45,44 @@ function pairKey(
   );
 }
 
-function checkRelayUrl(url: string): string {
+/** Why a relay address was refused. */
+export type RelayUrlProblem = "invalid" | "scheme" | "port";
+
+export class RelayUrlError extends Error {
+  readonly problem: RelayUrlProblem;
+
+  constructor(problem: RelayUrlProblem) {
+    super(
+      problem === "scheme"
+        ? "relay must use https"
+        : problem === "port"
+          ? "invalid relay port"
+          : "invalid relay url",
+    );
+    this.name = "RelayUrlError";
+    this.problem = problem;
+  }
+}
+
+/**
+ * Checks a relay address and returns it without trailing slashes.
+ * https only; plain http only for localhost and 127.0.0.1. A port, when present, is 1 to 65535.
+ */
+export function checkRelayUrl(url: string): string {
   const m = /^(https?):\/\/([^/?#:@\s]+)(:\d{1,5})?(\/[^?#\s]*)?$/.exec(url);
   if (!m) {
-    throw new Error("invalid relay url");
+    throw new RelayUrlError("invalid");
   }
-  const [, scheme, host] = m;
+  const [, scheme, host, port] = m;
+  if (port) {
+    const n = Number(port.slice(1));
+    if (n < 1 || n > 65535) {
+      throw new RelayUrlError("port");
+    }
+  }
   const local = host === "localhost" || host === "127.0.0.1";
   if (scheme === "http" && !local) {
-    throw new Error("relay must use https");
+    throw new RelayUrlError("scheme");
   }
   return url.replace(/\/+$/, "");
 }

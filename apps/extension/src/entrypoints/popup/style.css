@@ -72,6 +72,8 @@
   --zk-error-text: #b3262b;
   --zk-error-container: #fbe1e2;
   --zk-on-error-container: #5c0f12;
+  --zk-disabled-bg: rgba(15, 42, 46, 0.12);
+  --zk-disabled-fg: rgba(15, 42, 46, 0.4);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -94,6 +96,8 @@
     --zk-error-text: #ff8a8e;
     --zk-error-container: #4a2428;
     --zk-on-error-container: #ffd9da;
+    --zk-disabled-bg: rgba(255, 255, 255, 0.12);
+    --zk-disabled-fg: rgba(255, 255, 255, 0.4);
   }
 }
 
@@ -400,6 +404,116 @@ button:focus-visible,
 }
 .zk-srow__acts .zk-icon-btn:first-child {
   color: var(--zk-primary);
+}
+.zk-srow__value {
+  display: block;
+  margin-top: 1px;
+  font-size: 14px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  color: var(--zk-on-surface-variant);
+}
+
+/* The relay line under Pair, and the form that edits the relay. */
+.zk-relay-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0 12px;
+  border-radius: var(--zk-r-sm);
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--zk-on-surface-variant);
+}
+.zk-relay-line .zk-i {
+  width: 16px;
+  height: 16px;
+}
+.zk-relay-line button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  max-width: 100%;
+  font: inherit;
+  color: inherit;
+}
+.zk-relay-line span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.zk-popup__body--form {
+  justify-content: flex-start;
+}
+.zk-tf {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 8px 16px;
+  border-radius: var(--zk-r-lg);
+  background: var(--zk-surface-high);
+  border: 2px solid transparent;
+}
+.zk-tf:focus-within {
+  border-color: var(--zk-primary);
+}
+.zk-tf.is-error {
+  border-color: var(--zk-error);
+}
+.zk-tf__text {
+  flex: 1;
+  min-width: 0;
+}
+.zk-tf__label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--zk-on-surface-variant);
+}
+.zk-tf.is-error .zk-tf__label {
+  color: var(--zk-error-text);
+}
+.zk-tf__input {
+  display: block;
+  width: 100%;
+  margin-top: 1px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--zk-on-surface);
+  font: 400 16.5px / 1.3 var(--zk-font-sans);
+}
+.zk-tf__err {
+  margin: 0;
+  padding-top: 6px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--zk-error-text);
+}
+.zk-btn:disabled {
+  background: var(--zk-disabled-bg);
+  color: var(--zk-disabled-fg);
+  border-color: transparent;
+  cursor: default;
+}
+.zk-spin {
+  animation: zk-spin 1.1s linear infinite;
+}
+@keyframes zk-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .zk-spin {
+    animation: none;
+  }
 }
 .zk-btn--small {
   min-height: 44px;
