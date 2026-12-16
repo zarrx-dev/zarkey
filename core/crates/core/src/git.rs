@@ -24,6 +24,7 @@ fn is_temp_file(path: &Path) -> bool {
 
 const REMOTE: &str = "origin";
 const HEADS: &str = "refs/heads/";
+const DEFAULT_BRANCH: &str = "main";
 
 /// GitHub's published SSH host keys, from `ssh_keys` at https://api.github.com/meta,
 /// fetched 2026-12-04. Entries are (key type, base64 key blob).
@@ -341,6 +342,20 @@ pub fn clone(url: &str, dest: impl AsRef<Path>, opts: &GitOptions) -> Result<Rep
         builder.branch(branch);
     }
     let inner = builder.clone(url, dest.as_ref())?;
+    // Cloning an empty remote leaves an unborn HEAD named by the machine's
+    // `init.defaultBranch` (often `master`), not by the remote. Pin it so the first push
+    // lands on the branch the app, and the remote's HEAD, use.
+    if inner
+        .head()
+        .is_err_and(|e| e.code() == ErrorCode::UnbornBranch)
+    {
+        let wanted = opts
+            .branch
+            .as_deref()
+            .filter(|b| !b.is_empty())
+            .unwrap_or(DEFAULT_BRANCH);
+        inner.set_head(&format!("{HEADS}{wanted}"))?;
+    }
     Ok(Repo { inner })
 }
 
@@ -415,7 +430,7 @@ fn now_unix() -> i64 {
 /// file already there.
 pub fn init(path: impl AsRef<Path>, author: &Author) -> Result<Repo> {
     let mut init = git2::RepositoryInitOptions::new();
-    init.initial_head("main");
+    init.initial_head(DEFAULT_BRANCH);
     let inner = git2::Repository::init_opts(path.as_ref(), &init)?;
     let repo = Repo { inner };
     repo.commit_all("Initialize password store", &author.name, &author.email)?;
