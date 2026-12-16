@@ -81,7 +81,16 @@ pnpm --filter @zarkey/extension test
 WXT_RELAY_URL=https://relay.example.com pnpm --filter @zarkey/extension run build
 ```
 
-The result is in `apps/extension/.output`. `build:firefox` builds for Firefox.
+The result is in `apps/extension/.output`. `build:firefox` builds for Firefox (Manifest V3, Firefox 140 or newer).
+
+Store builds (Chrome Web Store, Firefox Add-ons) leave out the self-hosted update address. `ZARKEY_EXT_TARGET=store` selects them, and these scripts set it:
+
+```sh
+pnpm --filter @zarkey/extension run zip:store           # .output/zarkey-<version>-chrome.zip
+pnpm --filter @zarkey/extension run zip:store:firefox   # .output/zarkey-<version>-firefox.zip and -sources.zip
+```
+
+The sources zip is for Firefox review. Unpack it, run `pnpm install --frozen-lockfile --filter @zarkey/extension...`, then `pnpm --filter @zarkey/extension run build:store:firefox` to rebuild the same extension.
 
 Rust core:
 

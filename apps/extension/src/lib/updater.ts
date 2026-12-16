@@ -39,7 +39,10 @@ export function onUpdateAvailable(): void {
 export function popupOpened(): void {
   openPopups += 1;
   try {
-    void Promise.resolve(chrome.runtime.requestUpdateCheck()).catch(() => {});
+    // Firefox has no requestUpdateCheck and updates through its own schedule.
+    if (typeof chrome.runtime.requestUpdateCheck === "function") {
+      void Promise.resolve(chrome.runtime.requestUpdateCheck()).catch(() => {});
+    }
   } catch {
     // Not available here: nothing to do.
   }
