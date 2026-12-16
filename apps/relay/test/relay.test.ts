@@ -11,6 +11,7 @@ import {
   phoneAcceptPairing,
   phoneOpenOffer,
   phoneOpenRequest,
+  RELAY_MIN_PROTOCOL,
   RELAY_PROTOCOL,
   RelayInfo,
   sealAnswer,
@@ -54,6 +55,7 @@ describe("health and cors", () => {
     expect(status).toBe(200);
     const info = RelayInfo.parse(json);
     expect(info.protocol).toBe(RELAY_PROTOCOL);
+    expect(info.minProtocol).toBe(RELAY_MIN_PROTOCOL);
     expect(info.version).toBe(pkg.version);
   });
 

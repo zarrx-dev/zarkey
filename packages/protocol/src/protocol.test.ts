@@ -20,12 +20,14 @@ import {
   phoneAcceptPairing,
   phoneOpenOffer,
   phoneOpenRequest,
+  RELAY_MIN_PROTOCOL,
   RELAY_PROTOCOL,
   RegisterPush,
   RelayInfo,
   RelayUrlError,
   RequestPlaintext,
   RequestPost,
+  relayCompatibility,
   SetPairingExpiry,
   sealAnswer,
   UpdatePush,
@@ -650,6 +652,7 @@ describe("RelayInfo", () => {
   const good = {
     service: "zarkey-relay",
     protocol: RELAY_PROTOCOL,
+    minProtocol: RELAY_MIN_PROTOCOL,
     version: "0.1.0",
   };
 
@@ -673,5 +676,39 @@ describe("RelayInfo", () => {
     expect(
       RelayInfo.safeParse({ service: good.service, protocol: 1 }).success,
     ).toBe(false);
+  });
+
+  it("rejects an info without minProtocol", () => {
+    const { minProtocol: _omitted, ...rest } = good;
+    expect(RelayInfo.safeParse(rest).success).toBe(false);
+  });
+
+  it("rejects a minProtocol above the protocol", () => {
+    expect(
+      RelayInfo.safeParse({ ...good, protocol: 2, minProtocol: 3 }).success,
+    ).toBe(false);
+  });
+});
+
+describe("relayCompatibility", () => {
+  const info = RelayInfo.parse({
+    service: "zarkey-relay",
+    protocol: 3,
+    minProtocol: 2,
+    version: "1.0.0",
+  });
+
+  it("is ok inside the supported range", () => {
+    expect(relayCompatibility(info, 2)).toBe("ok");
+    expect(relayCompatibility(info, 3)).toBe("ok");
+  });
+
+  it("says the client is too old below the minimum", () => {
+    expect(relayCompatibility(info, 1)).toBe("client-too-old");
+    expect(relayCompatibility(info)).toBe("client-too-old");
+  });
+
+  it("says the relay is too old above its protocol", () => {
+    expect(relayCompatibility(info, 4)).toBe("relay-too-old");
   });
 });

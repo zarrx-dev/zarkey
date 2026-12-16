@@ -208,10 +208,26 @@ export type PairingOffer = z.infer<typeof PairingOffer>;
 /** The relay API version this build speaks. Raised only for a breaking change. */
 export const RELAY_PROTOCOL = 1;
 
+/** The oldest client protocol this relay build still accepts. */
+export const RELAY_MIN_PROTOCOL = 1;
+
 /** What a relay answers on GET /v1/info. */
-export const RelayInfo = z.object({
-  service: z.literal("zarkey-relay"),
-  protocol: z.number().int().positive(),
-  version: z.string(),
-});
+export const RelayInfo = z
+  .object({
+    service: z.literal("zarkey-relay"),
+    protocol: z.number().int().positive(),
+    minProtocol: z.number().int().positive(),
+    version: z.string(),
+  })
+  .refine((info) => info.minProtocol <= info.protocol);
 export type RelayInfo = z.infer<typeof RelayInfo>;
+
+/** Whether a client speaking `client` can use a relay that answered with `info`. */
+export function relayCompatibility(
+  info: RelayInfo,
+  client: number = RELAY_PROTOCOL,
+): "ok" | "client-too-old" | "relay-too-old" {
+  if (client < info.minProtocol) return "client-too-old";
+  if (client > info.protocol) return "relay-too-old";
+  return "ok";
+}

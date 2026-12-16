@@ -9,5 +9,5 @@
 - **relay**: Relay server that forwards encrypted messages between the extension and the phone. It is published as a Docker image on GHCR (`ghcr.io/zarrx-dev/zarkey-relay`) for linux/amd64 and linux/arm64.
 - **deploy**: Self-hosting guide and an example compose file for the relay.
 - **extension**: Choose the relay in the popup before pairing. The address is checked against the relay's `GET /v1/info` before it is saved.
-- **relay**: `GET /v1/info` reports the service, protocol version and relay version.
+- **relay**: `GET /v1/info` reports the service, the supported protocol range (oldest and newest) and relay version.
 - **tooling**: Contributing guide, Contributor License Agreement with a signing bot, code of conduct, issue forms and a pull request template.
