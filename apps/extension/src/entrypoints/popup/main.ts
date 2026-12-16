@@ -107,8 +107,13 @@ function settingsRow(p: { id: string; name: string }): string {
   return `<div class="zk-srow">${lead}<span class="zk-row__text"><span class="zk-row__title" title="${name}">${name}</span></span><button class="zk-icon-btn zk-srow__rename" data-action="rename" data-id="${id}" aria-label="Rename ${name}">${icon("edit")}</button><span class="zk-srow__action"><button class="zk-btn zk-btn--tonal zk-btn--small" data-action="unpair" data-id="${id}" aria-label="Unpair ${name}">Unpair</button></span></div>`;
 }
 
+function versionLabel(): string {
+  const manifest = chrome.runtime.getManifest();
+  return manifest.version_name ?? manifest.version;
+}
+
 function settingsView(): string {
-  return `<div class="zk-popup__head zk-popup__head--back"><button class="zk-icon-btn" data-action="back" aria-label="Back">${icon("back")}</button>Settings</div><div class="zk-popup__body zk-popup__body--list"><div>${current.phones.map(settingsRow).join("")}</div>${button("pair", "Pair another phone", "outlined", { icon: "plus" })}<p class="zk-popup__version">Zarkey ${esc(chrome.runtime.getManifest().version)}</p></div>`;
+  return `<div class="zk-popup__head zk-popup__head--back"><button class="zk-icon-btn" data-action="back" aria-label="Back">${icon("back")}</button>Settings</div><div class="zk-popup__body zk-popup__body--list"><div>${current.phones.map(settingsRow).join("")}</div>${button("pair", "Pair another phone", "outlined", { icon: "plus" })}<p class="zk-popup__version">Zarkey ${esc(versionLabel())}</p></div>`;
 }
 
 function fmt(seconds: number): string {

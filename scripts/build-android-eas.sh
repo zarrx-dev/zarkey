@@ -98,7 +98,7 @@ ssh "$HOST" "EXPO_TOKEN=\"\$(cat \"\$HOME/$TOKEN_FILE\")\" docker run --rm \
   -v cargo-target-arm64:/cargo-target \
   -e CARGO_TARGET_DIR=/cargo-target \
   -e PNPM_VERSION=$PNPM_VERSION \
-  -e SHORT_SHA=$SHA \
+  -e GIT_COMMIT=$SHA \
   -e PROFILE=$PROFILE \
   -e OUT_NAME=$OUT_NAME \
   -e EAS_NO_VCS=1 \

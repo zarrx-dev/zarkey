@@ -36,11 +36,10 @@ done
 
 ROOT="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
 SHA="$(git -C "$ROOT" rev-parse --short=7 "$REF")"
-VERSION_CODE="$(git -C "$ROOT" rev-list --count "$REF")"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 REMOTE_DIR="builds/$STAMP"   # relative to the remote home
 OUT_DIR="$ROOT/scratchpad/builds"
-OUT_APK="$OUT_DIR/zarkey-$VERSION_CODE-$SHA$SUFFIX.apk"
+OUT_APK="$OUT_DIR/zarkey-$SHA$SUFFIX.apk"
 
 cleanup() {
   # keep the script's own exit status; the cleanup must never change it
@@ -51,7 +50,7 @@ cleanup() {
 trap cleanup EXIT
 
 START=$SECONDS
-echo "Building $REF ($SHA), versionCode $VERSION_CODE on $HOST"
+echo "Building $REF ($SHA) on $HOST"
 
 ssh "$HOST" "mkdir -p \"\$HOME/$REMOTE_DIR/src\""
 git -C "$ROOT" archive "$REF" | ssh "$HOST" "tar -x -C \"\$HOME/$REMOTE_DIR/src\""
@@ -69,16 +68,6 @@ set -euo pipefail
 cd /work
 npm i -g "pnpm@${PNPM_VERSION}" >/dev/null
 pnpm --version
-
-# versionCode and versionName, in this build copy only
-node -e '
-const fs = require("fs");
-const p = "apps/mobile/app.json";
-const j = JSON.parse(fs.readFileSync(p, "utf8"));
-j.expo.android.versionCode = Number(process.env.VERSION_CODE);
-j.expo.version = j.expo.version + "-" + process.env.SHORT_SHA;
-fs.writeFileSync(p, JSON.stringify(j, null, 2));
-'
 
 pnpm install --frozen-lockfile
 pnpm native:build
@@ -101,8 +90,7 @@ ssh "$HOST" "docker run --rm \
   -v cargo-target-arm64:/cargo-target \
   -e CARGO_TARGET_DIR=/cargo-target \
   -e PNPM_VERSION=$PNPM_VERSION \
-  -e VERSION_CODE=$VERSION_CODE \
-  -e SHORT_SHA=$SHA \
+  -e GIT_COMMIT=$SHA \
   -e APP_VARIANT=$VARIANT \
   $IMAGE bash -c 'bash /inner.sh; rc=\$?; chown -R $(ssh "$HOST" 'id -u'):$(ssh "$HOST" 'id -g') /work; exit \$rc'"
 RC=$?
