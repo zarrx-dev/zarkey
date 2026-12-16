@@ -104,7 +104,7 @@ Lint and format with `pnpm lint` (Biome).
 
 ## Contributing
 
-Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the setup, the checks and the sign-off rule.
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the setup, the checks and the commit format. Contributors sign the [Contributor License Agreement](CLA.md) once, on their first pull request.
 
 ## Code of conduct
 

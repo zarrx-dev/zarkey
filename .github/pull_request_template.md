@@ -11,6 +11,6 @@
 - [ ] Tests pass
 - [ ] `pnpm lint` (Biome) is clean
 - [ ] The title follows Conventional Commits
-- [ ] Every commit is signed off (`git commit -s`)
+- [ ] I have signed the CLA (the bot asks on your first pull request)
 - [ ] No secrets, keys or real password data
 - [ ] `CHANGELOG.md` is updated for user-visible changes

@@ -102,17 +102,11 @@ docs: explain relay settings
 
 Common types: `feat`, `fix`, `docs`, `refactor`, `test`, `perf`, `ci`, `chore`. The pull request title follows the same format.
 
-## Sign your commits (DCO)
+## Contributor License Agreement
 
-By contributing, you agree that your work is licensed under AGPL-3.0-only, the licence of this project.
+On your first pull request, a bot asks you to sign the [Contributor License Agreement](CLA.md) by posting a comment. You sign once, and it covers all your future contributions.
 
-We use the [Developer Certificate of Origin](https://developercertificate.org). It says you wrote the change or have the right to submit it. Sign off every commit:
-
-```sh
-git commit -s -m "fix(relay): close idle sockets"
-```
-
-This adds a `Signed-off-by: Your Name <you@example.com>` line. To fix a commit you forgot to sign, run `git commit --amend -s --no-edit`.
+You keep the copyright in your work. Your contribution is published under AGPL-3.0-only, the licence of this project. The agreement also lets the maintainer license your contribution under other terms.
 
 ## Security issues
 
