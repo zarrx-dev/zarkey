@@ -1,8 +1,8 @@
 import {
   checkRelayUrl,
-  RELAY_PROTOCOL,
   RelayInfo,
   RelayUrlError,
+  relayCompatibility,
 } from "@zarkey/protocol";
 import { DEFAULT_RELAY_URL } from "./config.ts";
 
@@ -17,7 +17,8 @@ export const RELAY_MESSAGES = {
   port: "Use a port from 1 to 65535",
   unreachable: "Can't reach this relay",
   notRelay: "Not a Zarkey relay",
-  unsupported: "Relay version not supported",
+  clientTooOld: "Update Zarkey",
+  relayTooOld: "Relay needs an update",
 } as const;
 
 export type RelayCheck =
@@ -111,8 +112,12 @@ export async function checkRelay(
   if (!info.success) {
     return { ok: false, message: RELAY_MESSAGES.notRelay };
   }
-  if (info.data.protocol !== RELAY_PROTOCOL) {
-    return { ok: false, message: RELAY_MESSAGES.unsupported };
+  const fit = relayCompatibility(info.data);
+  if (fit === "client-too-old") {
+    return { ok: false, message: RELAY_MESSAGES.clientTooOld };
+  }
+  if (fit === "relay-too-old") {
+    return { ok: false, message: RELAY_MESSAGES.relayTooOld };
   }
   return { ok: true, url };
 }

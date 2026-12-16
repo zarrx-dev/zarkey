@@ -1,4 +1,8 @@
-import { RELAY_PROTOCOL, RelayInfo } from "@zarkey/protocol";
+import {
+  RELAY_MIN_PROTOCOL,
+  RELAY_PROTOCOL,
+  RelayInfo,
+} from "@zarkey/protocol";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
@@ -14,6 +18,7 @@ export const MAX_BODY_BYTES = 32 * 1024;
 const INFO: RelayInfo = RelayInfo.parse({
   service: "zarkey-relay",
   protocol: RELAY_PROTOCOL,
+  minProtocol: RELAY_MIN_PROTOCOL,
   version: pkg.version,
 });
 

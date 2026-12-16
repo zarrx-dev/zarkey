@@ -1,4 +1,8 @@
-import { RELAY_PROTOCOL } from "@zarkey/protocol";
+import {
+  RELAY_MIN_PROTOCOL,
+  RELAY_PROTOCOL,
+  relayCompatibility,
+} from "@zarkey/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_RELAY_URL } from "./config.ts";
 import {
@@ -12,9 +16,17 @@ import {
 } from "./relay-setting.ts";
 import { memoryArea } from "./test-utils.ts";
 
+// The relay-too-old outcome cannot happen while this build speaks protocol 1,
+// so the helper is wrapped to let one test force it.
+vi.mock("@zarkey/protocol", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@zarkey/protocol")>();
+  return { ...actual, relayCompatibility: vi.fn(actual.relayCompatibility) };
+});
+
 const info = {
   service: "zarkey-relay",
   protocol: RELAY_PROTOCOL,
+  minProtocol: RELAY_MIN_PROTOCOL,
   version: "0.1.0",
 };
 
@@ -162,14 +174,39 @@ describe("checkRelay", () => {
     ).toEqual({ ok: true, url: "https://relay.example.com" });
   });
 
-  it("says the version is not supported for another protocol", async () => {
-    for (const protocol of [RELAY_PROTOCOL + 1, RELAY_PROTOCOL + 5]) {
+  it("accepts a newer relay that still supports this protocol", async () => {
+    expect(
+      await checkRelay("https://relay.example.com", {
+        fetchImpl: answering({
+          ...info,
+          protocol: RELAY_PROTOCOL + 2,
+          minProtocol: RELAY_PROTOCOL,
+        }),
+      }),
+    ).toEqual({ ok: true, url: "https://relay.example.com" });
+  });
+
+  it("asks to update Zarkey when the relay's oldest protocol is newer", async () => {
+    for (const minProtocol of [RELAY_PROTOCOL + 1, RELAY_PROTOCOL + 5]) {
       expect(
         await checkRelay("https://relay.example.com", {
-          fetchImpl: answering({ ...info, protocol }),
+          fetchImpl: answering({
+            ...info,
+            protocol: minProtocol + 1,
+            minProtocol,
+          }),
         }),
-      ).toEqual({ ok: false, message: RELAY_MESSAGES.unsupported });
+      ).toEqual({ ok: false, message: "Update Zarkey" });
     }
+  });
+
+  it("says the relay needs an update when it is behind this build", async () => {
+    vi.mocked(relayCompatibility).mockReturnValueOnce("relay-too-old");
+    expect(
+      await checkRelay("https://relay.example.com", {
+        fetchImpl: answering(info),
+      }),
+    ).toEqual({ ok: false, message: "Relay needs an update" });
   });
 });
 
