@@ -1,12 +1,21 @@
+import { RELAY_PROTOCOL, RelayInfo } from "@zarkey/protocol";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { routePath } from "hono/route";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
+// The bundler inlines this, so the built file and the Docker image need no package.json at run time.
+import pkg from "../../package.json" with { type: "json" };
 import type { Relay } from "../core/relay.ts";
 import { type Logger, RelayError } from "../core/types.ts";
 
 export const MAX_BODY_BYTES = 32 * 1024;
+
+const INFO: RelayInfo = RelayInfo.parse({
+  service: "zarkey-relay",
+  protocol: RELAY_PROTOCOL,
+  version: pkg.version,
+});
 
 async function readJson(request: Request): Promise<unknown> {
   try {
@@ -50,6 +59,8 @@ export function createApp(relay: Relay, logger: Logger): Hono {
   );
 
   app.get("/health", (c) => c.json({ ok: true }));
+
+  app.get("/v1/info", (c) => c.json(INFO));
 
   app.post("/v1/pair/hello", async (c) => {
     await relay.pairHello(await readJson(c.req.raw));

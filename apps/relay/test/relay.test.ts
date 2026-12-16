@@ -11,9 +11,12 @@ import {
   phoneAcceptPairing,
   phoneOpenOffer,
   phoneOpenRequest,
+  RELAY_PROTOCOL,
+  RelayInfo,
   sealAnswer,
 } from "@zarkey/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import pkg from "../package.json" with { type: "json" };
 import { SqliteStore } from "../src/node/sqlite-store.ts";
 import {
   call,
@@ -44,6 +47,14 @@ describe("health and cors", () => {
       status: 200,
       json: { ok: true },
     });
+  });
+
+  it("answers /v1/info with the service, protocol and version", async () => {
+    const { status, json } = await call(h, "GET", "/v1/info");
+    expect(status).toBe(200);
+    const info = RelayInfo.parse(json);
+    expect(info.protocol).toBe(RELAY_PROTOCOL);
+    expect(info.version).toBe(pkg.version);
   });
 
   it("allows any origin with the listed methods", async () => {

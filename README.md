@@ -56,7 +56,7 @@ Settings (environment variables):
 
 Put a reverse proxy with HTTPS in front of it. The health endpoint is `GET /health`.
 
-Each extension pairing uses the relay it was made on. A relay setting in the extension is coming; until then, build the extension yourself with `WXT_RELAY_URL` set to your relay (see below).
+Each extension pairing uses the relay it was made on. To use your own relay, open the extension popup before pairing and tap the relay line under the Pair button, then enter its address. The address must be https; plain http is accepted only for localhost and 127.0.0.1. The extension checks `GET /v1/info` before it saves the address. To change the relay later, unpair and pair again. You can also build the extension with `WXT_RELAY_URL` set, which only changes the default (see below).
 
 ## Building from source
 

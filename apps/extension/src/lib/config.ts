@@ -4,7 +4,8 @@ export const IS_DEV = import.meta.env.MODE === "development";
 const PRODUCTION_RELAY = "https://zarkey-relay.zarrx.com";
 const DEV_RELAY = "http://localhost:8787";
 
-export const RELAY_URL: string =
+/** The relay used until another one is chosen in the popup. */
+export const DEFAULT_RELAY_URL: string =
   import.meta.env.WXT_RELAY_URL || (IS_DEV ? DEV_RELAY : PRODUCTION_RELAY);
 
 /** How long a fill request lives, matching the relay. */

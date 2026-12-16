@@ -11,7 +11,6 @@ import { detectBrowserName, detectClientInfo } from "./browser-name.ts";
 import {
   HELD_PASSWORD_LIFETIME_MS,
   IS_DEV,
-  RELAY_URL,
   REQUEST_LIFETIME_MS,
 } from "./config.ts";
 import {
@@ -36,6 +35,7 @@ import {
   RelayHttpError,
   type Wait,
 } from "./relay.ts";
+import { getRelayUrl } from "./relay-setting.ts";
 import {
   addPairing,
   displayName,
@@ -276,6 +276,8 @@ export async function view(): Promise<View> {
   }
   return {
     state: shown,
+    relayUrl: await getRelayUrl(),
+    pairedRelayUrl: book.list[0]?.relayUrl ?? null,
     phones: book.list.map((p) => ({ id: p.id, name: displayName(p) })),
     currentPhoneId: book.current?.id ?? null,
     qr: shown.kind === "pairing" ? pairingQr : null,
@@ -320,12 +322,13 @@ export async function startPairing(): Promise<void> {
   stop();
   const mine = generation;
   try {
+    const relayUrl = await getRelayUrl();
     const offer = createPairingOffer({
-      relayUrl: RELAY_URL,
+      relayUrl,
       browserName: detectBrowserName(),
       client: detectClientInfo(),
     });
-    await postJson(RELAY_URL, "/v1/pair/hello", {
+    await postJson(relayUrl, "/v1/pair/hello", {
       c: offer.state.c,
       env: offer.hello,
     });
