@@ -255,6 +255,7 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
+  margin-right: -12px;
 }
 
 .site-footer__link {
@@ -280,12 +281,6 @@
 .site-nav a .icon {
   width: 14px;
   height: 14px;
-}
-
-.site-footer__credit {
-  font-size: 14px;
-  color: var(--footer-muted);
-  text-align: right;
 }
 
 .site-footer__small {
@@ -314,11 +309,8 @@
 
   .site-footer__links {
     justify-content: flex-start;
+    margin-right: 0;
     margin-left: -12px;
-  }
-
-  .site-footer__credit {
-    text-align: left;
   }
 }
 
