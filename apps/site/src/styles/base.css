@@ -1,0 +1,174 @@
+/* Reset, page frame and type shared by every page. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--zk-surface);
+  color: var(--zk-on-surface);
+  font: 400 17px / 1.55 var(--zk-font);
+}
+
+:where(h1, h2, h3, h4, p, ul, ol, dl, dd, figure, pre, blockquote) {
+  margin: 0;
+}
+
+:where(ul, ol) {
+  padding: 0;
+  list-style: none;
+}
+
+:where(button) {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: center;
+}
+
+:where(img, svg, canvas) {
+  display: block;
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--zk-primary);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+
+::selection {
+  background: var(--zk-glow);
+  color: var(--zk-night);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip-link {
+  position: absolute;
+  left: 12px;
+  top: -80px;
+  z-index: 10;
+  padding: 12px 18px;
+  border-radius: var(--zk-radius-pill);
+  background: var(--zk-glow);
+  color: var(--zk-night);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  top: 12px;
+}
+
+/* The page frame is the size container: layout changes use container queries on it. */
+.site {
+  container-type: inline-size;
+  container-name: site;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  overflow-x: clip;
+}
+
+.site-wrap {
+  width: 100%;
+  max-width: calc(var(--zk-max) + 2 * var(--zk-pad));
+  margin-inline: auto;
+  padding-inline: var(--zk-pad);
+}
+
+.site-wrap--wide {
+  --zk-max: 1360px;
+}
+
+.site-wrap--fluid {
+  max-width: none;
+  padding-inline: var(--page-pad, var(--zk-pad));
+}
+
+/* type */
+.dot-h1,
+.dot-h2,
+.dot-h3,
+.dot-lead,
+.dot-text {
+  font-family: var(--zk-font);
+}
+
+.dot-h1 {
+  font-size: clamp(34px, 4.7cqw, 68px);
+  line-height: 1.03;
+  font-weight: 850;
+  letter-spacing: -0.028em;
+  text-wrap: balance;
+}
+
+.dot-h2 {
+  font-size: clamp(30px, 3.6cqw, 52px);
+  line-height: 1.04;
+  font-weight: 850;
+  letter-spacing: -0.026em;
+  text-wrap: balance;
+}
+
+.dot-h3 {
+  font-size: clamp(22px, 2cqw, 28px);
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.012em;
+}
+
+.dot-lead {
+  font-size: 20px;
+  line-height: 1.45;
+  font-weight: 450;
+  max-width: 34ch;
+}
+
+.dot-text {
+  font-size: 18px;
+  line-height: 1.55;
+  font-weight: 450;
+}
+
+.dot-accent {
+  color: var(--zk-dot-soft);
+}
+
+/* surfaces that are always night */
+.dot-night {
+  background: var(--zk-dot-ground-mid);
+  color: var(--zk-dot-ink);
+}
+
+.dot-night--deep {
+  background: var(--zk-dot-ground-deep);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

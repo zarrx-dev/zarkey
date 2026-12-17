@@ -1,0 +1,48 @@
+---
+interface Props {
+  /** Picks the layout: the same seed always gives the same dots. */
+  seed?: number;
+  /** Dot size multiplier. Above 1 means bigger and fewer dots. */
+  density?: number;
+  /** Hidden text made of the highlight dots, readable in greyscale. */
+  text?: string;
+  /** Selector of the element, inside the nearest [data-dot-scope], whose box holds the text. Default: the whole field. */
+  textArea?: string;
+  /** Calm short band: smaller dots that fade out toward the bottom edge. */
+  band?: boolean;
+  /** The same fade without the smaller dots. */
+  fade?: "bottom";
+  /** Dots near a mouse pointer drift away (fine pointers only, never with reduced motion). */
+  motion?: boolean;
+}
+
+const {
+  seed = 54,
+  density = 1,
+  text,
+  textArea,
+  band = false,
+  fade,
+  motion = false,
+} = Astro.props;
+---
+
+<div
+  class:list={["dot-field", { "dot-field--band": band }]}
+  data-dot-field
+  data-seed={seed}
+  data-density={density}
+  data-text={text}
+  data-text-area={textArea}
+  data-band={band ? "" : undefined}
+  data-fade={fade}
+  data-motion={motion ? "" : undefined}
+  aria-hidden="true"
+>
+</div>
+
+<script>
+  import { initDots } from "../scripts/dots";
+
+  initDots();
+</script>

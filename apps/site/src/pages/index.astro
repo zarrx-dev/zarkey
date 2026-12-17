@@ -1,0 +1,248 @@
+---
+import { Picture } from "astro:assets";
+import approval from "../assets/shots/approval.png";
+import browsers from "../assets/shots/browsers.png";
+import entry from "../assets/shots/entry.png";
+import extensionPopup from "../assets/shots/extension-popup.png";
+import generator from "../assets/shots/generator.png";
+import vault from "../assets/shots/vault.png";
+import DotField from "../components/DotField.astro";
+import DotPlate from "../components/DotPlate.astro";
+import Faq from "../components/Faq.astro";
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+import Icon from "../components/Icon.astro";
+import Phone from "../components/Phone.astro";
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { STATIC_PAGES } from "../lib/pages";
+import { GITHUB_URL, RELAY_GUIDE_PATH } from "../lib/site";
+import "../styles/home.css";
+
+const page = STATIC_PAGES[0];
+if (!page) throw new Error("Home page metadata is missing");
+
+const questions = [
+  {
+    question: "Can you recover my passwords?",
+    answer: "No. Only you hold the keys.",
+  },
+  { question: "Is there an iOS app?", answer: "Not yet. Android first." },
+  {
+    question: "Does Zarkey cost anything?",
+    answer: "No. It is free and open source.",
+  },
+  {
+    question: "Do I need to run a server?",
+    answer: "No. Use the hosted relay or run your own.",
+  },
+];
+---
+
+<BaseLayout title={page.title} description={page.description} path="/" surface="night">
+  <div class="home">
+    <main id="main">
+      <section class="home-hero" data-dot-scope data-hero aria-labelledby="home-title">
+        <DotField seed={54} text="54" textArea=".home-plate" motion />
+        <div class="home-ui">
+          <Header width="fluid" />
+          <h1 class="dot-h1 home-title" id="home-title" data-dot-clear>
+            <span>Passwords live on your phone.</span> <span>Browsers store nothing.</span>
+          </h1>
+
+          <div class="home-plate" role="img" aria-label="Browser view: the number 54 hidden in a field of dots"></div>
+
+          <div class="home-phone" data-dot-clear>
+            <Phone src={approval} alt="The sign-in request on the phone: github.com, with the numbers 54, 10 and 41 to tap" eager />
+          </div>
+
+          <div class="home-ctrl" data-dot-clear data-needs-js>
+            <span class="home-ctrl__label" id="home-seenby">Seen by</span>
+            <div class="home-seg" role="radiogroup" aria-labelledby="home-seenby">
+              <button type="button" role="radio" aria-checked="true" data-view="browser">Browser</button>
+              <button type="button" role="radio" aria-checked="false" tabindex="-1" data-view="relay">Relay</button>
+              <button type="button" role="radio" aria-checked="false" tabindex="-1" data-view="phone">Phone</button>
+            </div>
+            <p class="home-relay">The relay sees only this.</p>
+          </div>
+
+          <div class="home-side">
+            <p class="home-lead" data-dot-clear>
+              When a site needs a login, your browser asks your phone. You match a number, approve with a fingerprint, and only that login is sent.
+            </p>
+            <div class="home-match" data-dot-clear data-needs-js>
+              <div class="home-pick">
+                <p class="home-cap" id="home-cap">Match the number</p>
+                <div class="home-choices" role="group" aria-labelledby="home-cap">
+                  <button type="button" class="home-choice" data-n="54" aria-label="54">54</button>
+                  <button type="button" class="home-choice" data-n="10" aria-label="10">10</button>
+                  <button type="button" class="home-choice" data-n="41" aria-label="41">41</button>
+                </div>
+              </div>
+              <div class="home-result" hidden>
+                <p role="status"></p>
+                <button type="button" class="dot-btn dot-btn--ghost home-again">Try again</button>
+              </div>
+            </div>
+            <div class="home-links" data-dot-clear>
+              <a class="dot-link" href="/docs">Read the docs<Icon name="arrow" /></a>
+              <a class="dot-link" href="/try">Try it in your browser<Icon name="arrow" /></a>
+            </div>
+            <p class="home-soon" data-dot-clear>Coming soon to Google Play and the Chrome Web Store</p>
+          </div>
+        </div>
+        <p class="sr-only" role="status" aria-live="polite" id="home-live"></p>
+      </section>
+
+      <section class="home-sec home-sec--deep" aria-labelledby="home-sees">
+        <h2 class="dot-h2" id="home-sees">What each one sees</h2>
+        <div class="home-plates">
+          <figure class="home-fig home-fig--browser">
+            <DotPlate kind="text" text="54" label="Browser: the number 54 in a field of dots" />
+            <span class="home-pop">
+              <Picture
+                src={extensionPopup}
+                alt="The Zarkey extension popup in the browser: the number 54 and Tap 54 on your phone"
+                formats={["avif", "webp"]}
+                fallbackFormat="webp"
+                widths={[240, 360]}
+                sizes="(min-width: 1100px) 300px, 58vw"
+                loading="lazy"
+              />
+            </span>
+            <figcaption><b>Browser</b>Shows the number. Stores nothing.</figcaption>
+          </figure>
+          <figure class="home-fig home-fig--relay">
+            <DotPlate kind="noise" text="54" label="Relay: the same dots, only noise" />
+            <figcaption><b>Relay</b>Sees random ids, a push token and timing. Never sites, usernames, passwords or device names.</figcaption>
+          </figure>
+          <figure class="home-fig home-fig--phone">
+            <DotPlate kind="text" text="54" label="Phone: the number 54 in a field of dots" />
+            <Phone src={approval} alt="The sign-in request on the phone with the numbers 54, 10 and 41" sizes="210px" />
+            <figcaption><b>Phone</b>Holds your logins. Sends only the one you approve.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="home-sec" aria-labelledby="home-how">
+        <h2 class="dot-h2" id="home-how">How it works</h2>
+        <div class="home-flow" data-flow>
+          <p class="sr-only">
+            The browser and the phone each hold a matching key, paired by the QR scan. The browser locks the request, a sign-in to github.com, so it turns into noise. The relay carries
+            the noise and cannot open it. Only the phone's key opens it, the text settles back, and you approve. The answer, a username and password, comes back the same way: the phone
+            locks it, the relay again holds noise, and the browser's key opens it and fills it in.
+          </p>
+          <div class="home-stage">
+            <canvas class="home-flow__cv" aria-hidden="true"></canvas>
+            <ol class="home-nodes">
+              <li class="home-node">
+                <span class="home-node__ring"></span>
+                <div class="home-node__t"><b>Browser</b><span>Locks it for your phone</span></div>
+              </li>
+              <li class="home-node">
+                <span class="home-node__ring"></span>
+                <div class="home-node__t"><b>Relay</b><span>Can't open it</span></div>
+              </li>
+              <li class="home-node">
+                <span class="home-node__ring"></span>
+                <div class="home-node__t"><b>Phone</b><span>Unlocks, you approve</span></div>
+              </li>
+            </ol>
+          </div>
+          <div class="home-flow__bar" data-needs-js>
+            <button type="button" class="home-play" aria-pressed="false">Pause</button>
+            <p class="home-flow__cap" aria-hidden="true"></p>
+          </div>
+        </div>
+        <ol class="home-steps">
+          <li class="home-step">
+            <span class="dot-num">1</span>
+            <h3>Keep your store</h3>
+            <p>A pass-compatible, GPG-encrypted store in a git repository you own. The phone keeps a synced copy.</p>
+          </li>
+          <li class="home-step">
+            <span class="dot-num">2</span>
+            <h3>Pair your browser</h3>
+            <p>Scan a QR code with your phone to pair the browser extension.</p>
+          </li>
+          <li class="home-step">
+            <span class="dot-num">3</span>
+            <h3>Approve each sign-in</h3>
+            <p>Confirm with your fingerprint on the phone. The browser gets only that one login and keeps nothing.</p>
+          </li>
+        </ol>
+      </section>
+
+      <section class="home-sec home-sec--deep" aria-labelledby="home-app">
+        <h2 class="dot-h2" id="home-app">The app</h2>
+        <div class="home-app">
+          <figure class="home-app__a">
+            <DotPlate kind="plain" seed={21} />
+            <Phone src={vault} alt="The vault: a list of logins on the phone" sizes="(min-width: 1100px) 260px, 240px" />
+            <figcaption><b>Vault</b>Your store, on your phone.</figcaption>
+          </figure>
+          <figure class="home-app__b">
+            <DotPlate kind="plain" seed={33} />
+            <Phone src={entry} alt="The details of one login on the phone" sizes="(min-width: 1100px) 220px, 240px" />
+            <figcaption><b>Entry</b>One login at a time.</figcaption>
+          </figure>
+          <figure class="home-app__c">
+            <DotPlate kind="plain" seed={47} />
+            <Phone src={browsers} alt="The list of paired browsers on the phone" sizes="(min-width: 1100px) 240px, 240px" />
+            <figcaption><b>Browsers</b>Pair any browser. Unpair from the phone at any time.</figcaption>
+          </figure>
+          <figure class="home-app__d">
+            <DotPlate kind="plain" seed={58} />
+            <Phone src={generator} alt="The password generator on the phone" sizes="(min-width: 1100px) 220px, 240px" />
+            <figcaption><b>Generator</b>Strong passwords, made on the phone.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="home-sec" aria-labelledby="home-host">
+        <div class="home-host">
+          <div class="home-host__text">
+            <h2 class="dot-h2" id="home-host">Run your own relay</h2>
+            <p class="dot-text">One command on your own server.</p>
+            <div class="home-host__links">
+              <a class="dot-link" href={RELAY_GUIDE_PATH}>Read the guide<Icon name="arrow" /></a>
+              <a class="dot-link" href={GITHUB_URL} target="_blank" rel="noopener">View on GitHub<Icon name="external" /></a>
+            </div>
+          </div>
+          <div class="home-term-wrap">
+            <DotPlate kind="plain" seed={71} density={1.1} />
+            <div class="home-term">
+              <div class="home-term__bar"><span>Terminal</span><span class="home-badge">Coming soon</span></div>
+              <pre>docker run -d -p 8787:8787 -v zarkey-relay:/data ghcr.io/zarrx-dev/zarkey-relay</pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="home-sec home-sec--deep" aria-labelledby="home-q">
+        <div class="home-faq">
+          <h2 class="dot-h2" id="home-q">Questions</h2>
+          <Faq items={questions} />
+        </div>
+      </section>
+
+      <section class="home-cta" data-dot-scope aria-labelledby="home-cta">
+        <DotField seed={9} density={1.15} />
+        <h2 class="dot-h2" id="home-cta" data-dot-clear>Coming soon to Google Play and the Chrome Web Store</h2>
+        <div class="home-cta__act" data-dot-clear>
+          <a class="dot-btn dot-btn--primary" href="/docs">Read the docs</a>
+          <a class="dot-btn dot-btn--ghost" href="/try">Try it in your browser</a>
+          <a class="dot-btn dot-btn--ghost" href={GITHUB_URL} target="_blank" rel="noopener">View on GitHub</a>
+        </div>
+      </section>
+    </main>
+    <Footer width="fluid" />
+  </div>
+</BaseLayout>
+
+<script>
+  import { initFlow } from "../scripts/flow";
+  import { initHero } from "../scripts/hero";
+
+  initHero();
+  initFlow();
+</script>

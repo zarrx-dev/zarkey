@@ -1,0 +1,119 @@
+---
+
+title: Privacy policy
+updated: 2026-12-17
+---
+
+This policy covers Zarkey: the Android app, the browser extension, the relay software and the hosted relay, and this website. It describes what the software does on the date above.
+
+## Who we are
+
+Zarkey is made and run by Zarrx Technologies, India (“we”, “us”). We operate the hosted relay and this website. You can reach us at [zarkey@zarrx.com](mailto:zarkey@zarrx.com).
+
+Zarkey has no accounts. If you email us, we use your address only to reply.
+
+## The short version
+
+- No account, no analytics, no ads, no tracking.
+- Your secrets stay encrypted in a store you own. A login reaches your browser only after you approve it on your phone.
+- The relay sees only encrypted messages and random ids.
+- Some parties see technical data. See [Third parties](#third-parties).
+
+## The Android app
+
+### On your phone
+
+The app keeps its data in its private storage: your phone key, a copy of your store, settings, paired browsers, site icons and your git credentials. The phone key is protected by its passphrase. If you turn on fingerprint unlock, the Android Keystore keeps the passphrase behind your fingerprint or screen lock. We never receive any of it.
+
+:::caution[No backup by us]
+Android backup is off for Zarkey. Your git repository and your key backup are the only copies.
+:::
+
+### Permissions
+
+- **Camera:** only to scan QR codes: pairing a browser, adding a device, and one-time codes.
+- **Notifications:** to show sign-in requests.
+- **Biometrics:** to approve a sign-in and unlock your key with your fingerprint.
+- **Autofill:** to fill logins in apps and sites on your phone. It works offline.
+- **Installed apps:** to show app names and icons next to their logins.
+
+### Site icons
+
+For each site you save a login for, the app fetches the icon directly from that site, so the site sees your IP address. You can turn this off in Settings.
+
+### Git sync
+
+The app syncs your store with the git host you choose. Entry contents stay encrypted.
+
+:::caution[Entry names are not encrypted]
+As with `pass`, your git host and anyone with access to the repository can see entry names such as `github.com/work`.
+:::
+
+## The browser extension
+
+Each request goes to your phone encrypted, and only your phone can open it. It holds the site address, the request type, a username you typed on a sign-up page, and the browser and extension version.
+
+The extension keeps your pairings and relay address in the browser. It keeps no passwords; a password for a two-step login stays in memory for up to 2 minutes.
+
+Permissions: `storage`, `activeTab`, `scripting` and `alarms` (to end a pairing on time). It runs only on the tab you are on, when you use it.
+
+Builds installed from our own site check `zarkey-ext.zarrx.com` for updates, which sees your IP address and the extension version.
+
+## The relay
+
+The relay passes encrypted messages between your browser and your phone. It has no accounts and sets no cookies. It stores the following:
+
+| What                | Contents                                                                                | Kept for                                                |
+| ------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Pairing records     | A pairing id, your phone’s push token, token hashes, timestamps, flags and the end time | Until you unpair or the pairing ends                    |
+| Requests            | A request id and the encrypted request and answer                                       | 60 seconds; an answer nobody collected, 30 seconds more |
+| Pairing channels    | A channel id and the encrypted pairing messages                                         | 5 minutes, or until collected                           |
+| Used request ids    | Random ids, kept to stop a request being replayed                                       | 10 minutes                                              |
+| Rate-limit counters | A count of requests per pairing (30 per hour)                                           | 1 hour                                                  |
+
+It cannot read sites, usernames, passwords or device names. Its logs hold no IP addresses. The hosted relay runs behind Cloudflare.
+
+:::note[Your own relay]
+A relay you set in the extension is run by whoever runs it. This policy does not cover it.
+:::
+
+## Push notifications
+
+Sign-in alerts go through Expo and Google Firebase Cloud Messaging. They see a device token, random ids and the time, never the site or username.
+
+## This website
+
+No cookies, no analytics. Served through Cloudflare.
+
+## Third parties
+
+| Party                      | Why                                                | What they see                                                                                             |
+| -------------------------- | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Expo                       | Delivers push notifications                        | Push token, app id, random request ids, timing                                                            |
+| Google (FCM)               | Delivers push notifications on Android             | Device token, app id, random request ids, timing                                                          |
+| Cloudflare                 | Sits in front of the hosted relay and this website | IP addresses and encrypted relay traffic                                                                  |
+| Your git host              | Stores and syncs your store                        | Encrypted entries, plain-text entry names and paths, public keys, with the name and email you gave them, commit author and time, your IP address |
+| Sites you store logins for | Site icons are fetched from them                   | Your phone’s IP address                                                                                   |
+
+## Your rights
+
+Under India’s Digital Personal Data Protection Act, 2023, you can ask what data we hold about you, have it corrected or erased, and complain.
+
+We hold almost nothing that identifies you. To delete it, unpair your browsers in the app and uninstall it. Data held by the third parties above follows their own policies.
+
+If we cannot resolve a complaint, you may approach the Data Protection Board of India.
+
+## Children
+
+Zarkey is not meant for children under 18.
+
+## Changes to this policy
+
+We may update this policy and will change the date at the top. Using Zarkey after a change means you accept it.
+
+## Grievance officer and contact
+
+- **Name:** Shahzar
+- **Email:** [zarkey@zarrx.com](mailto:zarkey@zarrx.com)
+- **Company:** Zarrx Technologies, Kanpur, Uttar Pradesh, India
+- **Reply:** Within 30 days

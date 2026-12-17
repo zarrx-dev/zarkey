@@ -1,0 +1,11 @@
+---
+import Default from "@astrojs/starlight/components/PageFrame.astro";
+import Footer from "../components/Footer.astro";
+---
+
+<Default>
+  <slot name="header" slot="header" />
+  <slot name="sidebar" slot="sidebar" />
+  <slot />
+</Default>
+<Footer width="wide" />

@@ -1,0 +1,23 @@
+---
+import Button from "../components/Button.astro";
+import DotBand from "../components/DotBand.astro";
+import Footer from "../components/Footer.astro";
+import BaseLayout from "../layouts/BaseLayout.astro";
+---
+
+<BaseLayout title="Page not found | Zarkey" description="This page does not exist." noindex path="/404" image="/og/index.png">
+  <DotBand title="Page not found" seed={33} />
+  <main id="main" class="reading site-wrap">
+    <p class="dot-lead">This page does not exist.</p>
+    <p class="actions">
+      <Button href="/" variant="night">Go to the home page</Button>
+    </p>
+  </main>
+  <Footer />
+</BaseLayout>
+
+<style>
+  .actions {
+    margin-top: 28px;
+  }
+</style>

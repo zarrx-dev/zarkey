@@ -1,0 +1,206 @@
+/* Starlight docs, mapped onto the site tokens. Light and dark follow the system. */
+
+:root {
+  --sl-font: var(--zk-font);
+  --sl-font-mono: var(--zk-font-mono);
+  --sl-nav-height: 68px;
+  --sl-color-white: #0f2a2e;
+  --sl-color-gray-1: #1d3b3f;
+  --sl-color-gray-2: #2d494d;
+  --sl-color-gray-3: #486165;
+  --sl-color-gray-4: #5f7a7d;
+  --sl-color-gray-5: #c9d6d7;
+  --sl-color-gray-6: #e8eeee;
+  --sl-color-gray-7: #eef3f3;
+  --sl-color-black: #f5f7f7;
+  --sl-color-accent-low: #cdebda;
+  --sl-color-accent: #1f9a55;
+  --sl-color-accent-high: #0a3a20;
+  --sl-color-bg-nav: var(--zk-night-raised);
+  --sl-color-hairline: var(--zk-outline-variant);
+  --sl-text-body: 1.0625rem;
+}
+
+:root {
+  --zk-pad: clamp(16px, 4vw, 40px);
+  --sl-color-orange-low: #fbe9c8;
+  --sl-color-orange: #9a5b00;
+  --sl-color-orange-high: #5a3500;
+  --sl-color-blue-low: #d5e7f7;
+  --sl-color-blue: #1c6aa8;
+  --sl-color-blue-high: #0f3f66;
+  --sl-color-red-low: #fbdcdc;
+  --sl-color-red: #b42525;
+  --sl-color-red-high: #6a1414;
+  --sl-color-purple-low: #e9dcf6;
+  --sl-color-purple: #7a3fb0;
+  --sl-color-purple-high: #46216b;
+}
+
+/* page width for the shared header and footer (base.css is not loaded on docs pages) */
+.site-wrap {
+  width: 100%;
+  max-width: calc(var(--zk-max) + 2 * var(--zk-pad));
+  margin-inline: auto;
+  padding-inline: var(--zk-pad);
+}
+
+.site-wrap--wide {
+  --zk-max: 1360px;
+}
+
+.site-search kbd {
+  background: var(--zk-night);
+  color: var(--zk-cloud);
+  border: 0;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sl-color-orange-low: #3a2b10;
+    --sl-color-orange: #e0a53a;
+    --sl-color-orange-high: #f6d9a0;
+    --sl-color-blue-low: #12324a;
+    --sl-color-blue: #5aa9e0;
+    --sl-color-blue-high: #b9dcf5;
+    --sl-color-red-low: #3d1a1a;
+    --sl-color-red: #ef7878;
+    --sl-color-red-high: #f7c4c4;
+    --sl-color-purple-low: #2e1f45;
+    --sl-color-purple: #b58be0;
+    --sl-color-purple-high: #dcc8f2;
+    --sl-color-white: #e4efef;
+    --sl-color-gray-1: #d3e1e1;
+    --sl-color-gray-2: #b9cfd0;
+    --sl-color-gray-3: #a9c3c5;
+    --sl-color-gray-4: #7fa0a3;
+    --sl-color-gray-5: #2f5258;
+    --sl-color-gray-6: #204247;
+    --sl-color-gray-7: #18363a;
+    --sl-color-black: #0e2326;
+    --sl-color-accent-low: #1b4b35;
+    --sl-color-accent: #3db873;
+    --sl-color-accent-high: #cdebda;
+  }
+}
+
+@media (max-width: 899px) {
+  :root {
+    --sl-nav-height: 64px;
+  }
+}
+
+/* the band: dots behind the header, exactly as tall as the header */
+.docs-band {
+  position: relative;
+  isolation: isolate;
+  height: var(--sl-nav-height);
+  background: var(--zk-dot-ground);
+  overflow: hidden;
+}
+
+.docs-band > :not(.dot-field) {
+  position: relative;
+  z-index: 1;
+}
+
+.header {
+  padding: 0 !important;
+  border-bottom: 0 !important;
+}
+
+.docs-band .site-header__bar {
+  --zk-pad: clamp(16px, 4vw, 40px);
+  height: var(--sl-nav-height);
+  flex-wrap: nowrap;
+}
+
+/* the docs search button, set on the night band */
+.site-search {
+  display: block;
+}
+
+.site-search site-search button[data-open-modal] {
+  background: var(--zk-night-deep);
+  border: 1px solid var(--zk-dot-line);
+  border-radius: 999px;
+  color: var(--zk-cloud);
+  font: 600 16px / 1 var(--zk-font);
+  min-height: 44px;
+}
+
+.site-search site-search button[data-open-modal]:hover {
+  background: var(--zk-night);
+  border-color: var(--zk-glow);
+}
+
+.site-search svg {
+  color: var(--zk-glow);
+}
+
+@media (max-width: 719px) {
+  .docs-band .site-header__bar {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: var(--sl-nav-height);
+  }
+
+  .docs-band {
+    height: auto;
+    min-height: var(--sl-nav-height);
+  }
+}
+
+/* sidebar */
+.sidebar-content .large {
+  font-weight: 750;
+}
+
+.sidebar-content a {
+  border-radius: 14px;
+  font-weight: 550;
+}
+
+.sidebar-content a[aria-current="page"] {
+  background: var(--zk-night);
+  color: var(--zk-cloud);
+  font-weight: 750;
+}
+
+@media (prefers-color-scheme: dark) {
+  .sidebar-content a[aria-current="page"] {
+    background: var(--zk-glow);
+    color: var(--zk-night);
+  }
+}
+
+/* article */
+.sl-markdown-content :is(h1, h2, h3, h4) {
+  font-weight: 850;
+  letter-spacing: -0.02em;
+}
+
+.sl-markdown-content a:not(.sl-link-button) {
+  font-weight: 650;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+.sl-markdown-content :not(pre) > code {
+  border-radius: 8px;
+}
+
+/* the dot callout inside Markdown */
+.sl-markdown-content .dot-callout {
+  margin-top: 1.5rem;
+}
+
+/* focus follows the site */
+:focus-visible {
+  outline: 3px solid var(--zk-primary);
+  outline-offset: 3px;
+}
+
+.docs-band :focus-visible {
+  outline-color: var(--zk-glow);
+}

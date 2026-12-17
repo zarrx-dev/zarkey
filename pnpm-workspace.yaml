@@ -3,3 +3,5 @@ packages:
   - packages/*
 allowBuilds:
   esbuild: false
+minimumReleaseAgeExclude:
+  - satori@0.66.1

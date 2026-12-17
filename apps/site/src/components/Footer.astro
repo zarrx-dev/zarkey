@@ -1,0 +1,52 @@
+---
+import { COMPANY_NAME, FOOTER_LINKS, SUPPORT_EMAIL } from "../lib/site";
+import Icon from "./Icon.astro";
+import Logo from "./Logo.astro";
+
+interface Props {
+  /** "default" is the page width, "wide" the docs width, "fluid" uses the page's own side padding (--page-pad). */
+  width?: "default" | "wide" | "fluid";
+}
+
+const { width = "default" } = Astro.props;
+const wrapClass =
+  width === "wide"
+    ? "site-wrap--wide"
+    : width === "fluid"
+      ? "site-wrap--fluid"
+      : "";
+---
+
+<footer class="site-footer">
+  <div class:list={["site-wrap", wrapClass]}>
+    <div class="site-footer__row">
+      <a class="site-brand" href="/" aria-label="Zarkey home">
+        <Logo />
+        <span>Zarkey</span>
+      </a>
+      <nav class="site-footer__links" aria-label="Footer">
+        {
+          FOOTER_LINKS.map((link) => (
+            <a
+              class="site-footer__link"
+              href={link.href}
+              target={link.external ? "_blank" : undefined}
+              rel={link.external ? "noopener" : undefined}
+            >
+              {link.label}
+              {link.external && <Icon name="external" />}
+            </a>
+          ))
+        }
+      </nav>
+      <span class="site-footer__credit">Designed &amp; developed by {COMPANY_NAME}</span>
+    </div>
+    <div class="site-footer__small">
+      <span>&copy; 2026 {COMPANY_NAME}</span>
+      <a class="site-footer__link" href={`mailto:${SUPPORT_EMAIL}`}>
+        <Icon name="mail" />
+        {SUPPORT_EMAIL}
+      </a>
+    </div>
+  </div>
+</footer>

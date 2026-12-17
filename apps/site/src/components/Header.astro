@@ -1,0 +1,55 @@
+---
+import { NAV_LINKS, type NavId } from "../lib/site";
+import Icon from "./Icon.astro";
+import Logo from "./Logo.astro";
+
+interface Props {
+  /** The nav link to mark as the current page. */
+  active?: NavId | undefined;
+  /** "default" is the page width, "wide" the docs width, "fluid" uses the page's own side padding (--page-pad). */
+  width?: "default" | "wide" | "fluid";
+}
+
+const { active, width = "default" } = Astro.props;
+const wrapClass =
+  width === "wide"
+    ? "site-wrap--wide"
+    : width === "fluid"
+      ? "site-wrap--fluid"
+      : "";
+---
+
+<header class="site-header" data-site-header data-open="false">
+  <div class:list={["site-wrap", "site-header__bar", wrapClass]}>
+    <a class="site-brand" href="/" aria-label="Zarkey home" data-dot-clear>
+      <Logo />
+      <span>Zarkey</span>
+    </a>
+    <slot name="search" />
+    <button class="site-menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav" data-menu-button data-dot-clear>
+      <Icon name="menu" class="icon--menu" />
+      <Icon name="close" class="icon--close" />
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Main" data-dot-clear>
+      {
+        NAV_LINKS.map((link) => (
+          <a
+            href={link.href}
+            aria-current={active === link.id ? "page" : undefined}
+            target={link.external ? "_blank" : undefined}
+            rel={link.external ? "noopener" : undefined}
+          >
+            {link.label}
+            {link.external && <Icon name="external" />}
+          </a>
+        ))
+      }
+    </nav>
+  </div>
+</header>
+
+<script>
+  import { initMenu } from "../scripts/menu";
+
+  initMenu();
+</script>

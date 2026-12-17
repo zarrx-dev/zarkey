@@ -12,9 +12,34 @@
       "!**/android",
       "!**/ios",
       "!**/.expo",
-      "!**/brand-icons.json"
+      "!**/brand-icons.json",
+      "!**/.astro",
+      "!apps/site/src/content"
     ]
   },
+  "overrides": [
+    {
+      "includes": ["**/*.astro"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noUnusedVariables": "off",
+            "noUnusedImports": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/site/**/*.ts"],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "useLiteralKeys": "off"
+          }
+        }
+      }
+    }
+  ],
   "formatter": {
     "enabled": true,
     "indentStyle": "space",
