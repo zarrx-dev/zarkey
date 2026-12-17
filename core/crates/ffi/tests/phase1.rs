@@ -397,7 +397,6 @@ fn otp_generator_ssh_and_settings_through_the_ffi() -> TestResult {
     let defaults = zarkey_ffi::load_settings(path.clone())?;
     assert_eq!(defaults, zarkey_ffi::default_settings());
     assert_eq!(defaults.lock_after, "5m");
-    assert_eq!(defaults.request_timeout_secs, 60);
     let mut changed = defaults.clone();
     changed.theme = Theme::Dark;
     changed.clear_clipboard = ClearClipboard::Never;

@@ -87,8 +87,6 @@ pub struct Settings {
     pub passphrase_period: PassphrasePeriod,
     pub passphrase_after_restart: bool,
     pub clear_clipboard: ClearClipboard,
-    /// One of 30, 60 or 120.
-    pub request_timeout_secs: u32,
     pub block_screenshots: bool,
     pub theme: Theme,
     pub auto_sync: bool,
@@ -110,7 +108,6 @@ impl Default for Settings {
             passphrase_period: PassphrasePeriod::Hours72,
             passphrase_after_restart: true,
             clear_clipboard: ClearClipboard::Seconds30,
-            request_timeout_secs: 60,
             block_screenshots: true,
             theme: Theme::System,
             auto_sync: true,
@@ -151,11 +148,6 @@ impl Settings {
             &mut settings.passphrase_after_restart,
         );
         take(&root, "clear_clipboard", &mut settings.clear_clipboard);
-        take(
-            &root,
-            "request_timeout_secs",
-            &mut settings.request_timeout_secs,
-        );
         take(&root, "block_screenshots", &mut settings.block_screenshots);
         take(&root, "theme", &mut settings.theme);
         take(&root, "auto_sync", &mut settings.auto_sync);
@@ -189,9 +181,6 @@ impl Settings {
         let defaults = Settings::default();
         if self.lock_after.trim().is_empty() {
             self.lock_after = defaults.lock_after;
-        }
-        if ![30, 60, 120].contains(&self.request_timeout_secs) {
-            self.request_timeout_secs = defaults.request_timeout_secs;
         }
         if self.generator.chars.validate().is_err() {
             self.generator.chars = defaults.generator.chars;
@@ -233,7 +222,6 @@ mod tests {
         assert_eq!(s.passphrase_period, PassphrasePeriod::Hours72);
         assert!(s.passphrase_after_restart);
         assert_eq!(s.clear_clipboard, ClearClipboard::Seconds30);
-        assert_eq!(s.request_timeout_secs, 60);
         assert!(s.block_screenshots);
         assert_eq!(s.theme, Theme::System);
         assert!(s.auto_sync);
@@ -306,7 +294,6 @@ mod tests {
             theme: Theme::Dark,
             passphrase_period: PassphrasePeriod::Days7,
             clear_clipboard: ClearClipboard::Never,
-            request_timeout_secs: 120,
             ..Settings::default()
         };
         s.generator.mode = GeneratorMode::Words;
@@ -342,15 +329,28 @@ mod tests {
         assert_eq!(s.generator.mode, GeneratorMode::Words);
         assert_eq!(s.generator.words.count, 6);
         assert_eq!(s.lock_after, "5m");
-        assert_eq!(s.request_timeout_secs, 60);
         assert_eq!(s.generator.chars, CharsOptions::default());
+    }
+
+    #[test]
+    fn a_file_saved_with_the_removed_request_timeout_still_loads() {
+        let s = Settings::from_json(
+            r#"{ "theme": "dark", "request_timeout_secs": 120, "auto_sync": false }"#,
+        );
+        assert_eq!(s.theme, Theme::Dark);
+        assert!(!s.auto_sync);
+        assert!(
+            !serde_json::to_string(&s)
+                .unwrap()
+                .contains("request_timeout")
+        );
     }
 
     #[test]
     fn values_that_are_not_allowed_fall_back() {
         let s = Settings::from_json(
             r#"{ "theme": "purple", "passphrase_period": "1h", "clear_clipboard": 5,
-                 "request_timeout_secs": 45, "lock_after": "  ", "block_screenshots": "yes",
+                 "lock_after": "  ", "block_screenshots": "yes",
                  "generator": { "chars": { "length": 3 }, "words": { "count": 99 } } }"#,
         );
         assert_eq!(s, Settings::default());
