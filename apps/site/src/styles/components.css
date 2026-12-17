@@ -101,11 +101,6 @@
   color: var(--zk-cloud);
 }
 
-.site-nav a .icon {
-  width: 14px;
-  height: 14px;
-}
-
 .site-nav a:hover {
   background: rgba(245, 247, 247, 0.16);
 }
@@ -281,7 +276,8 @@
   background: var(--footer-hover);
 }
 
-.site-footer__link .icon {
+.site-footer__link .icon,
+.site-nav a .icon {
   width: 14px;
   height: 14px;
 }
@@ -573,13 +569,6 @@
     var(--faq-disc);
 }
 
-.dot-faq details[open] summary::after {
-  background:
-    linear-gradient(var(--faq-mark), var(--faq-mark)) center / 16px 3px
-    no-repeat,
-    var(--faq-disc);
-}
-
 .dot-faq summary:focus-visible {
   outline: 3px solid var(--zk-cloud);
   outline-offset: 3px;
@@ -630,7 +619,8 @@
   background: var(--zk-dot-ground);
 }
 
-.dot-field canvas {
+.dot-field canvas,
+.dot-plate canvas {
   width: 100%;
   height: 100%;
   opacity: 0;
@@ -673,13 +663,6 @@
   aspect-ratio: 1;
   border-radius: 50%;
   background: var(--zk-dot-ground);
-}
-
-.dot-plate canvas {
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  transition: opacity 0.3s;
 }
 
 /* ---------- short band at the top of reading pages ---------- */
@@ -876,6 +859,12 @@
   list-style: decimal;
 }
 
+.toc li {
+  margin: 0;
+  padding: 0;
+  counter-increment: toc;
+}
+
 .prose li {
   position: relative;
   margin-top: 8px;
@@ -1069,15 +1058,6 @@
   counter-reset: toc;
 }
 
-.toc li {
-  margin: 0;
-  padding: 0;
-}
-
-.toc li {
-  counter-increment: toc;
-}
-
 .toc a {
   display: flex;
   align-items: flex-start;
@@ -1222,4 +1202,12 @@
 .toc--docs .toc__narrow summary {
   font-size: 17px;
   border-radius: 16px;
+}
+
+/* the open question loses the bar of its plus; kept after the contents list's own chevron rules, which it is more specific than */
+.dot-faq details[open] summary::after {
+  background:
+    linear-gradient(var(--faq-mark), var(--faq-mark)) center / 16px 3px
+    no-repeat,
+    var(--faq-disc);
 }

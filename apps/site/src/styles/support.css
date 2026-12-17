@@ -18,16 +18,11 @@
   }
 }
 
-.support .dot-band :focus-visible,
-.support .site-footer :focus-visible,
 .support-mail :focus-visible,
-.support-help:focus-visible {
+.support-help:focus-visible,
+.support .dot-band :focus-visible,
+.support .site-footer :focus-visible {
   outline-color: var(--zk-glow);
-}
-
-.support .dot-btn .icon {
-  width: 18px;
-  height: 18px;
 }
 
 /* 1. band: the title and the lead sit in clear areas; one plate holds a question mark in dots */
@@ -250,6 +245,11 @@
   border-radius: 50%;
   background: var(--zk-glow);
   color: var(--zk-night);
+}
+
+.support .dot-btn .icon {
+  width: 18px;
+  height: 18px;
 }
 
 .support-foot .site-wrap {

@@ -19,23 +19,9 @@
   outline-offset: 4px;
 }
 
-/* The shared focus rule rounds every corner; these controls keep their own shape. */
-.try .try-ext {
-  border-radius: var(--zk-radius-md);
-}
-
-.try .ap-fp {
-  border-radius: 50%;
-}
-
-.try .ap-num {
-  border-radius: calc(var(--u) * 30);
-}
-
-.try .ap-deny,
-.try .try-cancel,
-.try .dot-btn {
-  border-radius: var(--zk-radius-pill);
+.try-app :focus-visible {
+  outline: 2px solid var(--zk-glow);
+  outline-offset: 2px;
 }
 
 .try .try-browser :focus-visible {
@@ -571,11 +557,6 @@
   color: var(--ap-ink);
   font-size: calc(var(--u) * 24);
   line-height: 1.25;
-}
-
-.try-app :focus-visible {
-  outline: 2px solid var(--zk-glow);
-  outline-offset: 2px;
 }
 
 .ap-scr {
@@ -1129,4 +1110,23 @@
   .try-popup {
     animation: none;
   }
+}
+
+/* The shared focus rule rounds every corner; these controls keep their own shape. */
+.try .try-ext {
+  border-radius: var(--zk-radius-md);
+}
+
+.try .ap-fp {
+  border-radius: 50%;
+}
+
+.try .ap-num {
+  border-radius: calc(var(--u) * 30);
+}
+
+.try .ap-deny,
+.try .try-cancel,
+.try .dot-btn {
+  border-radius: var(--zk-radius-pill);
 }

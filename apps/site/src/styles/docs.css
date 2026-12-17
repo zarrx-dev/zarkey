@@ -122,10 +122,6 @@
   flex-wrap: nowrap;
 }
 
-.docs-band .site-nav a {
-  white-space: nowrap;
-}
-
 /* base.css is not loaded here, so the menu button needs its reset */
 .site-menu-btn {
   padding: 0;
@@ -215,9 +211,19 @@
     border-radius: 50%;
   }
 
-  .site-search site-search button[data-open-modal] > span,
   .site-search site-search button[data-open-modal] > kbd {
     display: none;
+  }
+
+  /* off screen but still the button's name */
+  .site-search site-search button[data-open-modal] > span {
+    display: block;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
@@ -257,6 +263,18 @@
   padding-block: 12px 24px;
 }
 
+.docs > .toc {
+  grid-area: toc;
+  padding-top: 16px;
+}
+
+.docs-main {
+  grid-area: main;
+  min-width: 0;
+  padding-block: 24px 64px;
+  container-type: inline-size;
+}
+
 /* a phone: the menu button swaps the page for the sidebar */
 .docs[data-menu="open"] .docs-nav {
   display: block;
@@ -272,18 +290,6 @@
     display: block;
     padding-block: 12px 0;
   }
-}
-
-.docs > .toc {
-  grid-area: toc;
-  padding-top: 16px;
-}
-
-.docs-main {
-  grid-area: main;
-  min-width: 0;
-  padding-block: 24px 64px;
-  container-type: inline-size;
 }
 
 .docs-main > main {
@@ -658,6 +664,10 @@
     background 0.2s,
     color 0.2s,
     border-color 0.2s;
+}
+
+.docs-band .site-nav a {
+  white-space: nowrap;
 }
 
 .docs-pager a:hover {
