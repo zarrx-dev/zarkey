@@ -169,6 +169,7 @@ a {
 
 @media (prefers-reduced-motion: reduce) {
   * {
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion has to beat every component's own transition, whatever its specificity */
     transition: none !important;
   }
 }

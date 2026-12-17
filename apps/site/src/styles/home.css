@@ -18,13 +18,6 @@
   margin: 0;
 }
 
-/* Interactive parts need JavaScript; without it they are not drawn. */
-@media (scripting: none) {
-  [data-needs-js] {
-    display: none !important;
-  }
-}
-
 /* ---------- 1. hero ---------- */
 .home-hero {
   position: relative;
@@ -60,10 +53,6 @@
 
 .home-title span {
   display: block;
-}
-
-.home-title span + span {
-  color: var(--zk-glow);
 }
 
 .home-plate {
@@ -289,6 +278,16 @@
   align-items: start;
 }
 
+.home-pop {
+  display: block;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--zk-cloud);
+  box-shadow:
+    0 24px 40px -14px rgba(0, 0, 0, 0.6),
+    0 0 0 1px rgba(143, 214, 196, 0.3);
+}
+
 .home-fig {
   position: relative;
   margin: 0;
@@ -356,16 +355,6 @@
   justify-self: end;
   margin-right: 6%;
   max-width: 24ch;
-}
-
-.home-pop {
-  display: block;
-  border-radius: 16px;
-  overflow: hidden;
-  background: var(--zk-cloud);
-  box-shadow:
-    0 24px 40px -14px rgba(0, 0, 0, 0.6),
-    0 0 0 1px rgba(143, 214, 196, 0.3);
 }
 
 .home-pop picture {
@@ -444,6 +433,10 @@
   display: block;
   margin-top: 2px;
   font-size: 18px;
+  color: var(--zk-glow);
+}
+
+.home-title span + span {
   color: var(--zk-glow);
 }
 
@@ -941,5 +934,12 @@
     min-height: 3.9em;
     align-items: flex-start;
     font-size: 18px;
+  }
+}
+
+/* Interactive parts need JavaScript; without it they are not drawn. Last in the file so it follows every rule that sets their display. */
+@media (scripting: none) {
+  [data-needs-js] {
+    display: none;
   }
 }
