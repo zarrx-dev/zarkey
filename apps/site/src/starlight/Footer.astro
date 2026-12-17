@@ -1,0 +1,39 @@
+---
+import Icon from "../components/Icon.astro";
+
+const { editUrl, pagination } = Astro.locals.starlightRoute;
+const { prev, next } = pagination;
+---
+
+{
+  editUrl && (
+    <a class="docs-edit" href={editUrl} target="_blank" rel="noopener">
+      <Icon name="edit" />
+      {Astro.locals.t("page.editLink")}
+    </a>
+  )
+}
+{
+  (prev || next) && (
+    <nav class="docs-pager" aria-label="Pages">
+      {prev && (
+        <a href={prev.href} rel="prev">
+          <small>{Astro.locals.t("page.previousLink")}</small>
+          <span>
+            <Icon name="arrow-left" />
+            {prev.label}
+          </span>
+        </a>
+      )}
+      {next && (
+        <a class="docs-pager__next" href={next.href} rel="next">
+          <small>{Astro.locals.t("page.nextLink")}</small>
+          <span>
+            {next.label}
+            <Icon name="arrow" />
+          </span>
+        </a>
+      )}
+    </nav>
+  )
+}

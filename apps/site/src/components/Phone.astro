@@ -1,0 +1,57 @@
+---
+import { Picture } from "astro:assets";
+
+interface Props {
+  /** A real capture from the app, imported from src/assets/shots (600 x 1285). */
+  src: ImageMetadata;
+  /** What the screen shows. Required: the capture carries the meaning. */
+  alt: string;
+  /** Clock drawn in the status bar. */
+  time?: string;
+  /** Load right away. Use it for the phone above the fold; every other phone loads lazily. */
+  eager?: boolean;
+  /** The size the frame is drawn at, for the browser to pick a file. */
+  sizes?: string;
+  class?: string;
+}
+
+const {
+  src,
+  alt,
+  time = "10:00",
+  eager = false,
+  sizes = "230px",
+  class: className,
+} = Astro.props;
+---
+
+<div class:list={["phone", className]}>
+  <span class="phone__frame">
+    <span class="phone__screen">
+      <span class="phone__status" aria-hidden="true">
+        <span>{time}</span>
+        <i class="phone__notch"></i>
+        <span class="phone__icons">
+          <svg viewBox="0 0 24 18"><path d="M12 17.2 .9 5.2A17 17 0 0 1 12 .8c4.1 0 8 1.6 11.1 4.4z"></path></svg>
+          <svg viewBox="0 0 24 18"><path d="M23 1v16H1z"></path></svg>
+          <svg viewBox="0 0 24 18">
+            <rect x="6" y="3" width="12" height="15" rx="2.2"></rect>
+            <rect x="10" y="0.5" width="4" height="2" rx="0.8"></rect>
+          </svg>
+        </span>
+      </span>
+      <Picture
+        src={src}
+        alt={alt}
+        class="phone__img"
+        formats={["avif", "webp"]}
+        fallbackFormat="webp"
+        widths={[220, 330, 440]}
+        sizes={sizes}
+        loading={eager ? "eager" : "lazy"}
+        fetchpriority={eager ? "high" : "auto"}
+        decoding={eager ? "sync" : "async"}
+      />
+    </span>
+  </span>
+</div>

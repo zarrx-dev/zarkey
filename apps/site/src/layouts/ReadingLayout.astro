@@ -1,0 +1,45 @@
+---
+import DotBand from "../components/DotBand.astro";
+import Footer from "../components/Footer.astro";
+import type { NavId } from "../lib/site";
+import BaseLayout from "./BaseLayout.astro";
+
+interface Props {
+  /** The page title: the <title> text and the h1 in the dot band. */
+  title: string;
+  /** The meta description. Unique per page. */
+  description: string;
+  /** The nav link to mark as the current page. */
+  active?: NavId | undefined;
+  /** A line under the h1 on the dots, such as "Last updated: 17 December 2026". */
+  meta?: string;
+  /** Canonical path; defaults to the current path. */
+  path?: string;
+  /** "article" for dated text such as privacy and terms. */
+  type?: "website" | "article";
+  /** Seed of the dots in the band. */
+  seed?: number;
+  jsonLd?: Record<string, unknown>[];
+}
+
+const {
+  title,
+  description,
+  active,
+  meta,
+  path,
+  type = "website",
+  seed = 21,
+  jsonLd,
+} = Astro.props;
+---
+
+<BaseLayout title={`${title} | Zarkey`} description={description} path={path} type={type} jsonLd={jsonLd}>
+  <DotBand title={title} active={active} seed={seed}>
+    {meta && <p class="dot-band__meta" data-dot-clear>{meta}</p>}
+  </DotBand>
+  <main id="main" class="reading site-wrap">
+    <slot />
+  </main>
+  <Footer />
+</BaseLayout>

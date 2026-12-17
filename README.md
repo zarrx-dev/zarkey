@@ -20,6 +20,7 @@ Website: https://zarkey.zarrx.com · Contact: zarkey@zarrx.com
 | `apps/mobile`            | Android app (Expo and React Native) with a native Kotlin autofill service.                                                                    |
 | `apps/extension`         | Browser extension (TypeScript, built with WXT).                                                                                               |
 | `apps/relay`             | Relay server: Node.js with SQLite, shipped as a Docker image.                                                                                 |
+| `apps/site`              | Website at zarkey.zarrx.com: home page, docs, privacy, terms and support (Astro with Starlight, static).                                      |
 | `packages/protocol`      | Pairing and request/answer crypto shared by the extension, the app and the relay.                                                             |
 | `packages/zarkey-native` | React Native bindings for the Rust core, generated with uniffi-bindgen-react-native.                                                          |
 

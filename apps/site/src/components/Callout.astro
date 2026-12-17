@@ -1,0 +1,16 @@
+---
+interface Props {
+  /** "note" is the quiet block, "caution" is for something to be careful about, "night" is for dark surfaces. */
+  kind?: "note" | "caution" | "night";
+  /** A bold first line. */
+  title?: string;
+  class?: string;
+}
+
+const { kind = "note", title, class: className } = Astro.props;
+---
+
+<div class:list={["dot-callout", { [`dot-callout--${kind}`]: kind !== "note" }, className]}>
+  {title && <strong class="dot-callout__title">{title}</strong>}
+  <slot />
+</div>

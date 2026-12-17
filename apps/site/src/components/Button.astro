@@ -1,0 +1,37 @@
+---
+import Icon, { type IconName } from "./Icon.astro";
+
+interface Props {
+  /** Where the button goes. Without it a real <button> is drawn. */
+  href?: string;
+  variant?: "primary" | "ghost" | "night";
+  /** Opens in a new tab with rel="noopener". */
+  external?: boolean;
+  /** An icon after the label. */
+  icon?: IconName;
+  class?: string;
+}
+
+const {
+  href,
+  variant = "primary",
+  external = false,
+  icon,
+  class: className,
+} = Astro.props;
+const classes = ["dot-btn", `dot-btn--${variant}`, className];
+---
+
+{
+  href ? (
+    <a class:list={classes} href={href} target={external ? "_blank" : undefined} rel={external ? "noopener" : undefined}>
+      <slot />
+      {icon && <Icon name={icon} />}
+    </a>
+  ) : (
+    <button class:list={classes} type="button">
+      <slot />
+      {icon && <Icon name={icon} />}
+    </button>
+  )
+}

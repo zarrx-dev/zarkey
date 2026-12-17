@@ -63,6 +63,15 @@ jobs:
       - name: Extension build (Firefox)
         run: pnpm --filter @zarkey/extension run build:firefox
 
+      - name: Site check
+        run: pnpm --filter @zarkey/site run check
+
+      - name: Site tests
+        run: pnpm --filter @zarkey/site run test
+
+      - name: Site build
+        run: pnpm --filter @zarkey/site run build
+
       # The Android app typecheck is not run here: it needs the generated
       # @zarkey/native bindings, which come from the Android Rust build.
 

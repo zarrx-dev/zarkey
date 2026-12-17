@@ -1,0 +1,43 @@
+---
+import type { NavId } from "../lib/site";
+import DotField from "./DotField.astro";
+import Header from "./Header.astro";
+
+interface Props {
+  /** The page title, drawn as the one h1 on a clear area of the dots. Leave it out to draw your own header content in the `header-end` slot. The default slot goes under the h1. */
+  title?: string;
+  /** The nav link to mark as the current page. */
+  active?: NavId | undefined;
+  seed?: number;
+  density?: number;
+  /** Header width, as in Header. */
+  width?: "default" | "wide" | "fluid";
+  /** Fade the dots out at the bottom without making them smaller. Default is the calm band: small dots that fade out. */
+  fade?: "band" | "bottom";
+  class?: string;
+}
+
+const {
+  title,
+  active,
+  seed = 21,
+  density = 1,
+  width = "default",
+  fade = "band",
+  class: className,
+} = Astro.props;
+---
+
+<div class:list={["dot-band", className]} data-dot-scope>
+  {fade === "bottom" ? <DotField seed={seed} density={density} fade="bottom" /> : <DotField seed={seed} density={density} band />}
+  <Header active={active} width={width} />
+  <slot name="header-end" />
+  {
+    title && (
+      <div class:list={["site-wrap", "dot-band__title", width === "wide" && "site-wrap--wide", width === "fluid" && "site-wrap--fluid"]}>
+        <h1 class="dot-h1" data-dot-clear>{title}</h1>
+        <slot />
+      </div>
+    )
+  }
+</div>

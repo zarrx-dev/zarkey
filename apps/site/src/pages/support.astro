@@ -1,0 +1,93 @@
+---
+import Button from "../components/Button.astro";
+import DotBand from "../components/DotBand.astro";
+import DotPlate from "../components/DotPlate.astro";
+import Faq from "../components/Faq.astro";
+import Footer from "../components/Footer.astro";
+import Icon from "../components/Icon.astro";
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { STATIC_PAGES } from "../lib/pages";
+import {
+  GITHUB_ISSUES_URL,
+  GITHUB_URL,
+  RELAY_GUIDE_PATH,
+  SUPPORT_EMAIL,
+} from "../lib/site";
+import "../styles/support.css";
+
+const page = STATIC_PAGES.find((entry) => entry.path === "/support");
+if (!page) throw new Error("/support is missing from STATIC_PAGES");
+---
+
+<BaseLayout title={`${page.title} | Zarkey`} description={page.description}>
+  <div class="support">
+    <DotBand class="support-band" active="support" seed={9} fade="bottom" density={1.1} width="fluid">
+      <Fragment slot="header-end">
+        <header class="support-head">
+          <div class="support-head__t">
+            <h1 class="dot-h1" data-dot-clear>Support</h1>
+            <p class="support-lead" data-dot-clear>Zarkey has no accounts, so you do not need one to get help.</p>
+          </div>
+          <DotPlate class="support-plate" kind="text" text="?" seed={33} />
+        </header>
+      </Fragment>
+    </DotBand>
+
+    <main id="main" class="support-sec">
+      <article class="support-mail">
+        <div class="support-mail__a">
+          <h2 class="dot-h2">Email</h2>
+          <p>For questions and help. No account needed.</p>
+        </div>
+        <div class="support-mail__b">
+          <p class="support-addr">{SUPPORT_EMAIL}</p>
+          <Button href={`mailto:${SUPPORT_EMAIL}`} variant="primary">Write an email</Button>
+        </div>
+      </article>
+      <div class="support-two">
+        <article class="support-row support-row--bug">
+          <h2>Report a bug</h2>
+          <p>Open an issue on GitHub. Say what you did, what you expected and what happened. Leave out passwords and personal data.</p>
+          <Button href={GITHUB_ISSUES_URL} variant="night" external icon="external">Open GitHub issues</Button>
+        </article>
+        <article class="support-row dot-callout dot-callout--caution">
+          <h2>Report a security issue</h2>
+          <p>Report it privately through a GitHub security advisory. Please do not open a public issue.</p>
+          <Button href={`${GITHUB_URL}/security/advisories/new`} variant="night" external icon="external">Report privately</Button>
+        </article>
+      </div>
+    </main>
+
+    <section class="support-faqsec">
+      <div class="support-faqgrid">
+        <h2 class="dot-h2">Questions</h2>
+        <div class="support-faqcol">
+          <Faq class="support-faq" surface="page">
+            <details open>
+              <summary>Can you recover my passwords?</summary>
+              <p>No. Only you hold the keys. We have no account for you and no copy of your store, so there is nothing we can unlock. Keep your passphrase and a backup of your key.</p>
+            </details>
+            <details open>
+              <summary>Is there an iOS app?</summary>
+              <p>Not yet. Android comes first.</p>
+            </details>
+            <details open>
+              <summary>Can I run my own relay?</summary>
+              <p>Yes. See <a href={RELAY_GUIDE_PATH}>Run the relay</a> in the docs.</p>
+            </details>
+            <details open>
+              <summary>Does Zarkey cost anything?</summary>
+              <p>No. Zarkey is free and open source.</p>
+            </details>
+          </Faq>
+          <a class="support-help" href="/docs/reference/troubleshooting">
+            <span>Something not working?<small>Read Troubleshooting in the docs</small></span>
+            <Icon name="arrow" />
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <div class="support-foot"><Footer width="fluid" /></div>
+  </div>
+</BaseLayout>

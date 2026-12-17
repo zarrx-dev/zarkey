@@ -11,6 +11,7 @@ target/
 # Expo and React Native build output
 .expo/
 dist/
+.astro/
 apps/mobile/android/
 apps/mobile/ios/
 *.apk

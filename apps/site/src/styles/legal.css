@@ -1,0 +1,118 @@
+/* Privacy and terms: the contents list beside the text, and the contact block at the end. */
+
+.legal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+
+.legal .prose {
+  font-size: 18px;
+}
+
+@container (min-width: 1100px) {
+  .legal {
+    grid-template-columns: 260px minmax(0, 760px);
+    justify-content: start;
+    gap: 64px;
+  }
+
+  .legal > .toc {
+    align-self: stretch;
+  }
+
+  .legal .toc__wide {
+    display: block;
+    position: sticky;
+    top: 24px;
+    max-height: calc(100vh - 48px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  .legal .toc__narrow {
+    display: none;
+  }
+}
+
+/* the contact list at the end of each page: a night block with a label column */
+.prose > ul:last-child {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 12px 28px;
+  align-items: center;
+  max-width: 760px;
+  margin-top: 26px;
+  padding: 28px 30px;
+  border-radius: 24px;
+  background: var(--zk-night-raised);
+  color: var(--zk-cloud);
+  font: 450 18px / 1.5 var(--zk-font);
+}
+
+.prose > ul:last-child > li {
+  display: contents;
+}
+
+.prose > ul:last-child > li::before {
+  content: none;
+}
+
+.prose > ul:last-child strong {
+  color: var(--zk-glow);
+  font-weight: 750;
+}
+
+.prose > ul:last-child a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--zk-cloud);
+  font-weight: 700;
+}
+
+.prose > ul:last-child a:focus-visible {
+  outline-color: var(--zk-glow);
+}
+
+@container (min-width: 720px) {
+  .prose > ul:last-child {
+    padding-right: 150px;
+  }
+
+  .prose > ul:last-child::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 130px;
+    background:
+      radial-gradient(
+        circle,
+        rgba(143, 214, 196, 0.55) 0 3px,
+        transparent 3.6px
+      )
+      0 0 / 18px 18px;
+    mask-image: linear-gradient(to left, #000, transparent);
+    pointer-events: none;
+  }
+}
+
+@container (max-width: 479px) {
+  .prose > ul:last-child {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+    padding: 22px 20px;
+    font-size: 17px;
+  }
+
+  .prose > ul:last-child > li strong {
+    margin-top: 10px;
+    font-size: 16px;
+  }
+
+  .prose > ul:last-child > li:first-child strong {
+    margin-top: 0;
+  }
+}

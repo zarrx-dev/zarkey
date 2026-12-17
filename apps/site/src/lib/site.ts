@@ -1,0 +1,44 @@
+/** Site-wide constants: one place for the domain, names, links and the main navigation. */
+
+export const SITE_URL = "https://zarkey.zarrx.com";
+export const SITE_NAME = "Zarkey";
+export const SITE_TAGLINE =
+  "Passwords live on your phone. Browsers store nothing.";
+export const SITE_DESCRIPTION =
+  "Passwords live on your phone. Browsers store nothing. When a site needs a login, your browser asks your phone. You match a number, approve with a fingerprint, and only that login is sent.";
+export const GITHUB_URL = "https://github.com/zarrx-dev/zarkey";
+export const GITHUB_ISSUES_URL = `${GITHUB_URL}/issues`;
+export const SUPPORT_EMAIL = "zarkey@zarrx.com";
+export const COMPANY_NAME = "Zarrx Technologies";
+export const RELAY_GUIDE_PATH = "/docs/self-host/run-the-relay";
+
+export type NavId = "docs" | "try" | "privacy" | "terms" | "support" | "github";
+
+export interface NavLink {
+  id: NavId;
+  label: string;
+  href: string;
+  external?: true;
+}
+
+export const NAV_LINKS: readonly NavLink[] = [
+  { id: "docs", label: "Docs", href: "/docs" },
+  { id: "try", label: "Try it", href: "/try" },
+  { id: "privacy", label: "Privacy", href: "/privacy" },
+  { id: "support", label: "Support", href: "/support" },
+  { id: "github", label: "GitHub", href: GITHUB_URL, external: true },
+];
+
+export const FOOTER_LINKS: readonly NavLink[] = [
+  { id: "docs", label: "Docs", href: "/docs" },
+  { id: "try", label: "Try it", href: "/try" },
+  { id: "privacy", label: "Privacy", href: "/privacy" },
+  { id: "terms", label: "Terms", href: "/terms" },
+  { id: "support", label: "Support", href: "/support" },
+  { id: "github", label: "GitHub", href: GITHUB_URL, external: true },
+];
+
+/** Absolute URL for a site path. */
+export function absoluteUrl(path: string): string {
+  return new URL(path, SITE_URL).toString();
+}

@@ -1,0 +1,38 @@
+---
+interface Item {
+  question: string;
+  /** Plain text. For links in an answer, leave out `items` and write the rows in the slot instead. */
+  answer: string;
+}
+
+interface Props {
+  items?: readonly Item[];
+  /** Colours for the page surface (reading pages) instead of a night surface. */
+  surface?: "night" | "page";
+  /** Rows start open (only with `items`). */
+  open?: boolean;
+  class?: string;
+}
+
+const {
+  items,
+  surface = "night",
+  open = false,
+  class: className,
+} = Astro.props;
+---
+
+<div class:list={["dot-faq", { "dot-faq--page": surface === "page" }, className]}>
+  {
+    items ? (
+      items.map((item) => (
+        <details open={open}>
+          <summary>{item.question}</summary>
+          <p>{item.answer}</p>
+        </details>
+      ))
+    ) : (
+      <slot />
+    )
+  }
+</div>

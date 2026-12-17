@@ -1,0 +1,112 @@
+/* Design tokens. Palette and roles follow the app: deep night teal, cloud white, green and a glow teal.
+   Reading pages follow the system light or dark setting. The home page and every dot surface stay night. */
+
+@font-face {
+  font-family: "Schibsted Grotesk";
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url("../assets/fonts/schibsted-grotesk-wght.woff2") format("woff2");
+}
+
+/* Metrics-matched local fallback, so the swap to the real font barely moves the text. */
+@font-face {
+  font-family: "Schibsted Grotesk Fallback";
+  src: local("Arial"), local("Helvetica Neue"), local("Liberation Sans");
+  size-adjust: 107.1%;
+  ascent-override: 91.2%;
+  descent-override: 24.1%;
+  line-gap-override: 0%;
+}
+
+:root {
+  --zk-night: #0f2a2e;
+  --zk-night-raised: #17454b;
+  --zk-night-deep: #0a1d20;
+  --zk-cloud: #f5f7f7;
+  --zk-teal-grey: #5f7a7d;
+  --zk-glow: #8fd6c4;
+  --zk-logo-green: #3db873;
+  --zk-green: #1f9a55;
+  --zk-gold: #e3b341;
+
+  --zk-font:
+    "Schibsted Grotesk", "Schibsted Grotesk Fallback", system-ui, -apple-system,
+    "Segoe UI", sans-serif;
+  --zk-font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  /* roles, light */
+  --zk-surface: var(--zk-cloud);
+  --zk-surface-low: #eef3f3;
+  --zk-surface-container: #e8eeee;
+  --zk-surface-high: #dfe8e8;
+  --zk-on-surface: var(--zk-night);
+  --zk-on-surface-variant: #486165;
+  --zk-outline: var(--zk-teal-grey);
+  --zk-outline-variant: #c9d6d7;
+  --zk-primary: var(--zk-green);
+  --zk-primary-container: #cdebda;
+  --zk-on-primary-container: #0a3a20;
+  --zk-note-bg: #d2e4ec;
+  --zk-note-ink: #10303b;
+  --zk-caution-bg: #fbefd0;
+  --zk-caution-ink: #4a3600;
+
+  /* dot surfaces: always night */
+  --zk-dot-ground: var(--zk-night-raised);
+  --zk-dot-ground-mid: var(--zk-night);
+  --zk-dot-ground-deep: var(--zk-night-deep);
+  --zk-dot-ink: var(--zk-cloud);
+  --zk-dot-soft: var(--zk-glow);
+  --zk-dot-line: #2b5a62;
+  /* field dots: teal family, dark enough that the light dots stand out */
+  --zk-dot-f1: #0a1d20;
+  --zk-dot-f2: #0f2a2e;
+  --zk-dot-f3: #17454b;
+  --zk-dot-f4: #1e5459;
+  --zk-dot-f5: #255f63;
+  --zk-dot-f6: #143a3f;
+  --zk-dot-f7: #2d6b6e;
+  --zk-dot-f8: #0d3236;
+  /* highlight dots: glow, green, cloud */
+  --zk-dot-h1: var(--zk-glow);
+  --zk-dot-h2: var(--zk-logo-green);
+  --zk-dot-h3: var(--zk-cloud);
+  --zk-dot-band-h: 196px;
+
+  --zk-radius-sm: 8px;
+  --zk-radius-md: 12px;
+  --zk-radius-lg: 16px;
+  --zk-radius-pill: 999px;
+
+  --zk-header-h: 68px;
+  --zk-pad: clamp(16px, 4cqw, 40px);
+  --zk-max: 1120px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --zk-surface: #0e2326;
+    --zk-surface-low: #132d31;
+    --zk-surface-container: #18363a;
+    --zk-surface-high: #204247;
+    --zk-on-surface: #e4efef;
+    --zk-on-surface-variant: #a9c3c5;
+    --zk-outline: #7fa0a3;
+    --zk-outline-variant: #2f5258;
+    --zk-primary: #3db873;
+    --zk-primary-container: #1b4b35;
+    --zk-on-primary-container: #cdebda;
+    --zk-note-bg: #23475a;
+    --zk-note-ink: #d2e4ec;
+    --zk-caution-bg: #3a2e10;
+    --zk-caution-ink: #ffe9b0;
+  }
+}
+
+/* The home page is always in its night look. */
+:root[data-surface="night"] {
+  color-scheme: dark;
+  --zk-surface: var(--zk-night);
+  --zk-on-surface: var(--zk-cloud);
+}

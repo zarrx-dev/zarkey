@@ -17,4 +17,5 @@
 - **deploy**: Self-hosting guide and an example compose file for the relay.
 - **extension**: Choose the relay in the popup before pairing. The address is checked against the relay's `GET /v1/info` before it is saved.
 - **relay**: `GET /v1/info` reports the service, the supported protocol range (oldest and newest) and relay version.
+- **site**: Website at zarkey.zarrx.com in `apps/site` (Astro with Starlight, fully static): home page with the number match and how-it-works animation, a simulated sign-in to try, searchable docs, support, privacy policy and terms, share images, sitemap, `llms.txt`, favicons, Cloudflare Pages headers, and a workflow that deploys it and tells IndexNow which pages changed.
 - **tooling**: Contributing guide, Contributor License Agreement with a signing bot, code of conduct, issue forms and a pull request template.
