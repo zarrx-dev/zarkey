@@ -5,6 +5,9 @@
 ### Fixed
 
 - **core**: Cloning an empty store now starts on the `main` branch instead of one named by the device's git settings, so the first push lands on the remote's branch.
+- **mobile**: A long generated password or passphrase now wraps over several lines instead of being cut off.
+- **mobile**: The number prompt for a sign-in request names the paired browser instead of always saying Brave.
+- **mobile**: Removed the "Sign-in request timeout" setting, which was saved but never used. Settings saved with it still load.
 
 ### Added
 

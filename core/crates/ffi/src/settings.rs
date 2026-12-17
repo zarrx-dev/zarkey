@@ -50,7 +50,7 @@ pub struct GeneratorSettings {
 }
 
 /// App settings. Defaults: lock after `5m`, passphrase every 72 hours, passphrase after
-/// restart, clear clipboard after 30 seconds, 60 second request timeout, screenshots
+/// restart, clear clipboard after 30 seconds, screenshots
 /// blocked, system theme, auto sync on, generator on characters.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Settings {
@@ -58,8 +58,6 @@ pub struct Settings {
     pub passphrase_period: PassphrasePeriod,
     pub passphrase_after_restart: bool,
     pub clear_clipboard: ClearClipboard,
-    /// One of 30, 60 or 120.
-    pub request_timeout_secs: u32,
     pub block_screenshots: bool,
     pub theme: Theme,
     pub auto_sync: bool,
@@ -86,7 +84,6 @@ impl From<core::Settings> for Settings {
                 core::ClearClipboard::Minute1 => ClearClipboard::Minute1,
                 core::ClearClipboard::Never => ClearClipboard::Never,
             },
-            request_timeout_secs: s.request_timeout_secs,
             block_screenshots: s.block_screenshots,
             theme: match s.theme {
                 core::Theme::System => Theme::System,
@@ -130,7 +127,6 @@ impl From<Settings> for core::Settings {
                 ClearClipboard::Minute1 => core::ClearClipboard::Minute1,
                 ClearClipboard::Never => core::ClearClipboard::Never,
             },
-            request_timeout_secs: s.request_timeout_secs,
             block_screenshots: s.block_screenshots,
             theme: match s.theme {
                 Theme::System => core::Theme::System,

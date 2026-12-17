@@ -10,12 +10,11 @@ import {
   lockAfterOptions,
   lockRowValue,
   passphrasePeriodOptions,
-  requestTimeoutOptions,
 } from "./format";
 import { OptionSheet } from "./option-sheet";
 import { Body, PageFrame } from "./page-frame";
 
-type SheetKey = "lock" | "passphrase" | "clipboard" | "timeout";
+type SheetKey = "lock" | "passphrase" | "clipboard";
 
 export function SecurityScreen() {
   const { settings, update } = useSettings();
@@ -53,14 +52,6 @@ export function SecurityScreen() {
             onSelect={(clearClipboard) => update({ clearClipboard })}
             onClose={close}
           />
-          <OptionSheet
-            visible={open === "timeout"}
-            title="Sign-in request timeout"
-            options={requestTimeoutOptions}
-            value={settings.requestTimeoutSecs}
-            onSelect={(requestTimeoutSecs) => update({ requestTimeoutSecs })}
-            onClose={close}
-          />
         </>
       }
     >
@@ -88,12 +79,6 @@ export function SecurityScreen() {
             title="Clear clipboard after"
             value={labelOf(clearClipboardOptions, settings.clearClipboard)}
             onPress={() => setOpen("clipboard")}
-          />
-          <SettingRow
-            icon="clock"
-            title="Sign-in request timeout"
-            value={labelOf(requestTimeoutOptions, settings.requestTimeoutSecs)}
-            onPress={() => setOpen("timeout")}
           />
         </Group>
         <Group>
