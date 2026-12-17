@@ -28,12 +28,6 @@ export const clearClipboardOptions: Option<ClearClipboard>[] = [
   { value: ClearClipboard.Never, label: "Never" },
 ];
 
-export const requestTimeoutOptions: Option<number>[] = [
-  { value: 30, label: "30 seconds" },
-  { value: 60, label: "60 seconds" },
-  { value: 120, label: "120 seconds" },
-];
-
 export const syncModeOptions: Option<SyncMode>[] = [
   { value: "open", label: "On open" },
   { value: "interval", label: "Every 15 minutes" },

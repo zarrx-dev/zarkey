@@ -521,7 +521,9 @@ export function RequestScreen() {
     } else if (loaded && !matched) {
       zone = (
         <>
-          <Text style={styles.question}>Tap the number shown in Brave</Text>
+          <Text style={styles.question}>
+            Tap the number shown in {loaded.browserName}
+          </Text>
           <View style={styles.afterQuestion}>
             <NumberChips slim values={loaded.numbers} onPick={pick} />
           </View>

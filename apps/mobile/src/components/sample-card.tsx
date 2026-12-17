@@ -8,13 +8,23 @@ type SampleCardProps = {
   children?: ReactNode;
 };
 
-/** Generated sample, such as a password, on one scrolling line. */
+/**
+ * Generated sample, such as a password. It wraps over as many lines as it needs and scrolls
+ * once it is taller than `maxHeight`, so the controls below stay on screen.
+ */
 export function SampleCard({ text, children }: SampleCardProps) {
   const styles = useStyles(makeStyles);
   return (
     <View style={styles.card}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-        <Text style={styles.text} selectable>
+      <ScrollView
+        style={styles.scroll}
+        nestedScrollEnabled
+        showsVerticalScrollIndicator={false}
+      >
+        <Text
+          style={text.length > 40 ? styles.longText : styles.text}
+          selectable
+        >
           {text}
         </Text>
       </ScrollView>
@@ -34,8 +44,15 @@ const makeStyles = ({ colors, radii }: Theme) =>
       borderRadius: radii.xxl,
       backgroundColor: colors.surfaceContainer,
     },
+    scroll: {
+      maxHeight: 220,
+    },
     text: {
       ...mono(25, { weight: 500, tracking: 0.02, leading: 1.35 }),
+      color: colors.onSurface,
+    },
+    longText: {
+      ...mono(20, { weight: 500, tracking: 0.02, leading: 1.35 }),
       color: colors.onSurface,
     },
     actions: {
