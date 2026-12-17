@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- **mobile**: A fresh install no longer creates a push token on its own. The token is now only created after a browser is paired and notifications are allowed.
 - **core**: Cloning an empty store now starts on the `main` branch instead of one named by the device's git settings, so the first push lands on the remote's branch.
 - **mobile**: A long generated password or passphrase now wraps over several lines instead of being cut off.
 - **mobile**: The number prompt for a sign-in request names the paired browser instead of always saying Brave.
@@ -19,3 +20,4 @@
 - **relay**: `GET /v1/info` reports the service, the supported protocol range (oldest and newest) and relay version.
 - **site**: Website at zarkey.zarrx.com in `apps/site` (Astro with Starlight, fully static): home page with the number match and how-it-works animation, a simulated sign-in to try, searchable docs, support, privacy policy and terms, share images, sitemap, `llms.txt`, favicons, Cloudflare Pages headers, and a workflow that deploys it and tells IndexNow which pages changed.
 - **tooling**: Contributing guide, Contributor License Agreement with a signing bot, code of conduct, issue forms and a pull request template.
+- **tooling**: `scripts/build-android.sh --aab` builds the release app bundle instead of the APK.
