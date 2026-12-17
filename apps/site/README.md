@@ -26,7 +26,7 @@ pnpm --filter @zarkey/site preview    # serve the build
 | Colours, fonts and shared styles                           | `src/styles/tokens.css`, `base.css`, `components.css`; docs theme in `docs.css`                               |
 | Share images, favicons, manifest, `robots.txt`, `llms.txt` | built from `src/pages/og/`, `icon*.ts`, `robots.txt.ts`, `llms.txt.ts`                                        |
 | Cloudflare Pages headers (caching, security, CSP)          | generated into `dist/_headers` by `scripts/cloudflare-headers.mjs`                                            |
-| IndexNow                                                   | `scripts/indexnow.ts` (run by `.github/workflows/site.yml`)                                                   |
+| IndexNow                                                   | `scripts/indexnow.ts` (not connected to the deploy yet)                                                       |
 
 New pages that are not Markdown must be listed in `src/lib/pages.ts` so they get a share image and an entry in `llms.txt`.
 
@@ -34,4 +34,4 @@ The favicons come from `apps/mobile/assets/icon-src/icon.svg`. The font is Schib
 
 ## Deploy
 
-Pushing to `main` with changes under `apps/site` runs the Site workflow: build, deploy with wrangler to the Cloudflare Pages project `zarkey-site`, then IndexNow for the pages that changed. It needs the repository secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `INDEXNOW_KEY`. Without the Cloudflare secrets it only builds and says so.
+Cloudflare Pages is connected to this repository. It builds and deploys the site on every push to `main`. The CI workflow checks, tests and builds the site on pull requests.
