@@ -5,7 +5,7 @@ description: Install Zarkey, set up the phone with a new or an existing store, a
 
 ## Install
 
-- Android app: coming soon to Google Play.
+- Android app (beta): [Google Play](https://play.google.com/store/apps/details?id=com.zarrx.zarkey).
 - Browser extension: coming soon to the Chrome Web Store.
 
 Zarkey runs on Android. iOS comes later.

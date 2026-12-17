@@ -7,6 +7,8 @@ export const SITE_TAGLINE =
 export const SITE_DESCRIPTION =
   "Passwords live on your phone. Browsers store nothing. When a site needs a login, your browser asks your phone. You match a number, approve with a fingerprint, and only that login is sent.";
 export const GITHUB_URL = "https://github.com/zarrx-dev/zarkey";
+export const PLAY_STORE_URL =
+  "https://play.google.com/store/apps/details?id=com.zarrx.zarkey";
 export const GITHUB_ISSUES_URL = `${GITHUB_URL}/issues`;
 export const SUPPORT_EMAIL = "zarkey@zarrx.com";
 export const COMPANY_NAME = "Zarrx Technologies";

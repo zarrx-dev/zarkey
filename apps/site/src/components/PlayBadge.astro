@@ -1,0 +1,25 @@
+---
+import { Image } from "astro:assets";
+import badge from "../assets/badges/google-play.png";
+import { PLAY_STORE_URL } from "../lib/site";
+
+interface Props {
+  class?: string;
+  loading?: "eager" | "lazy";
+}
+
+const { class: className, loading = "lazy" } = Astro.props;
+---
+
+<a class:list={["dot-play", className]} href={PLAY_STORE_URL} target="_blank" rel="noopener">
+  <Image
+    src={badge}
+    alt="Get it on Google Play"
+    width={175}
+    height={52}
+    densities={[1, 2, 3]}
+    format="png"
+    loading={loading}
+    decoding={loading === "eager" ? "sync" : "async"}
+  />
+</a>
