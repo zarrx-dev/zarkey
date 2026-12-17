@@ -13,9 +13,10 @@ import Footer from "../components/Footer.astro";
 import Header from "../components/Header.astro";
 import Icon from "../components/Icon.astro";
 import Phone from "../components/Phone.astro";
+import PlayBadge from "../components/PlayBadge.astro";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { STATIC_PAGES } from "../lib/pages";
-import { GITHUB_URL, PLAY_STORE_URL, RELAY_GUIDE_PATH } from "../lib/site";
+import { GITHUB_URL, RELAY_GUIDE_PATH } from "../lib/site";
 import "../styles/home.css";
 
 const page = STATIC_PAGES[0];
@@ -84,7 +85,7 @@ const questions = [
               </div>
             </div>
             <div class="home-links" data-dot-clear>
-              <a class="dot-link" href={PLAY_STORE_URL} target="_blank" rel="noopener">Get it on Google Play<Icon name="external" /></a>
+              <PlayBadge loading="eager" />
               <a class="dot-link" href="/docs">Read the docs<Icon name="arrow" /></a>
               <a class="dot-link" href="/try">Try it in your browser<Icon name="arrow" /></a>
             </div>
@@ -230,7 +231,7 @@ const questions = [
         <DotField seed={9} density={1.15} />
         <h2 class="dot-h2" id="home-cta" data-dot-clear>The Android beta is on Google Play</h2>
         <div class="home-cta__act" data-dot-clear>
-          <a class="dot-btn dot-btn--primary" href={PLAY_STORE_URL} target="_blank" rel="noopener">Get it on Google Play</a>
+          <PlayBadge />
           <a class="dot-btn dot-btn--ghost" href="/docs">Read the docs</a>
           <a class="dot-btn dot-btn--ghost" href="/try">Try it in your browser</a>
           <a class="dot-btn dot-btn--ghost" href={GITHUB_URL} target="_blank" rel="noopener">View on GitHub</a>

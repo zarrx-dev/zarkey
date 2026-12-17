@@ -401,8 +401,22 @@
   color: inherit;
 }
 
+/* Official Google Play badge: never recoloured or styled; clear space is a quarter of its height. */
+.dot-play {
+  display: inline-flex;
+  text-decoration: none;
+  margin: 14px 14px 14px 0;
+}
+
+.dot-play img {
+  display: block;
+  height: 52px;
+  width: auto;
+}
+
 .dot-btn:focus-visible,
-.dot-link:focus-visible {
+.dot-link:focus-visible,
+.dot-play:focus-visible {
   outline: 3px solid var(--zk-glow);
   outline-offset: 3px;
 }

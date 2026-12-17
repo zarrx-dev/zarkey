@@ -703,6 +703,7 @@
 .home-cta__act {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 14px;
 }
 
