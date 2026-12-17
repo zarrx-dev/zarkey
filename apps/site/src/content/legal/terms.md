@@ -65,4 +65,4 @@ These terms are governed by the laws of India. The courts at Kanpur, Uttar Prade
 ## Contact
 
 - **Email:** [zarkey@zarrx.com](mailto:zarkey@zarrx.com)
-- **Company:** Zarrx Technologies, Kanpur, Uttar Pradesh, India
+- **Business:** Zarrx Technologies, Kanpur, Uttar Pradesh, India

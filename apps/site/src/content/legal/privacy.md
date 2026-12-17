@@ -116,5 +116,5 @@ We may update this policy and will change the date at the top. Using Zarkey afte
 
 - **Name:** Shahzar
 - **Email:** [zarkey@zarrx.com](mailto:zarkey@zarrx.com)
-- **Company:** Zarrx Technologies, Kanpur, Uttar Pradesh, India
+- **Business:** Zarrx Technologies, Kanpur, Uttar Pradesh, India
 - **Reply:** Within 30 days
