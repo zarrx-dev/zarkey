@@ -30,7 +30,7 @@ Early development. Android comes first; iOS comes later.
 
 ## Install
 
-- Android app: Google Play, coming soon.
+- Android app (beta): [Google Play](https://play.google.com/store/apps/details?id=com.zarrx.zarkey).
 - Browser extension: Chrome Web Store, coming soon.
 
 ## Self-hosting the relay

@@ -15,7 +15,7 @@ import Icon from "../components/Icon.astro";
 import Phone from "../components/Phone.astro";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { STATIC_PAGES } from "../lib/pages";
-import { GITHUB_URL, RELAY_GUIDE_PATH } from "../lib/site";
+import { GITHUB_URL, PLAY_STORE_URL, RELAY_GUIDE_PATH } from "../lib/site";
 import "../styles/home.css";
 
 const page = STATIC_PAGES[0];
@@ -84,10 +84,11 @@ const questions = [
               </div>
             </div>
             <div class="home-links" data-dot-clear>
+              <a class="dot-link" href={PLAY_STORE_URL} target="_blank" rel="noopener">Get it on Google Play<Icon name="external" /></a>
               <a class="dot-link" href="/docs">Read the docs<Icon name="arrow" /></a>
               <a class="dot-link" href="/try">Try it in your browser<Icon name="arrow" /></a>
             </div>
-            <p class="home-soon" data-dot-clear>Coming soon to Google Play and the Chrome Web Store</p>
+            <p class="home-soon" data-dot-clear>Android beta out now. Chrome extension coming soon.</p>
           </div>
         </div>
         <p class="sr-only" role="status" aria-live="polite" id="home-live"></p>
@@ -227,9 +228,10 @@ const questions = [
 
       <section class="home-cta" data-dot-scope aria-labelledby="home-cta">
         <DotField seed={9} density={1.15} />
-        <h2 class="dot-h2" id="home-cta" data-dot-clear>Coming soon to Google Play and the Chrome Web Store</h2>
+        <h2 class="dot-h2" id="home-cta" data-dot-clear>The Android beta is on Google Play</h2>
         <div class="home-cta__act" data-dot-clear>
-          <a class="dot-btn dot-btn--primary" href="/docs">Read the docs</a>
+          <a class="dot-btn dot-btn--primary" href={PLAY_STORE_URL} target="_blank" rel="noopener">Get it on Google Play</a>
+          <a class="dot-btn dot-btn--ghost" href="/docs">Read the docs</a>
           <a class="dot-btn dot-btn--ghost" href="/try">Try it in your browser</a>
           <a class="dot-btn dot-btn--ghost" href={GITHUB_URL} target="_blank" rel="noopener">View on GitHub</a>
         </div>
