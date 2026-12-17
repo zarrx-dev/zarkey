@@ -1,0 +1,199 @@
+---
+import DotField from "../components/DotField.astro";
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+import Icon from "../components/Icon.astro";
+import Logo from "../components/Logo.astro";
+import TryIcon from "../components/TryIcon.astro";
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { STATIC_PAGES } from "../lib/pages";
+import "../styles/try.css";
+
+const page = STATIC_PAGES.find((p) => p.path === "/try");
+if (!page) throw new Error("Try page metadata is missing");
+
+const vault = [
+  { tile: "gh", site: "github.com", user: "alex@example.com" },
+  { tile: "am", site: "amazon.in", user: "alex@example.com" },
+  { tile: "fi", site: "figma.com", user: "alex@acme.example, work" },
+  { tile: "go", site: "google.com", user: "alex.morgan@example.com" },
+  { tile: "li", site: "linkedin.com", user: "alex@example.com" },
+  { tile: "ne", site: "netflix.com", user: "alex@example.com" },
+  { tile: "sl", site: "slack.com", user: "alex@acme.example, work" },
+  { tile: "sp", site: "spotify.com", user: "alex@example.com" },
+];
+const steps = ["Open Zarkey", "Match number", "Fingerprint", "Signed in"];
+---
+
+<BaseLayout title={page.title} description={page.description} path="/try" surface="night">
+  <div class="try" data-try data-state="start">
+    <main id="main">
+      <section class="try-hero" data-dot-scope aria-label="Try Zarkey">
+        <DotField seed={26} density={0.8} text="47" textArea=".try-plate" motion />
+        <div class="try-ui">
+          <Header active="try" width="fluid" />
+
+          <div class="try-head">
+            <div class="try-intro" data-dot-clear>
+              <h1 class="dot-h1">Try Zarkey</h1>
+              <p class="dot-lead try-lead">A simulated sign-in. Nothing leaves this page.</p>
+              <div class="try-top" data-needs-js>
+                <p class="try-caption" role="status" aria-live="polite"></p>
+                <button class="dot-btn dot-btn--ghost" type="button" data-act="restart"><TryIcon name="restart" />Restart</button>
+              </div>
+            </div>
+            <div class="try-plate" role="img" aria-label="Field of dots"></div>
+          </div>
+
+          <div class="try-stage" data-dot-clear>
+            <div class="try-browser" role="group" aria-label="Simulated browser">
+              <div class="try-bar">
+                <span class="try-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="try-url"><TryIcon name="lock" />github.com/login</span>
+                <button class="try-ext" type="button" aria-label="Zarkey" data-act="open" data-needs-js><Logo /></button>
+              </div>
+
+              <div class="try-page" role="group" aria-label="Simulated github.com sign-in page">
+                <div class="try-gh">
+                  <span class="try-mark" aria-hidden="true"><TryIcon name="globe" /></span>
+                  <h2>Sign in to GitHub</h2>
+                  <div class="try-ok" data-s="signed" hidden><TryIcon name="check" />Signed in</div>
+                  <label class="try-field">Username or email address<input type="text" readonly tabindex="-1" data-field="user" autocomplete="off" /></label>
+                  <label class="try-field">Password<input type="password" readonly tabindex="-1" data-field="pass" autocomplete="off" /></label>
+                  <span class="try-submit" aria-hidden="true">Sign in</span>
+                </div>
+              </div>
+
+              <div class="try-popup" role="group" aria-label="Zarkey popup" data-s="requested match wrong expired" hidden>
+                <div class="try-phead"><span class="try-tile" aria-hidden="true"><TryIcon name="key" /></span>Zarkey</div>
+                <div class="try-num" data-s="requested match" data-code></div>
+                <p class="try-ptext" data-s="requested">Tap <span data-code></span> on your phone</p>
+                <p class="try-ptext" data-s="match">Confirm on your phone</p>
+                <div class="try-chips" data-s="requested match">
+                  <span class="try-chip"><TryIcon name="phone" />My phone</span>
+                  <span class="try-chip"><TryIcon name="globe" />github.com</span>
+                </div>
+                <div class="try-exp" data-s="requested"><TryIcon name="clock" />Expires in<span class="try-meter" aria-hidden="true"><i></i></span><time data-time>1:00</time></div>
+                <div class="try-result" data-s="wrong"><span class="try-rbadge" aria-hidden="true"><TryIcon name="close" /></span>Denied on your phone</div>
+                <div class="try-result" data-s="expired"><span class="try-rbadge" aria-hidden="true"><TryIcon name="clock" /></span>Expired</div>
+                <button class="try-cancel" type="button" data-act="restart" data-s="requested match">Cancel</button>
+              </div>
+            </div>
+
+            <div class="try-phone">
+              <div class="phone" role="group" aria-label="Simulated phone">
+                <div class="phone__frame">
+                  <div class="phone__screen">
+                    <div class="phone__status" aria-hidden="true">
+                      <span>10:00</span>
+                      <i class="phone__notch"></i>
+                      <span class="phone__icons">
+                        <svg viewBox="0 0 24 18"><path d="M12 17.2 .9 5.2A17 17 0 0 1 12 .8c4.1 0 8 1.6 11.1 4.4z"></path></svg>
+                        <svg viewBox="0 0 24 18"><path d="M23 1v16H1z"></path></svg>
+                        <svg viewBox="0 0 24 18">
+                          <rect x="6" y="3" width="12" height="15" rx="2.2"></rect>
+                          <rect x="10" y="0.5" width="4" height="2" rx="0.8"></rect>
+                        </svg>
+                      </span>
+                    </div>
+                    <div class="try-app">
+                      <div class="ap-scr ap-vault" data-p="start">
+                        <div class="ap-vault__head">
+                          <h3>Zarkey</h3>
+                          <span class="ap-vault__acts" aria-hidden="true"><TryIcon name="sync" class="ap-ico ap-ico--m" /><TryIcon name="gear" class="ap-ico ap-ico--m" /></span>
+                        </div>
+                        <div class="ap-search" aria-hidden="true"><TryIcon name="search" class="ap-ico ap-ico--s" />Search the vault</div>
+                        <div class="ap-list">
+                          {
+                            vault.map((row) => (
+                              <div class="ap-row">
+                                <span class="ap-tile" aria-hidden="true">{row.tile}</span>
+                                <span><span class="ap-t">{row.site}</span><span class="ap-s">{row.user}</span></span>
+                              </div>
+                            ))
+                          }
+                        </div>
+                        <span class="ap-fab" aria-hidden="true"><TryIcon name="plus" class="ap-ico ap-ico--m" />New entry</span>
+                      </div>
+
+                      <div class="ap-scr" data-p="requested" hidden>
+                        <div class="ap-req__head">
+                          <span class="ap-req__title"><TryIcon name="shield" class="ap-ico ap-ico--m" />Sign-in request</span>
+                          <button class="ap-deny" type="button" data-act="deny">Deny</button>
+                        </div>
+                        <div class="ap-req__mid">
+                          <div class="ap-site"><span class="ap-site__tile"><TryIcon name="globe" class="ap-ico ap-ico--l" /></span>github.com</div>
+                          <div class="ap-dev"><TryIcon name="laptop" class="ap-ico ap-ico--s" />Brave on Linux</div>
+                          <div class="ap-via"><span class="ap-via__round"><TryIcon name="globe" class="ap-ico ap-ico--s" /></span>Via relay</div>
+                          <div class="ap-exp"><TryIcon name="clock" class="ap-ico ap-ico--s" />Expires in<span class="ap-meter" aria-hidden="true"><i></i></span><time data-time>1:00</time></div>
+                        </div>
+                        <div class="ap-sheet">
+                          <h4>Tap the number shown in Brave on Linux</h4>
+                          <div class="ap-nums">
+                            <button class="ap-num" type="button" data-n></button>
+                            <button class="ap-num" type="button" data-n></button>
+                            <button class="ap-num" type="button" data-n></button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div class="ap-scr ap-center" data-p="wrong" hidden>
+                        <span class="ap-badge ap-badge--bad"><TryIcon name="close" class="ap-ico ap-ico--l" /></span>
+                        <h3>Request denied</h3>
+                      </div>
+
+                      <div class="ap-scr ap-center" data-p="match" hidden>
+                        <button class="ap-fp" type="button" data-act="finger" aria-label="Touch the sensor"><TryIcon name="finger" class="ap-ico ap-ico--xl" /></button>
+                        <h3>Touch the sensor</h3>
+                      </div>
+
+                      <div class="ap-scr ap-center" data-p="done" hidden>
+                        <span class="ap-badge ap-badge--ok"><TryIcon name="check" class="ap-ico ap-ico--l" /></span>
+                        <h3>Sent to Brave on Linux</h3>
+                      </div>
+
+                      <div class="ap-scr ap-center" data-p="expired" hidden>
+                        <span class="ap-badge ap-badge--idle"><TryIcon name="clock" class="ap-ico ap-ico--l" /></span>
+                        <h3>Request expired</h3>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <span class="try-packet" aria-hidden="true"><TryIcon name="lock" /></span>
+          </div>
+
+          <ol class="try-steps" aria-label="Progress" data-dot-clear>
+            {
+              steps.map((label, i) => (
+                <li><span class="try-n">{i + 1}</span>{label}</li>
+              ))
+            }
+          </ol>
+        </div>
+      </section>
+
+      <section class="try-after" data-s="wrong expired signed" hidden aria-label="Result">
+        <div class="try-after__in">
+          <div class="dot-callout dot-callout--caution" data-s="wrong" hidden>
+            <p>A wrong number stops the sign-in. That is what keeps a phishing page from using your approval.</p>
+          </div>
+          <p class="dot-lead try-recap" data-s="signed" hidden>The relay saw only encrypted messages. The browser kept nothing.</p>
+          <div class="try-btns">
+            <button class="dot-btn dot-btn--primary" type="button" data-act="restart" data-s="wrong expired signed" hidden>Try again</button>
+            <a class="dot-btn dot-btn--ghost" href="/docs" data-s="signed" hidden>Read the docs<Icon name="arrow" /></a>
+          </div>
+        </div>
+      </section>
+    </main>
+    <Footer width="fluid" />
+  </div>
+</BaseLayout>
+
+<script>
+  import { initTry } from "../scripts/try";
+
+  initTry();
+</script>
