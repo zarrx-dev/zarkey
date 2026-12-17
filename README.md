@@ -37,7 +37,7 @@ Early development. Android comes first; iOS comes later.
 
 The relay is optional to run yourself. It is a small Node.js server that stores only encrypted messages and push tokens in a SQLite file.
 
-Image: `ghcr.io/zarrx-dev/zarkey-relay` (linux/amd64 and linux/arm64).
+Image: `ghcr.io/zarrx-dev/zarkey-relay:0.1.0-rc.1` (linux/amd64 and linux/arm64). To build it yourself instead: `docker build -f apps/relay/Dockerfile -t zarkey-relay .`
 
 Copy [apps/relay/compose.example.yml](apps/relay/compose.example.yml), then:
 
@@ -108,7 +108,15 @@ pnpm exec expo prebuild --platform android --clean
 cd android && ./gradlew assembleRelease
 ```
 
-The app uses Firebase Cloud Messaging for push. Put your own `google-services.json` in `apps/mobile/` before building (it is not in the repository). Set `APP_VARIANT=development` to build the "Zarkey (Dev)" variant, which installs next to the normal app.
+The build needs your own `google-services.json` in `apps/mobile/` (it is not in the repository), and push notifications need your own Firebase and Expo project. The app ID and Expo project default to the official ones. Set these before `expo prebuild` to use your own:
+
+| Variable                | Meaning                                                                |
+| ----------------------- | ---------------------------------------------------------------------- |
+| `ZARKEY_APP_ID`         | Android package name and iOS bundle ID. Development builds add `.dev`. |
+| `ZARKEY_EXPO_OWNER`     | Your Expo account or organization.                                     |
+| `ZARKEY_EAS_PROJECT_ID` | Your Expo project ID.                                                  |
+
+Set `APP_VARIANT=development` to build the "Zarkey (Dev)" variant, which installs next to the normal app. The full guide, with Firebase, Expo and signing, is [Build your own app](https://zarkey.zarrx.com/docs/self-host/build-your-own-app). The published app already works with your own relay, notifications included.
 
 Lint and format with `pnpm lint` (Biome).
 

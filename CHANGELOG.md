@@ -12,6 +12,8 @@
 
 ### Added
 
+- **mobile**: `ZARKEY_APP_ID`, `ZARKEY_EXPO_OWNER` and `ZARKEY_EAS_PROJECT_ID` set the app ID and Expo project at build time, so a self-built app needs no edits to tracked files. With `ZARKEY_APP_ID` set, the official Expo project is never used, and autofill skips the app's own screens under the custom ID too.
+- **site**: Guide "Build your own app": Firebase, Expo push credentials, build, signing and what stops working without push.
 - **site**: Link to the Android beta on Google Play from the home page and the Get started guide.
 - **mobile**: Android app that reads a `pass`-compatible, GPG-encrypted git store, syncs it with git, decrypts entries only when needed and provides Android autofill.
 - **extension**: Browser extension that pairs with the phone by QR code and fills a login after the phone approves it.

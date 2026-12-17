@@ -21,11 +21,12 @@ import { chromium } from "playwright-core";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
-const SHOTS = "/home/shahzar/workspace/zarkey/scratchpad/extension";
+const repoRoot = join(here, "..", "..", "..");
+const SHOTS = join(repoRoot, "scratchpad", "extension");
 const BRAVE = "/usr/bin/brave-browser";
 const CDP_PORT = 9333;
 const CDP = `http://127.0.0.1:${CDP_PORT}`;
-const PROFILE = "/home/shahzar/workspace/zarkey/scratchpad/brave-e2e-profile";
+const PROFILE = join(repoRoot, "scratchpad", "brave-e2e-profile");
 const USERNAME = "alex-dev";
 const PASSWORD = "correct horse battery staple";
 
