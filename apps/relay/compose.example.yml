@@ -2,7 +2,7 @@
 # EXPO_ACCESS_TOKEN is optional: set it only if your Expo push account requires a token.
 services:
   relay:
-    image: ghcr.io/zarrx-dev/zarkey-relay:latest
+    image: ghcr.io/zarrx-dev/zarkey-relay:0.1.0-rc.1
     restart: unless-stopped
     environment:
       PORT: "8787"

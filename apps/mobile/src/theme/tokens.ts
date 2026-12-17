@@ -1,4 +1,4 @@
-/** Design tokens copied from design/system/tokens.css. Colours live here only. */
+/** Design tokens. Colours live here only. */
 
 export type Colors = {
   surface: string;

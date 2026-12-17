@@ -7,13 +7,13 @@ The relay forwards encrypted messages between the browser and the phone. Running
 
 ## The image
 
-The image is coming soon:
+The image is published on GitHub Container Registry for linux/amd64 and linux/arm64:
 
 ```text
-ghcr.io/zarrx-dev/zarkey-relay
+ghcr.io/zarrx-dev/zarkey-relay:0.1.0-rc.1
 ```
 
-It will be built for linux/amd64 and linux/arm64. Until then, build it from the source repository, from its root:
+To build it yourself instead, run this from the root of the source repository:
 
 ```sh
 docker build -f apps/relay/Dockerfile -t zarkey-relay .
@@ -28,7 +28,7 @@ Then use `zarkey-relay` as the image name below.
 # EXPO_ACCESS_TOKEN is optional: set it only if your Expo push account requires a token.
 services:
   relay:
-    image: ghcr.io/zarrx-dev/zarkey-relay:latest
+    image: ghcr.io/zarrx-dev/zarkey-relay:0.1.0-rc.1
     restart: unless-stopped
     environment:
       PORT: "8787"
@@ -62,7 +62,7 @@ The relay keeps its data in one SQLite file. Keep the file on a volume. It holds
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` or `silent`. |
 | `EXPO_ACCESS_TOKEN` | empty | Optional token for Expo push notifications. |
 
-The relay sends push notifications through the Expo push service, so it needs outbound access to it.
+The relay sends push notifications through the Expo push service, so it needs outbound access to it. The app from Google Play needs nothing else for notifications. If you build your own app, see [Build your own app](/docs/self-host/build-your-own-app).
 
 ## HTTPS proxy
 

@@ -12,6 +12,8 @@
 
 ### Added
 
+- **mobile**: `ZARKEY_APP_ID`, `ZARKEY_EXPO_OWNER` and `ZARKEY_EAS_PROJECT_ID` set the app ID and Expo project at build time, so a self-built app needs no edits to tracked files. With `ZARKEY_APP_ID` set, the official Expo project is never used, and autofill skips the app's own screens under the custom ID too.
+- **site**: Guide "Build your own app": Firebase, Expo push credentials, build, signing and what stops working without push.
 - **site**: Link to the Android beta on Google Play from the home page and the Get started guide.
 - **mobile**: Android app that reads a `pass`-compatible, GPG-encrypted git store, syncs it with git, decrypts entries only when needed and provides Android autofill.
 - **extension**: Browser extension that pairs with the phone by QR code and fills a login after the phone approves it.
@@ -19,6 +21,6 @@
 - **deploy**: Self-hosting guide and an example compose file for the relay.
 - **extension**: Choose the relay in the popup before pairing. The address is checked against the relay's `GET /v1/info` before it is saved.
 - **relay**: `GET /v1/info` reports the service, the supported protocol range (oldest and newest) and relay version.
-- **site**: Website at zarkey.zarrx.com in `apps/site` (Astro with Starlight, fully static): home page with the number match and how-it-works animation, a simulated sign-in to try, searchable docs, support, privacy policy and terms, share images, sitemap, `llms.txt`, favicons, Cloudflare Pages headers, and a workflow that deploys it and tells IndexNow which pages changed.
+- **site**: Website at zarkey.zarrx.com in `apps/site` (Astro with Starlight, fully static): home page with the number match and how-it-works animation, a simulated sign-in to try, searchable docs, support, privacy policy and terms, share images, sitemap, `llms.txt`, favicons and Cloudflare Pages headers.
 - **tooling**: Contributing guide, Contributor License Agreement with a signing bot, code of conduct, issue forms and a pull request template.
 - **tooling**: `scripts/build-android.sh --aab` builds the release app bundle instead of the APK.

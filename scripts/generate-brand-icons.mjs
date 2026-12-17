@@ -1,6 +1,6 @@
 // Builds apps/mobile/src/lib/brand-icons.json from the simple-icons package (CC0).
 // Run once after changing the package version or the overrides:
-//   node /home/shahzar/workspace/zarkey/scripts/generate-brand-icons.mjs
+//   node scripts/generate-brand-icons.mjs
 //
 // Output shape: { icons: { [slug]: [hex, svgPath] }, domains: { [domain]: slug } }
 // `domains` holds the hand-kept overrides below and the host of each icon's own source URL.

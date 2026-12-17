@@ -166,4 +166,13 @@ class EntryMatcherTest {
     assertTrue(EntryMatcher.suggest(null, "com.zarrx.zarkey", cert, own, paths).isEmpty())
     assertTrue(EntryMatcher.suggest("github.com", "com.zarrx.zarkey.dev", cert, own, paths).isEmpty())
   }
+
+  @Test
+  fun aCustomOwnPackageNeverMatches() {
+    val custom = "com.example.myzarkey"
+    val own = AutofillIndex(mapOf(custom to IndexedApp(cert, listOf("github.com/alice"))))
+    val ownPackages = EntryMatcher.OWN_PACKAGES + custom
+    assertTrue(EntryMatcher.suggest(null, custom, cert, own, paths, ownPackages).isEmpty())
+    assertTrue(EntryMatcher.suggest("github.com", custom, cert, own, paths, ownPackages).isEmpty())
+  }
 }

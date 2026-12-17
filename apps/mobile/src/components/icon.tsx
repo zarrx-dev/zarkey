@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import Svg, { Circle, G, Path, Rect } from "react-native-svg";
 import { useTheme } from "../theme";
 
-/** Icon paths ported from ic() in design/system/components.js. */
+/** Icon paths, drawn on a 24-unit grid. */
 const glyphs = {
   search: (
     <>

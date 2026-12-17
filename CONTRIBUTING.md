@@ -21,7 +21,7 @@ Thank you for helping. Please read this page before you open a pull request.
 - pnpm 11 (the exact version is in `packageManager` in `package.json`).
 - Rust, through [rustup](https://rustup.rs). The toolchain, components and Android targets are pinned in `rust-toolchain.toml` and install on first use.
 - For the Android app only: the Android SDK and NDK, JDK 17 and `cargo-ndk`.
-- For the Android app only: your own `google-services.json` in `apps/mobile/` (it is not in the repository).
+- For the Android app only: the build needs your own `google-services.json` in `apps/mobile/` (gitignored), and notifications need your own Firebase and Expo project. See [Build your own app](https://zarkey.zarrx.com/docs/self-host/build-your-own-app).
 
 ## Set up
 

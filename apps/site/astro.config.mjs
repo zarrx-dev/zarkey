@@ -110,7 +110,13 @@ export default defineConfig({
             "docs/start/autofill-on-android",
           ],
         },
-        { label: "Self-host", items: ["docs/self-host/run-the-relay"] },
+        {
+          label: "Self-host",
+          items: [
+            "docs/self-host/run-the-relay",
+            "docs/self-host/build-your-own-app",
+          ],
+        },
         {
           label: "Reference",
           items: [

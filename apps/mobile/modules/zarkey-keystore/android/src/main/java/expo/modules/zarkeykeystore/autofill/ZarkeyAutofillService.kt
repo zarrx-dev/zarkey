@@ -35,6 +35,9 @@ import kotlin.math.max
  * Log lines carry no field values, usernames, passwords, codes or paths, only counts and kinds.
  */
 class ZarkeyAutofillService : AutofillService() {
+  /** The official app IDs plus the ID this build runs under, so a custom app ID is excluded too. */
+  private val ownPackages: Set<String> get() = EntryMatcher.OWN_PACKAGES + this.packageName
+
   override fun onFillRequest(request: FillRequest, cancellationSignal: CancellationSignal, callback: FillCallback) {
     val response = try {
       buildResponse(request)
@@ -58,7 +61,7 @@ class ZarkeyAutofillService : AutofillService() {
     val screen = request.fillContexts.lastOrNull()?.structure ?: return null
     val read = StructureReader.read(screen)
     val packageName = read.packageName
-    if (packageName != null && packageName in EntryMatcher.OWN_PACKAGES) return null
+    if (packageName != null && packageName in ownPackages) return null
     val form = FieldParser.parse(read.roots)
     val loginFields = form.fields.filter { it.kind == FieldKind.USERNAME || it.kind == FieldKind.PASSWORD }
     val codeFields = form.fields.filter { it.kind == FieldKind.ONE_TIME_CODE }
@@ -89,7 +92,7 @@ class ZarkeyAutofillService : AutofillService() {
         SaveRules.target(domain, form.webScheme, packageName, label)
       }
       val reserved = if (generateTarget != null) 2 else 1
-      var matches = EntryMatcher.suggest(domain, packageName, certificate, index, storeFiles).take(MAX_MATCHES)
+      var matches = EntryMatcher.suggest(domain, packageName, certificate, index, storeFiles, ownPackages).take(MAX_MATCHES)
       if (inline != null) matches = matches.take(max(inline.second - reserved, 0))
       for (path in matches) {
         val sender = authentication(AutofillContract.MODE_FILL, path, loginIds, loginKinds, packageName, domain, codeFields.isNotEmpty())
@@ -203,7 +206,7 @@ class ZarkeyAutofillService : AutofillService() {
     }
     val read = StructureReader.read(screen, withValues = true)
     val sourcePackage = read.packageName
-    if (sourcePackage != null && sourcePackage in EntryMatcher.OWN_PACKAGES) {
+    if (sourcePackage != null && sourcePackage in ownPackages) {
       skip("own-package")
       return
     }
