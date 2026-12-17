@@ -3,7 +3,7 @@
     "name": "Zarkey",
     "slug": "zarkey",
     "scheme": "zarkey",
-    "version": "0.1.0-rc.1",
+    "version": "0.1.0-beta.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "com.zarrx.zarkey",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "backgroundColor": "#0F2A2E",
         "foregroundImage": "./assets/android-icon-foreground.png",
