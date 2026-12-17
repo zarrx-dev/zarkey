@@ -26,8 +26,9 @@ export const STATIC_PAGES: readonly PageMeta[] = [
   },
   {
     path: "/try",
-    title: `Try ${SITE_NAME}`,
-    description: "A simulated sign-in. Nothing leaves this page.",
+    title: `Try a ${SITE_NAME} sign-in`,
+    description:
+      "Try a Zarkey sign-in in your browser: match the number on the phone and approve with a fingerprint. Simulated, so nothing leaves the page.",
     headline: `Try ${SITE_NAME}`,
     cta: "Try it in your browser",
     section: "Site",
