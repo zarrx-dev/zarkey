@@ -7,15 +7,15 @@ Zarkey is a password manager where your logins live on your phone and the browse
 
 ## Start here
 
-- [Get started](/docs/start/get-started/)
-- [Pair a browser](/docs/start/pair-a-browser/)
-- [Autofill on Android](/docs/start/autofill-on-android/)
+- [Get started](/docs/start/get-started)
+- [Pair a browser](/docs/start/pair-a-browser)
+- [Autofill on Android](/docs/start/autofill-on-android)
 
 ## Self-host
 
-- [Run the relay](/docs/self-host/run-the-relay/)
+- [Run the relay](/docs/self-host/run-the-relay)
 
 ## Reference
 
-- [Security model](/docs/reference/security-model/)
-- [Troubleshooting](/docs/reference/troubleshooting/)
+- [Security model](/docs/reference/security-model)
+- [Troubleshooting](/docs/reference/troubleshooting)

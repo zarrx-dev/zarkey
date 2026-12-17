@@ -1,6 +1,7 @@
 ---
 
 title: Privacy policy
+description: What Zarkey stores, what the relay sees, which third parties are involved and what rights you have. No account, no analytics, no ads.
 updated: 2026-12-17
 ---
 

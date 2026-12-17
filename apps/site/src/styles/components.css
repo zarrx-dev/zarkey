@@ -420,7 +420,8 @@
 }
 
 /* ---------- callout: a round dot badge on a quiet block ---------- */
-.dot-callout {
+.dot-callout,
+.starlight-aside {
   position: relative;
   display: block;
   padding: 16px 20px 16px 62px;
@@ -430,7 +431,8 @@
   font: 450 17px / 1.5 var(--zk-font);
 }
 
-.dot-callout::before {
+.dot-callout::before,
+.starlight-aside::before {
   content: "";
   position: absolute;
   left: 18px;
@@ -452,20 +454,59 @@
   margin-bottom: 0;
 }
 
-.dot-callout--caution {
+.dot-callout--caution,
+.starlight-aside--caution,
+.starlight-aside--danger {
   background: var(--zk-caution-bg);
   color: var(--zk-caution-ink);
 }
 
-.dot-callout--caution::before {
+.dot-callout--caution::before,
+.starlight-aside--caution::before,
+.starlight-aside--danger::before {
   background:
     radial-gradient(circle, #4a3600 0 28%, transparent 30%), var(--zk-gold);
   box-shadow: 0 0 0 4px rgba(224, 168, 40, 0.3);
 }
 
-.dot-callout__title {
+.dot-callout__title,
+.starlight-aside__title {
   display: block;
   font-weight: 800;
+}
+
+/* notes and cautions written in Markdown (:::note, :::caution): the first line is the bold title */
+.starlight-aside__title {
+  margin: 0;
+  color: inherit;
+  font-size: 18px;
+  line-height: 1.4;
+}
+
+.starlight-aside__icon {
+  display: none;
+}
+
+.starlight-aside__content > :first-child {
+  margin-top: 4px;
+}
+
+.starlight-aside__content > :last-child {
+  margin-bottom: 0;
+}
+
+.starlight-aside__content p {
+  margin-top: 4px;
+  line-height: 1.5;
+}
+
+.starlight-aside code {
+  padding: 0;
+  background: transparent;
+}
+
+.starlight-aside a {
+  color: inherit;
 }
 
 .dot-callout--night {
@@ -757,13 +798,23 @@
 /* ---------- long-form text on the page surface (privacy, terms, support) ---------- */
 .prose {
   min-width: 0;
+  max-width: 760px;
   font: 450 18px / 1.65 var(--zk-font);
   color: var(--zk-on-surface);
   counter-reset: section;
 }
 
+/* text stays about 56ch; tables, callouts and the contact block run a little wider */
 .prose > :is(p, ul, ol, h2, h3) {
   max-width: 56ch;
+}
+
+.prose > p:first-child {
+  margin-top: 0;
+  max-width: none;
+  font-size: 21px;
+  line-height: 1.5;
+  font-weight: 500;
 }
 
 .prose h2 {
@@ -784,18 +835,25 @@
   counter-increment: section;
 }
 
+/* section numbers: site font and proportional digits, aligned by the count */
 .prose--numbered h2::before {
   content: counter(section) ". ";
   font-weight: 800;
+  font-variant-numeric: proportional-nums lining-nums;
   color: var(--zk-on-surface-variant);
 }
 
 .prose h3 {
-  margin-top: 28px;
-  font-size: 20px;
+  margin-top: 36px;
+  font-size: 22px;
   font-weight: 800;
-  line-height: 1.3;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
   scroll-margin-top: 24px;
+}
+
+.prose h2 + h3 {
+  margin-top: 20px;
 }
 
 .prose p {
@@ -805,24 +863,47 @@
 .prose ul,
 .prose ol {
   margin-top: 14px;
-  padding-left: 24px;
 }
 
+/* bullets are small dots */
 .prose ul {
-  list-style: disc;
+  list-style: none;
+  padding-left: 0;
 }
 
 .prose ol {
+  padding-left: 28px;
   list-style: decimal;
 }
 
 .prose li {
-  margin-top: 6px;
+  position: relative;
+  margin-top: 8px;
+  line-height: 1.6;
+}
+
+.prose ul > li {
+  padding-left: 30px;
+}
+
+.prose ul > li::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 0.62em;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--zk-primary);
+}
+
+.prose ol > li {
   padding-left: 4px;
 }
 
-.prose li::marker {
-  color: var(--zk-primary);
+.prose ol > li::marker {
+  color: var(--zk-on-surface);
+  font-weight: 700;
 }
 
 .prose a {
@@ -833,11 +914,15 @@
   overflow-wrap: anywhere;
 }
 
+.prose a:hover {
+  color: var(--zk-on-surface);
+}
+
 .prose code {
   padding: 2px 7px;
   border-radius: 8px;
   background: var(--zk-surface-high);
-  font: 500 0.9em var(--zk-font-mono);
+  font: 500 0.88em var(--zk-font-mono);
   overflow-wrap: anywhere;
 }
 
@@ -846,34 +931,295 @@
   font-weight: 750;
 }
 
-.prose .dot-callout {
-  margin-top: 22px;
+.prose .dot-callout,
+.prose .starlight-aside {
+  margin-top: 26px;
   max-width: 60ch;
+  padding-block: 18px;
 }
 
-.prose :is(table) {
+.prose .dot-callout::before,
+.prose .starlight-aside::before {
+  top: 20px;
+}
+
+/* ---------- tables: a card grid on the page surface; rows turn into small cards on a phone ---------- */
+.tablewrap {
+  margin-block: 24px 32px;
+  border-radius: 22px;
+  background: var(--zk-surface-container);
+  box-shadow: 0 0 0 1px var(--zk-outline-variant);
+  overflow: hidden;
+}
+
+.tablewrap table {
   width: 100%;
-  margin-top: 16px;
+  table-layout: fixed;
   border-collapse: collapse;
-  font-size: 16px;
-  line-height: 1.5;
+  font: 450 16.5px / 1.5 var(--zk-font);
 }
 
-.prose th {
-  padding: 12px 16px;
+.tablewrap th {
+  padding: 16px;
   text-align: left;
-  font-weight: 750;
   background: var(--zk-night);
   color: var(--zk-cloud);
+  font-weight: 750;
+  font-size: 16px;
 }
 
-.prose td {
-  padding: 12px 16px;
+.tablewrap th:first-child {
+  padding-left: 38px;
+}
+
+.tablewrap th:nth-child(1) {
+  width: 29%;
+}
+
+.tablewrap th:nth-child(2) {
+  width: 38%;
+}
+
+.tablewrap td {
+  padding: 16px;
   vertical-align: top;
   border-top: 2px dotted var(--zk-outline-variant);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  hyphens: manual;
 }
 
-.prose td:first-child {
+.tablewrap td:first-child {
+  position: relative;
+  padding-left: 38px;
+  font-weight: 750;
+}
+
+.tablewrap td:first-child::before {
+  content: "";
+  position: absolute;
+  left: 18px;
+  top: 23px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--zk-primary);
+}
+
+.tablewrap tbody tr:first-child td {
+  border-top: 0;
+}
+
+@container (max-width: 639px) {
+  .tablewrap thead {
+    display: none;
+  }
+
+  .tablewrap table,
+  .tablewrap tbody,
+  .tablewrap tr,
+  .tablewrap td {
+    display: block;
+  }
+
+  .tablewrap tr + tr {
+    border-top: 2px dotted var(--zk-outline-variant);
+  }
+
+  .tablewrap td {
+    padding: 6px 20px;
+    border-top: 0;
+  }
+
+  .tablewrap tr td:first-child {
+    padding: 18px 20px 6px 46px;
+  }
+
+  .tablewrap tr td:last-child {
+    padding-bottom: 18px;
+  }
+
+  .tablewrap td:first-child::before {
+    top: 25px;
+  }
+
+  .tablewrap td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.4;
+    color: var(--zk-on-surface-variant);
+  }
+}
+
+/* ---------- contents list (legal pages and docs) ---------- */
+.toc {
+  display: block;
+  min-width: 0;
+}
+
+.toc__wide {
+  display: none;
+}
+
+.toc ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: toc;
+}
+
+.toc li {
+  margin: 0;
+  padding: 0;
+}
+
+.toc li {
+  counter-increment: toc;
+}
+
+.toc a {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  text-decoration: none;
+  color: var(--zk-on-surface-variant);
+  font: 600 16px / 1.35 var(--zk-font);
+  border-radius: 14px;
+}
+
+.toc a:hover {
+  color: var(--zk-on-surface);
+  background: var(--zk-surface-container);
+}
+
+.toc__title {
+  margin: 0 0 12px;
+  font: 800 20px / 1.2 var(--zk-font);
+  letter-spacing: -0.01em;
+  color: var(--zk-on-surface);
+}
+
+.toc__wide a {
+  min-height: 44px;
+  padding: 8px 12px;
+  align-items: center;
+}
+
+.toc a.is-on {
+  background: var(--zk-surface-container);
+  color: var(--zk-on-surface);
+  font-weight: 750;
+}
+
+.toc__narrow {
+  border: 2px solid var(--zk-outline);
+  border-radius: 22px;
+  background: var(--zk-surface);
+}
+
+.toc__narrow summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding: 0 20px;
+  border-radius: 20px;
+  cursor: pointer;
+  list-style: none;
+  font: 750 18px / 1.2 var(--zk-font);
+  color: var(--zk-on-surface);
+}
+
+.toc__narrow summary::-webkit-details-marker {
+  display: none;
+}
+
+.toc__narrow summary:focus-visible {
+  outline: 3px solid var(--zk-primary);
+  outline-offset: 2px;
+}
+
+.toc__narrow summary::after {
+  content: "";
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-right: 4px;
+  border: solid currentColor;
+  border-width: 0 2.5px 2.5px 0;
+  rotate: 45deg;
+  translate: 0 -3px;
+  transition: rotate 0.15s;
+}
+
+.toc__narrow[open] summary::after {
+  rotate: 225deg;
+  translate: 0 3px;
+}
+
+.toc .toc__narrow ol {
+  padding: 0 10px 12px;
+}
+
+.toc__narrow a {
+  min-height: 48px;
+  padding: 10px 12px;
+  align-items: center;
+}
+
+/* numbered list (legal pages) */
+.toc--legal a::before {
+  content: counter(toc) ".";
+  flex: none;
+  min-width: 2em;
   font-weight: 700;
+  font-variant-numeric: proportional-nums lining-nums;
+  color: var(--zk-on-surface);
+}
+
+/* dot markers (docs): a ring, filled for the section being read */
+.toc--docs .toc__title {
+  font-size: 15px;
+  font-weight: 750;
+}
+
+.toc--docs a {
+  gap: 12px;
+  font-weight: 550;
+}
+
+.toc--docs a::before {
+  content: "";
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-top: 0.4em;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--zk-outline);
+}
+
+.toc--docs a.is-on {
+  background: transparent;
+  font-weight: 750;
+}
+
+.toc--docs a.is-on::before {
+  background: var(--zk-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--zk-primary) 25%, transparent);
+}
+
+.toc--docs .toc__wide a {
+  align-items: flex-start;
+}
+
+.toc--docs .toc__narrow {
+  border-color: var(--zk-outline-variant);
+  border-radius: 18px;
+}
+
+.toc--docs .toc__narrow summary {
+  font-size: 17px;
+  border-radius: 16px;
 }

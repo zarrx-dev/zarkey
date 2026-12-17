@@ -44,7 +44,7 @@ Zarkey uses X25519 key agreement, HKDF with SHA-256, and XChaCha20-Poly1305 encr
 - A request id is remembered for 10 minutes, so a request cannot be replayed.
 - A pairing can send 30 requests an hour.
 - A pairing ends at the time you set. The relay then deletes it.
-- Pairing messages, requests, answers and replay ids are deleted within minutes. The [privacy policy](/privacy/) lists each period.
+- Pairing messages, requests, answers and replay ids are deleted within minutes. The [privacy policy](/privacy) lists each period.
 
 ## What Zarkey does not protect against
 

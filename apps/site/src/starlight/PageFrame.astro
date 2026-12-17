@@ -1,11 +1,18 @@
 ---
-import Default from "@astrojs/starlight/components/PageFrame.astro";
+// The docs page frame: the dot band with the header, the sidebar and the page in the site's own grid
+// (see src/styles/docs.css), then the site footer. Starlight's fixed header and popover sidebar are not used.
 import Footer from "../components/Footer.astro";
 ---
 
-<Default>
-  <slot name="header" slot="header" />
-  <slot name="sidebar" slot="sidebar" />
-  <slot />
-</Default>
-<Footer width="wide" />
+<div class="docs-page">
+  <slot name="header" />
+  <div class="site-wrap site-wrap--wide">
+    <div class="docs" data-docs data-menu="closed">
+      <nav class="docs-nav" id="docs-nav" aria-label="Docs">
+        <div class="docs-nav__inner"><slot name="sidebar" /></div>
+      </nav>
+      <slot />
+    </div>
+  </div>
+  <Footer width="wide" />
+</div>

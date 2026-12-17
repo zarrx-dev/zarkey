@@ -35,7 +35,8 @@ export const STATIC_PAGES: readonly PageMeta[] = [
   {
     path: "/support",
     title: "Support",
-    description: "Zarkey has no accounts, so you do not need one to get help.",
+    description:
+      "Get help with Zarkey by email, report a bug or a security issue, and read answers to common questions. No account needed.",
     headline: "Support",
     cta: "zarkey@zarrx.com",
     section: "Site",
@@ -58,7 +59,7 @@ export async function getAllPages(): Promise<PageMeta[]> {
   const fromLegal: PageMeta[] = legal.map((entry) => ({
     path: `/${entry.id}`,
     title: entry.data.title,
-    description: `${entry.data.title}: ${SITE_NAME}`,
+    description: entry.data.description ?? `${entry.data.title}: ${SITE_NAME}`,
     headline: entry.data.title,
     cta: "Read the full text",
     section: "Legal",

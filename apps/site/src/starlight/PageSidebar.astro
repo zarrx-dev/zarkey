@@ -1,0 +1,11 @@
+---
+import Toc from "../components/Toc.astro";
+
+const { toc } = Astro.locals.starlightRoute;
+const items = (toc?.items ?? []).map((item) => ({
+  id: item.slug,
+  label: item.text,
+}));
+---
+
+<Toc items={items} variant="docs" />

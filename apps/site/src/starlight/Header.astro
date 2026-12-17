@@ -6,7 +6,13 @@ import Header from "../components/Header.astro";
 
 <div class="docs-band" data-dot-scope>
   <DotField seed={21} density={0.55} />
-  <Header active="docs" width="wide">
+  <Header active="docs" width="wide" drawer="docs-nav">
     <div class="site-search" slot="search"><Search /></div>
   </Header>
 </div>
+
+<script>
+  import { initDocsMenu } from "../scripts/docs-menu";
+
+  initDocsMenu();
+</script>

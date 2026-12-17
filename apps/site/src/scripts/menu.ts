@@ -7,6 +7,8 @@ export function initMenu(): void {
   const button = header?.querySelector<HTMLButtonElement>("[data-menu-button]");
   const nav = header?.querySelector<HTMLElement>("#site-nav");
   if (!header || !button || !nav) return;
+  // The docs open their own drawer (see src/scripts/docs-menu.ts).
+  if (header.dataset["drawer"]) return;
 
   const setOpen = (open: boolean, returnFocus = false): void => {
     header.dataset["open"] = String(open);

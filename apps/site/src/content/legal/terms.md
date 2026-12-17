@@ -1,6 +1,7 @@
 ---
 
 title: Terms of use
+description: The terms for using the Zarkey app, extension and hosted relay, including your responsibilities, no warranty, limits on liability and governing law.
 updated: 2026-12-17
 ---
 
@@ -8,7 +9,7 @@ These terms cover Zarkey: the Android app, the browser extension, the relay soft
 
 ## Acceptance
 
-By installing or using Zarkey you accept these terms and the [privacy policy](/privacy/). If you do not accept them, do not use Zarkey. You must be at least 18 years old.
+By installing or using Zarkey you accept these terms and the [privacy policy](/privacy). If you do not accept them, do not use Zarkey. You must be at least 18 years old.
 
 ## The software and its licence
 

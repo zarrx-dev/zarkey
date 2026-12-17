@@ -8,9 +8,11 @@ interface Props {
   active?: NavId | undefined;
   /** "default" is the page width, "wide" the docs width, "fluid" uses the page's own side padding (--page-pad). */
   width?: "default" | "wide" | "fluid";
+  /** On narrow screens the menu button opens the page's own drawer (the docs sidebar) instead of dropping the nav links down. */
+  drawer?: string;
 }
 
-const { active, width = "default" } = Astro.props;
+const { active, width = "default", drawer } = Astro.props;
 const wrapClass =
   width === "wide"
     ? "site-wrap--wide"
@@ -19,14 +21,14 @@ const wrapClass =
       : "";
 ---
 
-<header class="site-header" data-site-header data-open="false">
+<header class="site-header" data-site-header data-open="false" data-drawer={drawer}>
   <div class:list={["site-wrap", "site-header__bar", wrapClass]}>
     <a class="site-brand" href="/" aria-label="Zarkey home" data-dot-clear>
       <Logo />
       <span>Zarkey</span>
     </a>
     <slot name="search" />
-    <button class="site-menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav" data-menu-button data-dot-clear>
+    <button class="site-menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls={drawer ?? "site-nav"} data-menu-button data-dot-clear>
       <Icon name="menu" class="icon--menu" />
       <Icon name="close" class="icon--close" />
     </button>

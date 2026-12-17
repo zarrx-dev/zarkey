@@ -72,5 +72,5 @@ To restore, tap **Import a key instead** where Zarkey asks you to create this ph
 
 ## Next
 
-- [Pair a browser](/docs/start/pair-a-browser/)
-- [Autofill on Android](/docs/start/autofill-on-android/)
+- [Pair a browser](/docs/start/pair-a-browser)
+- [Autofill on Android](/docs/start/autofill-on-android)

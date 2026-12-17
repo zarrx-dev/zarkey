@@ -34,7 +34,7 @@ Use https for any relay that is not on your own machine.
 
 ## The extension says Not a Zarkey relay
 
-The address answers, but what answers is not a Zarkey relay. Check that the address points at your relay and not at another service. To run your own, see [Run the relay](/docs/self-host/run-the-relay/).
+The address answers, but what answers is not a Zarkey relay. Check that the address points at your relay and not at another service. To run your own, see [Run the relay](/docs/self-host/run-the-relay).
 
 ## Update Zarkey, or Relay needs an update
 

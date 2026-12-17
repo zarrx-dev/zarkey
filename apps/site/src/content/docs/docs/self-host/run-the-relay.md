@@ -99,10 +99,10 @@ Set the relay before you pair.
 1. Open the extension popup. Do not pair yet.
 2. Click the relay line under **Pair with your phone**.
 3. Enter the **Relay address** and click **Save**. The extension checks `/v1/info` first.
-4. Pair as usual. See [Pair a browser](/docs/start/pair-a-browser/).
+4. Pair as usual. See [Pair a browser](/docs/start/pair-a-browser).
 
 **Reset** goes back to the default relay.
 
 The pairing uses the relay it was made on, and the phone learns the address from the QR code. To change the relay later, unpair every phone, set the new address and pair again.
 
-If the extension refuses the address, see [Troubleshooting](/docs/reference/troubleshooting/).
+If the extension refuses the address, see [Troubleshooting](/docs/reference/troubleshooting).

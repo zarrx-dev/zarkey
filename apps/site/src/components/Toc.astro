@@ -1,0 +1,40 @@
+---
+interface Item {
+  id: string;
+  label: string;
+}
+
+interface Props {
+  items: readonly Item[];
+  /** "legal" numbers the items; "docs" marks them with dots. */
+  variant?: "legal" | "docs";
+  class?: string;
+}
+
+const { items, variant = "docs", class: className } = Astro.props;
+---
+
+{
+  items.length > 0 && (
+    <div class:list={["toc", `toc--${variant}`, className]} data-toc>
+      <nav class="toc__wide" aria-label="On this page">
+        <h2 class="toc__title">On this page</h2>
+        <ol>
+          {items.map((item) => <li><a href={`#${item.id}`}><span>{item.label}</span></a></li>)}
+        </ol>
+      </nav>
+      <details class="toc__narrow">
+        <summary><span>On this page</span></summary>
+        <ol>
+          {items.map((item) => <li><a href={`#${item.id}`}><span>{item.label}</span></a></li>)}
+        </ol>
+      </details>
+    </div>
+  )
+}
+
+<script>
+  import { initToc } from "../scripts/toc";
+
+  initToc();
+</script>

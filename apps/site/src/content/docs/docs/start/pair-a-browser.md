@@ -12,7 +12,7 @@ description: Pair the browser extension with your phone, set when the pairing en
 
 The QR code works for 5 minutes.
 
-To use your own relay, set it before you pair. See [Run the relay](/docs/self-host/run-the-relay/).
+To use your own relay, set it before you pair. See [Run the relay](/docs/self-host/run-the-relay).
 
 A browser can pair with more than one phone. In the popup, open the settings button at the bottom and tap **Pair another phone**. Pick the phone to ask from the bottom of the popup.
 
@@ -55,4 +55,4 @@ If nobody answers in 60 seconds, the popup shows **Timed out** with **Try again*
 - **Code page:** click **Fill code from phone**. The phone asks **Send which code?**. Entries without a one-time code show **No code**. The popup shows **Code filled**.
 - **Username first:** some sites ask for the username or email on one page and the password on the next. The popup fills the first and keeps the password in memory, for up to 2 minutes, for the next page of the same site.
 
-If no request reaches the phone, see [Troubleshooting](/docs/reference/troubleshooting/).
+If no request reaches the phone, see [Troubleshooting](/docs/reference/troubleshooting).
