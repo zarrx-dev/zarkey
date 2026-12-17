@@ -65,7 +65,7 @@ export function cloudflareHeaders() {
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
   Cross-Origin-Opener-Policy: same-origin
-  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
 
 # Hashed files never change. HTML and the other files keep Cloudflare Pages' default: revalidate on every request.
 /_astro/*
