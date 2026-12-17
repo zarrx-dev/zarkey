@@ -9,7 +9,7 @@ These terms cover Zarkey: the Android app, the browser extension, the relay soft
 
 ## Acceptance
 
-By installing or using Zarkey you accept these terms and the [privacy policy](/privacy). If you do not accept them, do not use Zarkey. You must be at least 18 years old.
+By installing or using Zarkey you accept these terms and the [privacy policy](/privacy). If you do not accept them, do not use Zarkey. You must be at least 13 years old. If you are under 18, your parent or guardian must agree to these terms for you.
 
 ## The software and its licence
 

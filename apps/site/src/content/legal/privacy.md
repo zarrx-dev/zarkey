@@ -106,7 +106,7 @@ If we cannot resolve a complaint, you may approach the Data Protection Board of 
 
 ## Children
 
-Zarkey is not meant for children under 18.
+Zarkey is not meant for children under 13. If you are under 18, use it only with your parent or guardian’s permission.
 
 ## Changes to this policy
 
