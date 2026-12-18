@@ -2,7 +2,7 @@
 
 title: Privacy policy
 description: What Zarkey stores, what the relay sees, which third parties are involved and what rights you have. No account, no analytics, no ads.
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 
 This policy covers Zarkey: the Android app, the browser extension, the relay software and the hosted relay, and this website. It describes what the software does on the date above.
@@ -58,7 +58,7 @@ The extension keeps your pairings and relay address in the browser. It keeps no 
 
 Permissions: `storage`, `activeTab`, `scripting` and `alarms` (to end a pairing on time). It runs only on the tab you are on, when you use it.
 
-Builds installed from our own site check `zarkey-ext.zarrx.com` for updates, which sees your IP address and the extension version.
+The extension gets updates from the Chrome Web Store.
 
 ## The relay
 
@@ -92,6 +92,7 @@ No cookies, no analytics. Served through Cloudflare.
 | -------------------------- | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | Expo                       | Delivers push notifications                        | Push token, app id, random request ids, timing                                                            |
 | Google (FCM)               | Delivers push notifications on Android             | Device token, app id, random request ids, timing                                                          |
+| Google Play, Chrome Web Store | Install and update the app and the extension    | What Google collects under its own policies                                                               |
 | Cloudflare                 | Sits in front of the hosted relay and this website | IP addresses and encrypted relay traffic                                                                  |
 | Your git host              | Stores and syncs your store                        | Encrypted entries, plain-text entry names and paths, public keys, with the name and email you gave them, commit author and time, your IP address |
 | Sites you store logins for | Site icons are fetched from them                   | Your phone’s IP address                                                                                   |
