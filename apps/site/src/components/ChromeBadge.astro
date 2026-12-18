@@ -1,0 +1,25 @@
+---
+import { Image } from "astro:assets";
+import badge from "../assets/badges/chrome-web-store.png";
+import { CHROME_STORE_URL } from "../lib/site";
+
+interface Props {
+  class?: string;
+  loading?: "eager" | "lazy";
+}
+
+const { class: className, loading = "lazy" } = Astro.props;
+---
+
+<a class:list={["dot-play", className]} href={CHROME_STORE_URL} target="_blank" rel="noopener">
+  <Image
+    src={badge}
+    alt="Available in the Chrome Web Store"
+    width={172}
+    height={52}
+    densities={[1, 2, 3]}
+    format="png"
+    loading={loading}
+    decoding={loading === "eager" ? "sync" : "async"}
+  />
+</a>

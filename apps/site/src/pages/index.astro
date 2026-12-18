@@ -6,6 +6,7 @@ import entry from "../assets/shots/entry.png";
 import extensionPopup from "../assets/shots/extension-popup.png";
 import generator from "../assets/shots/generator.png";
 import vault from "../assets/shots/vault.png";
+import ChromeBadge from "../components/ChromeBadge.astro";
 import DotField from "../components/DotField.astro";
 import DotPlate from "../components/DotPlate.astro";
 import Faq from "../components/Faq.astro";
@@ -85,11 +86,14 @@ const questions = [
               </div>
             </div>
             <div class="home-links" data-dot-clear>
-              <PlayBadge loading="eager" />
+              <div class="home-badges">
+                <PlayBadge loading="eager" />
+                <ChromeBadge loading="eager" />
+              </div>
               <a class="dot-link" href="/docs">Read the docs<Icon name="arrow" /></a>
               <a class="dot-link" href="/try">Try it in your browser<Icon name="arrow" /></a>
             </div>
-            <p class="home-soon" data-dot-clear>Android beta out now. Chrome extension coming soon.</p>
+            <p class="home-soon" data-dot-clear>Android beta and Chrome extension out now.</p>
           </div>
         </div>
         <p class="sr-only" role="status" aria-live="polite" id="home-live"></p>
@@ -229,9 +233,10 @@ const questions = [
 
       <section class="home-cta" data-dot-scope aria-labelledby="home-cta">
         <DotField seed={9} density={1.15} />
-        <h2 class="dot-h2" id="home-cta" data-dot-clear>The Android beta is on Google Play</h2>
+        <h2 class="dot-h2" id="home-cta" data-dot-clear>Get Zarkey on Android and Chrome</h2>
         <div class="home-cta__act" data-dot-clear>
           <PlayBadge />
+          <ChromeBadge />
           <a class="dot-btn dot-btn--ghost" href="/docs">Read the docs</a>
           <a class="dot-btn dot-btn--ghost" href="/try">Try it in your browser</a>
           <a class="dot-btn dot-btn--ghost" href={GITHUB_URL} target="_blank" rel="noopener">View on GitHub</a>
