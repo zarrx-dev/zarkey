@@ -12,6 +12,7 @@
 
 ### Added
 
+- **site**: New home page copy with a comparison, store choices and links to the code and security model.
 - **site**: Link to the Chrome extension on the Chrome Web Store from the home page, the Get started guide and the README.
 - **mobile**: `ZARKEY_APP_ID`, `ZARKEY_EXPO_OWNER` and `ZARKEY_EAS_PROJECT_ID` set the app ID and Expo project at build time, so a self-built app needs no edits to tracked files. With `ZARKEY_APP_ID` set, the official Expo project is never used, and autofill skips the app's own screens under the custom ID too.
 - **site**: Guide "Build your own app": Firebase, Expo push credentials, build, signing and what stops working without push.
