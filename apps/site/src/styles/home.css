@@ -247,6 +247,12 @@
   align-items: flex-start;
 }
 
+.home-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
 .home-soon {
   margin-top: auto;
   font-weight: 600;
