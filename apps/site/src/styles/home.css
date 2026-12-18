@@ -271,8 +271,130 @@
   background: var(--zk-night-deep);
 }
 
+.home-sec--raised {
+  background: var(--zk-night-raised);
+}
+
 .home-sec > .dot-h2 {
   max-width: 18ch;
+}
+
+/* ---------- why not the usual places: comparison table ---------- */
+.home-cmp {
+  margin-top: 44px;
+  max-width: 1100px;
+  border-radius: 24px;
+  background: var(--zk-night);
+  box-shadow: 0 0 0 1px var(--zk-dot-line);
+  overflow: hidden;
+}
+
+.home-cmp table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.home-cmp th,
+.home-cmp td {
+  padding: 20px 24px;
+  text-align: left;
+  vertical-align: top;
+  font-size: 18px;
+  line-height: 1.4;
+  font-weight: 450;
+  border-top: 1px solid var(--zk-dot-line);
+  overflow-wrap: anywhere;
+}
+
+.home-cmp thead th {
+  border-top: 0;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--zk-cloud);
+}
+
+.home-cmp tbody th {
+  font-weight: 700;
+  color: var(--zk-glow);
+  width: 22%;
+}
+
+.home-cmp th:last-child,
+.home-cmp td:last-child {
+  background: rgba(143, 214, 196, 0.12);
+  color: var(--zk-cloud);
+  font-weight: 650;
+}
+
+.home-cmp thead th:last-child {
+  color: var(--zk-glow);
+}
+
+/* ---------- your store, your choice ---------- */
+.home-store {
+  list-style: none;
+  margin: 48px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1.1fr 1fr 0.9fr;
+  column-gap: 4cqw;
+  align-items: start;
+}
+
+.home-store li::before {
+  content: "";
+  display: block;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 16px;
+  border-radius: 50%;
+  background: var(--zk-glow);
+}
+
+.home-store li:nth-child(2)::before {
+  background: var(--zk-logo-green);
+}
+
+.home-store li:nth-child(3)::before {
+  background: var(--zk-cloud);
+}
+
+.home-store h3 {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.012em;
+  margin-bottom: 6px;
+}
+
+.home-store p {
+  max-width: 30ch;
+  font-size: 18px;
+  color: var(--zk-glow);
+}
+
+/* ---------- proof row ---------- */
+.home-proof-sec {
+  padding: 40px var(--home-pad);
+}
+
+.home-proof {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: 3cqw;
+}
+
+.home-proof li {
+  border-top: 1px solid var(--zk-dot-line);
+  padding-top: 8px;
+}
+
+.home-proof .dot-link {
+  min-height: 48px;
 }
 
 /* ---------- 2. what each one sees: a plate per party, uneven ---------- */
@@ -845,9 +967,19 @@
     width: 58%;
   }
 
-  .home-steps {
+  .home-steps,
+  .home-store {
     grid-template-columns: 1fr;
     row-gap: 32px;
+  }
+
+  .home-proof-sec {
+    padding: 32px 28px;
+  }
+
+  .home-proof {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 24px;
   }
 
   .home-host,
@@ -876,6 +1008,18 @@
 
   .home-sec {
     padding: 64px 20px;
+  }
+
+  .home-proof-sec {
+    padding: 28px 20px;
+  }
+
+  .home-proof {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .home-cmp {
+    border-radius: 20px;
   }
 
   .home-cta {
@@ -916,6 +1060,60 @@
 
   .home-steps {
     margin-top: 36px;
+  }
+
+  /* comparison: one card per row, each cell labelled */
+  .home-cmp table,
+  .home-cmp tbody,
+  .home-cmp tr,
+  .home-cmp th,
+  .home-cmp td {
+    display: block;
+    width: auto;
+  }
+
+  .home-cmp thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .home-cmp tbody tr {
+    padding: 8px 0;
+    border-top: 1px solid var(--zk-dot-line);
+  }
+
+  .home-cmp tbody tr:first-child {
+    border-top: 0;
+  }
+
+  .home-cmp tbody th {
+    width: auto;
+    padding: 16px 20px 6px;
+    border-top: 0;
+    font-size: 20px;
+  }
+
+  .home-cmp td {
+    padding: 8px 20px;
+    border-top: 0;
+    display: grid;
+    grid-template-columns: 7.2em minmax(0, 1fr);
+    column-gap: 12px;
+  }
+
+  .home-cmp td::before {
+    content: attr(data-label);
+    font-weight: 700;
+    color: var(--zk-glow);
+  }
+
+  .home-cmp td:last-child {
+    margin-top: 4px;
+    padding-top: 12px;
+    padding-bottom: 12px;
   }
 
   .home-node__t {

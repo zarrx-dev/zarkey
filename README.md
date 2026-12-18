@@ -1,6 +1,6 @@
 # Zarkey
 
-A personal password manager where the phone is the only place secrets live. Browsers store nothing: when a site needs a login, the browser extension asks the paired phone over an end-to-end encrypted channel, the user approves with a fingerprint, and the phone sends back just that one credential.
+A personal password manager where your passwords stay on your phone, not in your browser or our cloud. When a site needs a login, the browser extension asks the paired phone over an end-to-end encrypted channel, the user approves with a fingerprint, and the phone sends back just that one credential.
 
 Website: https://zarkey.zarrx.com · Contact: zarkey@zarrx.com
 

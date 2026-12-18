@@ -17,13 +17,18 @@ import Phone from "../components/Phone.astro";
 import PlayBadge from "../components/PlayBadge.astro";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { STATIC_PAGES } from "../lib/pages";
-import { GITHUB_URL, RELAY_GUIDE_PATH } from "../lib/site";
+import { GITHUB_URL, RELAY_GUIDE_PATH, SECURITY_MODEL_PATH } from "../lib/site";
 import "../styles/home.css";
 
 const page = STATIC_PAGES[0];
 if (!page) throw new Error("Home page metadata is missing");
 
 const questions = [
+  {
+    question: "Can I stop using Zarkey?",
+    answer:
+      "Yes. Your store is in standard pass format. Keep using it with pass or any compatible app.",
+  },
   {
     question: "Can you recover my passwords?",
     answer: "No. Only you hold the keys.",
@@ -48,7 +53,7 @@ const questions = [
         <div class="home-ui">
           <Header width="fluid" />
           <h1 class="dot-h1 home-title" id="home-title" data-dot-clear>
-            <span>Passwords live on your phone.</span> <span>Browsers store nothing.</span>
+            <span>Your passwords stay on your phone.</span> <span>Not in your browser. Not in our cloud.</span>
           </h1>
 
           <div class="home-plate" role="img" aria-label="Browser view: the number 54 hidden in a field of dots"></div>
@@ -69,7 +74,7 @@ const questions = [
 
           <div class="home-side">
             <p class="home-lead" data-dot-clear>
-              When a site needs a login, your browser asks your phone. You match a number, approve with a fingerprint, and only that login is sent.
+              Each login is approved on your phone with your fingerprint. Encrypted with your key, stored where you choose, readable by other tools.
             </p>
             <div class="home-match" data-dot-clear data-needs-js>
               <div class="home-pick">
@@ -97,6 +102,60 @@ const questions = [
           </div>
         </div>
         <p class="sr-only" role="status" aria-live="polite" id="home-live"></p>
+      </section>
+
+      <section class="home-sec" aria-labelledby="home-why">
+        <h2 class="dot-h2" id="home-why">Why not the usual places</h2>
+        <div class="home-cmp">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col"><span class="sr-only">Question</span></th>
+                <th scope="col">Browser</th>
+                <th scope="col">Cloud vault</th>
+                <th scope="col">Zarkey</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Where your passwords live</th>
+                <td data-label="Browser">In the browser profile</td>
+                <td data-label="Cloud vault">On the company's servers</td>
+                <td data-label="Zarkey">On your phone, and a git repo if you want one</td>
+              </tr>
+              <tr>
+                <th scope="row">Who holds the keys</th>
+                <td data-label="Browser">The browser and your OS account</td>
+                <td data-label="Cloud vault">You and the company's software</td>
+                <td data-label="Zarkey">Only you</td>
+              </tr>
+              <tr>
+                <th scope="row">Leaving</th>
+                <td data-label="Browser">Export a CSV</td>
+                <td data-label="Cloud vault">Export in their format</td>
+                <td data-label="Zarkey">Nothing to export: standard GPG files</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="home-sec home-sec--deep" aria-labelledby="home-store">
+        <h2 class="dot-h2" id="home-store">Your store, your choice</h2>
+        <ul class="home-store">
+          <li>
+            <h3>On this phone</h3>
+            <p>No server, no account. Add a git repo any time.</p>
+          </li>
+          <li>
+            <h3>In your own git repo</h3>
+            <p>Sync to GitHub, GitLab, Gitea or your own server, with full history.</p>
+          </li>
+          <li>
+            <h3>No lock-in</h3>
+            <p>Standard pass format, encrypted with GPG. Export your key once, then open it with pass, gopass or QtPass.</p>
+          </li>
+        </ul>
       </section>
 
       <section class="home-sec home-sec--deep" aria-labelledby="home-sees">
@@ -176,6 +235,15 @@ const questions = [
             <p>Confirm with your fingerprint on the phone. The browser gets only that one login and keeps nothing.</p>
           </li>
         </ol>
+      </section>
+
+      <section class="home-sec home-sec--raised home-proof-sec" aria-label="Proof">
+        <ul class="home-proof">
+          <li><a class="dot-link" href={GITHUB_URL} target="_blank" rel="noopener">Open source<Icon name="external" /></a></li>
+          <li><a class="dot-link" href={SECURITY_MODEL_PATH}>Security model<Icon name="arrow" /></a></li>
+          <li><a class="dot-link" href={RELAY_GUIDE_PATH}>Run your own relay<Icon name="arrow" /></a></li>
+          <li><a class="dot-link" href="/privacy">No account<Icon name="arrow" /></a></li>
+        </ul>
       </section>
 
       <section class="home-sec home-sec--deep" aria-labelledby="home-app">

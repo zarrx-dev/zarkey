@@ -2,10 +2,9 @@
 
 export const SITE_URL = "https://zarkey.zarrx.com";
 export const SITE_NAME = "Zarkey";
-export const SITE_TAGLINE =
-  "Passwords live on your phone. Browsers store nothing.";
+export const SITE_TAGLINE = "Your passwords stay on your phone.";
 export const SITE_DESCRIPTION =
-  "Passwords live on your phone. Browsers store nothing. When a site needs a login, your browser asks your phone. You match a number, approve with a fingerprint, and only that login is sent.";
+  "Your passwords stay on your phone, not in your browser or our cloud. Approve each login with your fingerprint. Open source, standard pass format.";
 export const GITHUB_URL = "https://github.com/zarrx-dev/zarkey";
 export const PLAY_STORE_URL =
   "https://play.google.com/store/apps/details?id=com.zarrx.zarkey";
@@ -15,6 +14,7 @@ export const GITHUB_ISSUES_URL = `${GITHUB_URL}/issues`;
 export const SUPPORT_EMAIL = "zarkey@zarrx.com";
 export const COMPANY_NAME = "Zarrx Technologies";
 export const RELAY_GUIDE_PATH = "/docs/self-host/run-the-relay";
+export const SECURITY_MODEL_PATH = "/docs/reference/security-model";
 
 export type NavId = "docs" | "try" | "privacy" | "terms" | "support" | "github";
 
