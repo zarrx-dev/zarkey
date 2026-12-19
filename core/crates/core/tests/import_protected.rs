@@ -231,6 +231,31 @@ fn the_wrong_kind_of_open_is_refused() {
 }
 
 #[test]
+fn aegis_skips_bad_slots_and_tries_only_a_few() {
+    let vault: serde_json::Value =
+        serde_json::from_slice(&fixture("aegis_protected.json")).unwrap();
+    let good = vault["header"]["slots"][1].clone();
+    let mut bad = good.clone();
+    bad["n"] = serde_json::json!(1u64 << 40);
+    let with_slots = |slots: Vec<&serde_json::Value>| {
+        let mut file = vault.clone();
+        file["header"]["slots"] = serde_json::json!(slots);
+        serde_json::to_vec(&file).unwrap()
+    };
+    // A bad slot before the good one is skipped.
+    let file = with_slots(vec![&bad, &good]);
+    assert!(protected::open_codes(&file, PASSWORD).is_ok());
+    // A file whose good slot comes after eight others is not worth the work.
+    let mut slots = vec![&bad; 8];
+    slots.push(&good);
+    let err = protected::open_codes(&with_slots(slots), PASSWORD).unwrap_err();
+    assert_eq!(err.kind(), "unrecognised-format");
+    // Usable slots the password does not open are a wrong password.
+    let err = protected::open_codes(&with_slots(vec![&bad, &good]), "other").unwrap_err();
+    assert_eq!(err.kind(), "wrong-file-password");
+}
+
+#[test]
 fn a_damaged_file_is_not_a_wrong_password() {
     // Slots whose parameters make no sense (the old placeholder file).
     assert_eq!(

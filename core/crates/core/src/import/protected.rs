@@ -68,6 +68,8 @@ impl ProtectedKind {
 // Scrypt settings come from the file, so they are bounded: Aegis writes N=2^15, r=8, p=1.
 const SCRYPT_MAX_MEMORY: u64 = 256 << 20;
 const SCRYPT_MAX_P: u32 = 16;
+/// How many password slots of an Aegis file are tried.
+const MAX_PASSWORD_SLOTS: usize = 8;
 const PBKDF2_ROUNDS: u32 = 10_000;
 const TAG_LEN: usize = 16;
 const NONCE_LEN: usize = 12;
@@ -251,16 +253,26 @@ fn decrypt_aegis(outer: &Outer, password: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
         return Err(bad());
     };
 
+    // Each password slot costs a key derivation, so only the first few are tried. A slot with
+    // settings that make no sense is skipped, not fatal.
     let mut master = None;
-    for slot in slots.iter().filter(|s| s.kind == 1) {
-        let key = scrypt_key(password, slot)?;
+    let mut tried = 0;
+    for slot in slots
+        .iter()
+        .filter(|s| s.kind == 1)
+        .take(MAX_PASSWORD_SLOTS)
+    {
+        let Ok(key) = scrypt_key(password, slot) else {
+            continue;
+        };
         let (Some(nonce), Some(mut sealed), Some(tag)) = (
             hex(&slot.key_params.nonce),
             hex(&slot.key),
             hex(&slot.key_params.tag),
         ) else {
-            return Err(bad());
+            continue;
         };
+        tried += 1;
         sealed.extend_from_slice(&tag);
         let sealed = Zeroizing::new(sealed);
         if let Some(opened) = gcm_open(&*key, &nonce, &sealed) {
@@ -268,7 +280,11 @@ fn decrypt_aegis(outer: &Outer, password: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
             break;
         }
     }
-    // No password slot, or none that this password opens.
+    // No usable password slot is a damaged file; usable ones that did not open are a wrong
+    // password.
+    if tried == 0 {
+        return Err(bad());
+    }
     let master = master.ok_or(Error::WrongFilePassword)?;
 
     let mut sealed = STANDARD.decode(db.trim()).map_err(|_| bad())?;
