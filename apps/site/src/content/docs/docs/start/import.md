@@ -3,7 +3,7 @@ title: Import from another app
 description: Bring logins from another password manager and codes from an authenticator app into Zarkey on Android.
 ---
 
-Zarkey imports a password file (CSV) from another password manager, and one-time codes from an authenticator app. Everything is encrypted on the phone.
+Zarkey imports passwords from another password manager and one-time codes from an authenticator app. It reads a CSV, or the app's password-protected export if it has one. Everything is encrypted on the phone.
 
 :::caution
 A CSV or an export without a password holds your passwords or codes in plain text. Use the app's password-protected export when it has one. Delete the file when the import is done, and delete any copy you made in Downloads, in cloud storage or in email.
