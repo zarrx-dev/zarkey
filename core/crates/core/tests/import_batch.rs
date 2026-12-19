@@ -256,3 +256,28 @@ fn a_code_is_attached_to_an_existing_login() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn name_differing_only_in_case_goes_to_the_stored_entry() -> TestResult {
+    let fx = fixture(&[("example.com/me", "pw\nlogin: me\n")])?;
+    let mut item = ImportItem::new("", "", "", "");
+    item.otp_uri = Some("otpauth://totp/x?secret=KRSXG5CTMVRXEZLU".to_owned().into());
+    let named = vec![("Example.com/Me".to_owned(), item)];
+    let mut batch = Batch::with_names("Google Authenticator", named, &fx.store.list()?);
+    assert_eq!(batch.duplicate_names(), ["example.com/me"]);
+
+    // The read is for the stored spelling, not the imported one.
+    let mut asked = Vec::new();
+    let summary = batch.resolve(&mut |name| {
+        asked.push(name.to_owned());
+        fx.store.read(name, &fx.secret, PASS)
+    });
+    assert_eq!(asked, ["example.com/me"]);
+    assert_eq!(summary.merged, ["example.com/me"]);
+
+    let report = batch.apply(&fx.store, &fx.public, None);
+    assert_eq!(report.merged, 1);
+    assert!(report.failed.is_empty(), "{:?}", report.failed);
+    assert!(read(&fx, "example.com/me").contains("KRSXG5CTMVRXEZLU"));
+    Ok(())
+}

@@ -1,7 +1,7 @@
 //! Plan an import against a store: which items are new, which exist already, and how an
 //! imported entry combines with the one in the store.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::entry::{Entry, Line};
 
@@ -27,6 +27,17 @@ pub fn classify(names: &[String], existing: &[String]) -> Vec<Status> {
                 Status::New
             }
         })
+        .collect()
+}
+
+/// For each name, the spelling of the stored entry it matches (compared in lower case), or
+/// `None` when it is new. Reads and writes of a duplicate must use this spelling.
+pub fn stored_names(names: &[String], existing: &[String]) -> Vec<Option<String>> {
+    let by_lower: HashMap<String, &String> =
+        existing.iter().map(|n| (n.to_lowercase(), n)).collect();
+    names
+        .iter()
+        .map(|n| by_lower.get(&n.to_lowercase()).map(|s| (*s).clone()))
         .collect()
 }
 

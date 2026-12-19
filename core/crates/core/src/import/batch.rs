@@ -149,16 +149,19 @@ impl Batch {
     ) -> Batch {
         let names: Vec<String> = named.iter().map(|(n, _)| n.clone()).collect();
         let statuses = plan::classify(&names, existing_names);
+        let stored = plan::stored_names(&names, existing_names);
         let rows = named
             .into_iter()
             .zip(statuses)
-            .map(|((name, item), status)| Row {
+            .zip(stored)
+            .map(|(((name, item), status), stored)| Row {
                 entry: item.to_entry(),
                 state: match status {
                     Status::New => State::New,
                     Status::Duplicate => State::Unresolved,
                 },
-                name,
+                // A duplicate goes by the stored spelling, so reads and writes hit that entry.
+                name: stored.unwrap_or(name),
                 item,
             })
             .collect();
