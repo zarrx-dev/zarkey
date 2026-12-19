@@ -101,7 +101,7 @@ impl ImportItem {
         if !self.url.is_empty() {
             push(&mut entry, "url", &self.url);
         }
-        used.extend(["login", "url", "notes"].map(str::to_owned));
+        used.extend(["login", "url", "notes", "password", "otp"].map(str::to_owned));
         if let Some(uri) = &self.otp_uri {
             entry.set_otp(uri);
         }

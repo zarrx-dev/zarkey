@@ -75,8 +75,29 @@ fn find_field<'e>(entry: &'e Entry, key: &str) -> Option<(String, &'e str)> {
     })
 }
 
+/// What a piece of an entry is. A field's key can be any text, so the password and the code
+/// are told apart by kind, not by name.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PieceKind {
+    Password,
+    Otp,
+    Field,
+}
+
+/// A field named like the password or the code gets a different key, so it cannot be
+/// mistaken for them in the compare screen.
+fn field_key(key: &str) -> String {
+    if key.eq_ignore_ascii_case("password") || key.eq_ignore_ascii_case("otp") {
+        format!("{key}-2")
+    } else {
+        key.to_owned()
+    }
+}
+
 #[derive(Clone)]
 struct Piece {
+    kind: PieceKind,
+    /// For the password and the code, `password` and `otp`; for a field, its key.
     key: String,
     value: String,
     /// The key as the existing entry spells it, for a field that is there.
@@ -90,32 +111,37 @@ struct Piece {
 fn split(current: &Entry, imported: &Entry) -> (Vec<Piece>, Vec<Piece>) {
     let mut adds: Vec<Piece> = Vec::new();
     let mut conflicts: Vec<Piece> = Vec::new();
-    let mut pieces: Vec<(String, String)> = Vec::new();
+    let mut pieces: Vec<(PieceKind, String, String)> = Vec::new();
     if !imported.password().is_empty() {
-        pieces.push(("password".to_owned(), imported.password().to_owned()));
+        pieces.push((
+            PieceKind::Password,
+            "password".to_owned(),
+            imported.password().to_owned(),
+        ));
     }
     for line in imported.lines() {
         match line {
             Line::Field { key, value, .. } if !value.trim().is_empty() => {
-                pieces.push((key.to_string(), value.to_string()));
+                pieces.push((PieceKind::Field, field_key(key), value.to_string()));
             }
-            Line::Otp(uri) => pieces.push(("otp".to_owned(), uri.to_string())),
+            Line::Otp(uri) => pieces.push((PieceKind::Otp, "otp".to_owned(), uri.to_string())),
             _ => {}
         }
     }
-    for (key, value) in pieces {
-        let (existing, current_key): (Option<String>, Option<String>) = match key.as_str() {
-            "password" => (
+    for (kind, key, value) in pieces {
+        let (existing, current_key): (Option<String>, Option<String>) = match kind {
+            PieceKind::Password => (
                 Some(current.password().to_owned()).filter(|p| !p.is_empty()),
                 None,
             ),
-            "otp" => (current.otp_uri().map(str::to_owned), None),
-            _ => match find_field(current, &key) {
+            PieceKind::Otp => (current.otp_uri().map(str::to_owned), None),
+            PieceKind::Field => match find_field(current, &key) {
                 Some((actual, v)) => (Some(v.to_owned()), Some(actual)),
                 None => (None, None),
             },
         };
         let mut piece = Piece {
+            kind,
             key,
             value,
             current_key,
@@ -182,10 +208,10 @@ pub fn resolve_duplicate(current: &Entry, imported: &Entry) -> Resolution {
 
 /// Set a piece on an entry: replace the field if it is there, add it if not.
 fn apply(entry: &mut Entry, piece: &Piece) {
-    match piece.key.as_str() {
-        "password" => entry.set_password(&piece.value),
-        "otp" => entry.set_otp(&piece.value),
-        _ => {
+    match piece.kind {
+        PieceKind::Password => entry.set_password(&piece.value),
+        PieceKind::Otp => entry.set_otp(&piece.value),
+        PieceKind::Field => {
             let name = piece.current_key.as_deref().unwrap_or(&piece.key);
             if !entry.set_field(name, &piece.value) {
                 entry.push_field(&piece.key, &piece.value);
@@ -269,6 +295,28 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn fields_named_password_or_otp_stay_fields() {
+        let cur = entry("keep\nlogin: me\n");
+        let imp = entry("keep\nlogin: me\nPassword: old-pin\notp: two\nlines\n");
+        match resolve_duplicate(&cur, &imp) {
+            Resolution::MergeOnly { merged } => {
+                assert_eq!(merged.password(), "keep");
+                assert!(merged.otp_uri().is_none());
+                assert_eq!(merged.field("Password-2"), Some("old-pin"));
+                assert_eq!(merged.field("otp-2"), Some("two"));
+            }
+            other => panic!("{other:?}"),
+        }
+        let cmp = compare(&cur, &imp);
+        assert!(cmp.added.iter().any(|(k, _)| k == "Password-2"));
+        // A real password conflict still reports `password`.
+        let imp = entry("new\nPassword: x\n");
+        let cmp = compare(&cur, &imp);
+        assert_eq!(cmp.differing[0].0, "password");
+        assert_eq!(cmp.added[0].0, "Password-2");
     }
 
     #[test]
