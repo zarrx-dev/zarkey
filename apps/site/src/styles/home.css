@@ -373,6 +373,18 @@
   color: var(--zk-glow);
 }
 
+.home-import {
+  margin-top: 48px;
+  max-width: 62ch;
+  font-size: 18px;
+  color: var(--zk-glow);
+}
+
+.home-import .dot-link {
+  display: flex;
+  margin-top: 12px;
+}
+
 /* ---------- proof row ---------- */
 .home-proof-sec {
   padding: 40px var(--home-pad);

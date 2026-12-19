@@ -30,6 +30,11 @@ const questions = [
       "Yes. Your store is in standard pass format. Keep using it with pass or any compatible app.",
   },
   {
+    question: "Can I bring my passwords from another app?",
+    answer:
+      "Yes. Import a CSV from Chrome, Bitwarden, 1Password, LastPass, Apple Passwords, Firefox or Proton Pass, and one-time codes from Google Authenticator, Aegis or 2FAS.",
+  },
+  {
     question: "Can you recover my passwords?",
     answer: "No. Only you hold the keys.",
   },
@@ -156,6 +161,10 @@ const questions = [
             <p>Standard pass format, encrypted with GPG. Export your key once, then open it with pass, gopass or QtPass.</p>
           </li>
         </ul>
+        <p class="home-import">
+          Moving from another app? Import passwords from Chrome, Bitwarden, 1Password, LastPass, Apple Passwords, Firefox or Proton Pass, and codes from Google Authenticator, Aegis or 2FAS.
+          <a class="dot-link" href="/docs/start/import">How to import<Icon name="arrow" /></a>
+        </p>
       </section>
 
       <section class="home-sec home-sec--deep" aria-labelledby="home-sees">
