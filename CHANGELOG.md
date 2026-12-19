@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- **mobile**: The app now also locks when it is left open without a touch for the "Stays unlocked" time (one minute when it is set to "Not at all"), and an open entry or edit screen closes back to the list instead of staying on screen.
 - **mobile**: A fresh install no longer creates a push token on its own. The token is now only created after a browser is paired and notifications are allowed.
 - **core**: Cloning an empty store now starts on the `main` branch instead of one named by the device's git settings, so the first push lands on the remote's branch.
 - **mobile**: A long generated password or passphrase now wraps over several lines instead of being cut off.

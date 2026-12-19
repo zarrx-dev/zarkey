@@ -16,7 +16,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { AppState } from "react-native";
+import { AppState, StyleSheet, View } from "react-native";
 import {
   biometricsChanged,
   type ClockStamp,
@@ -30,6 +30,12 @@ import {
   setScreenSecure,
 } from "../../modules/zarkey-keystore";
 import { readTextFile, textToBytes } from "./files";
+import {
+  DEFAULT_LOCK_MS,
+  idleLimitMs,
+  idleRemainingMs,
+  parseLockAfter,
+} from "./idle-lock";
 import { readOtherSecretKeys } from "./other-keys";
 import { appPaths, PASSPHRASE_ALIAS } from "./paths";
 import { useSettings } from "./settings";
@@ -42,7 +48,6 @@ const REMEMBER_PROMPT = {
   title: "Remember passphrase",
   subtitle: "Confirm it is you",
 };
-const DEFAULT_LOCK_MS = 5 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 /** How far back the wall clock may move before it is treated as tampering. */
 const CLOCK_BACK_TOLERANCE_MS = 5 * 60 * 1000;
@@ -84,20 +89,13 @@ export type Session = {
   /** Keeps screenshots blocked until the returned function is called, whatever the setting says. */
   holdScreenSecure: () => () => void;
   lock: () => void;
+  /** Why the session last locked: "idle" after no touch for too long; null for any other lock. */
+  lockedBy: "idle" | null;
+  /** Records a touch; the idle lock counts from the last one. Cheap: no re-render. */
+  noteActivity: () => void;
 };
 
 const SessionContext = createContext<Session | null>(null);
-
-/** Milliseconds from a value such as "5m", "30s" or "1h"; null when not understood. */
-function parseLockAfter(value: string): number | null {
-  if (/^0+$/.test(value.trim())) return 0;
-  const match = /^(\d+)\s*(s|m|h)$/i.exec(value.trim());
-  if (!match) return null;
-  const amount = Number(match[1]);
-  const unit = (match[2] ?? "m").toLowerCase();
-  const factor = unit === "s" ? 1000 : unit === "m" ? 60_000 : 3_600_000;
-  return amount * factor;
-}
 
 function periodMs(period: PassphrasePeriod): number | null {
   switch (period) {
@@ -224,8 +222,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void detectProtection();
   }, [detectProtection]);
 
+  const [lockedBy, setLockedBy] = useState<"idle" | null>(null);
+  const lastActivity = useRef(monotonicNow());
+
+  const noteActivity = useCallback(() => {
+    lastActivity.current = monotonicNow();
+  }, []);
+
   const lock = useCallback(() => {
     passphrase.current = null;
+    setLockedBy(null);
+    setUnlocked(false);
+  }, []);
+
+  /** Locks because nothing was touched for too long; open screens then close instead of asking. */
+  const lockIdle = useCallback(() => {
+    passphrase.current = null;
+    setLockedBy("idle");
     setUnlocked(false);
   }, []);
 
@@ -327,6 +340,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => subscription.remove();
   }, [lock, checkRemembered]);
 
+  // Auto-lock by no touch: while unlocked in the foreground, lock once the last touch is older
+  // than the limit. One timer, set for the time that is left, so a touch costs nothing.
+  const { lockAfter } = settings;
+  useEffect(() => {
+    if (!unlocked || !foreground) return;
+    const limit = idleLimitMs(lockAfter);
+    lastActivity.current = monotonicNow();
+    let timer: ReturnType<typeof setTimeout>;
+    const check = () => {
+      const left = idleRemainingMs(lastActivity.current, monotonicNow(), limit);
+      if (left <= 0) {
+        lockIdle();
+        return;
+      }
+      timer = setTimeout(check, left);
+    };
+    timer = setTimeout(check, limit);
+    return () => clearTimeout(timer);
+  }, [unlocked, foreground, lockAfter, lockIdle]);
+
   const readSecretKey = useCallback(
     () => readTextFile(appPaths.phoneSecretKey),
     [],
@@ -345,6 +378,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         return false;
       }
       passphrase.current = await loadSecret(PASSPHRASE_ALIAS, UNLOCK_PROMPT);
+      setLockedBy(null);
       setUnlocked(true);
       return true;
     } catch (error) {
@@ -366,6 +400,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         await importSecretKey(key, typed);
         await detectProtection(true);
         passphrase.current = typed;
+        setLockedBy(null);
         setUnlocked(true);
         return "ok";
       } catch (error) {
@@ -444,6 +479,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       replacePassphrase,
       holdScreenSecure,
       lock,
+      lockedBy,
+      noteActivity,
     }),
     [
       unlocked,
@@ -460,13 +497,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       replacePassphrase,
       holdScreenSecure,
       lock,
+      lockedBy,
+      noteActivity,
     ],
   );
 
+  // Every touch in the app window counts as activity. The view only listens: it never takes
+  // the touch, so taps, scrolls and swipes below it work as before.
   return (
-    <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
+    <SessionContext.Provider value={value}>
+      <View style={styles.root} onTouchStart={noteActivity}>
+        {children}
+      </View>
+    </SessionContext.Provider>
   );
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+});
 
 export function useSession(): Session {
   const session = useContext(SessionContext);

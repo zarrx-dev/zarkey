@@ -10,6 +10,7 @@ type ScreenProps = {
   /** Leave room above the gesture bar. Off by default. */
   bottom?: boolean;
   style?: ViewStyle;
+  onTouchStart?: () => void;
 };
 
 /** Full-height surface that keeps content clear of the system bars. */
@@ -18,11 +19,13 @@ export function Screen({
   top = true,
   bottom = false,
   style,
+  onTouchStart,
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const styles = useStyles(makeStyles);
   return (
     <View
+      onTouchStart={onTouchStart}
       style={[
         styles.screen,
         {
