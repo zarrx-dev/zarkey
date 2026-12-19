@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { useSession } from "../lib/session";
 import { sans, type Theme, textStyles, useStyles, useTheme } from "../theme";
 import { Icon, type IconName } from "./icon";
 
@@ -25,6 +26,7 @@ export function Dialog({
 }: DialogProps) {
   const { colors, shadows } = useTheme();
   const styles = useStyles(makeStyles);
+  const { noteActivity } = useSession();
   return (
     <Modal
       visible={visible}
@@ -34,7 +36,8 @@ export function Dialog({
       navigationBarTranslucent
       onRequestClose={onClose}
     >
-      <View style={styles.root}>
+      {/* A Modal is its own window: its touches count as activity here. */}
+      <View style={styles.root} onTouchStart={noteActivity}>
         <Pressable
           accessibilityLabel="Close"
           onPress={onClose}

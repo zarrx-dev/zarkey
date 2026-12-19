@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBlockAutoOpen } from "../lib/auto-open-guard";
+import { useSession } from "../lib/session";
 import {
   contentMaxWidth,
   sans,
@@ -46,6 +47,7 @@ export function Sheet({
   const { colors, shadows } = useTheme();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
+  const { noteActivity } = useSession();
   const lift = useRef(new Animated.Value(48)).current;
   const { height: windowHeight } = useWindowDimensions();
   const [keyboard, setKeyboard] = useState(0);
@@ -84,7 +86,11 @@ export function Sheet({
       navigationBarTranslucent
       onRequestClose={onBack ?? onClose}
     >
-      <View style={[styles.root, { paddingBottom: keyboard }]}>
+      {/* A Modal is its own window: its touches count as activity here. */}
+      <View
+        style={[styles.root, { paddingBottom: keyboard }]}
+        onTouchStart={noteActivity}
+      >
         <Pressable
           accessibilityLabel="Close"
           onPress={onClose}

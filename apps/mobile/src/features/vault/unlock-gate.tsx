@@ -38,12 +38,37 @@ export function UnlockGate({
   const [offer, setOffer] = useState(false);
   const [holding, setHolding] = useState(false);
   const tried = useRef(false);
+  const wasUnlocked = useRef(false);
+  const closed = useRef(false);
+
+  // Locked by idle while this gate was showing its content: close the screen instead of
+  // asking to unlock. A gate opened later (after any lock) asks as usual.
+  const closeOnIdle =
+    !session.unlocked &&
+    session.lockedBy === "idle" &&
+    wasUnlocked.current &&
+    onBack !== undefined;
+
+  useEffect(() => {
+    if (session.unlocked) {
+      wasUnlocked.current = true;
+      closed.current = false;
+      return;
+    }
+    if (closeOnIdle) {
+      if (!closed.current) {
+        closed.current = true;
+        onBack?.();
+      }
+    }
+  }, [session.unlocked, closeOnIdle, onBack]);
 
   useEffect(() => {
     if (session.unlocked) {
       tried.current = false;
       return;
     }
+    if (closeOnIdle) return;
     if (!session.foreground) return;
     if (
       tried.current ||
@@ -65,7 +90,7 @@ export function UnlockGate({
     }
     setChecking(true);
     void session.unlockWithFingerprint().finally(() => setChecking(false));
-  }, [session]);
+  }, [session, closeOnIdle]);
 
   // The hold ends when the session locks again.
   useEffect(() => {
@@ -143,6 +168,8 @@ export function UnlockGate({
       </>
     );
   }
+  // Closing after an idle lock: show nothing while the screen goes away.
+  if (closeOnIdle) return waiting ?? <Screen>{null}</Screen>;
   if (checking) return waiting ?? <Screen>{null}</Screen>;
   if (session.keyProtected === false) {
     // No passphrase to type: the fingerprint is the only way in, so offer it again.

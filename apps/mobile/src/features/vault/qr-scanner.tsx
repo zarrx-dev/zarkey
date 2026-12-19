@@ -9,6 +9,7 @@ import { Icon } from "../../components/icon";
 import { Screen } from "../../components/screen";
 import { Snackbar } from "../../components/snackbar";
 import { TopBar } from "../../components/top-bar";
+import { useSession } from "../../lib/session";
 import { type Theme, useStyles, useTheme } from "../../theme";
 
 type QrScannerProps = {
@@ -46,6 +47,7 @@ export function QrScanner({
 }: QrScannerProps) {
   const styles = useStyles(makeStyles);
   const { colors, radii } = useTheme();
+  const { noteActivity } = useSession();
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [permission, requestPermission] = useCameraPermissions();
   const handled = useRef(false);
@@ -168,7 +170,7 @@ export function QrScanner({
       onRequestClose={onClose}
       onShow={reset}
     >
-      <Screen>
+      <Screen onTouchStart={noteActivity}>
         <TopBar title={title} onClose={onClose} />
         {permission?.granted ? (
           <View
