@@ -12,6 +12,8 @@ pub mod naming;
 pub mod otp_sources;
 pub mod otp_uri;
 pub mod plan;
+pub mod protected;
+pub mod proton;
 
 use zeroize::Zeroizing;
 
@@ -21,6 +23,8 @@ pub use batch::{ApplyReport, Batch, BatchCounts, ResolveSummary};
 pub use match_codes::{CodeMatch, match_codes};
 pub use otp_sources::{AuthCode, AuthImport, AuthSource, CodeKind, MigrationBatch};
 pub use plan::{Comparison, Resolution, compare, resolve_duplicate};
+pub use protected::{ProtectedFlow, ProtectedKind};
+pub use proton::ProtonImport;
 
 /// The password manager a CSV file came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

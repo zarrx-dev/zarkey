@@ -143,7 +143,7 @@ pub fn parse(data: &[u8]) -> Result<CsvImport> {
     })
 }
 
-fn is_empty(item: &ImportItem) -> bool {
+pub(super) fn is_empty(item: &ImportItem) -> bool {
     item.title.is_empty()
         && item.url.is_empty()
         && item.username.is_empty()
@@ -170,7 +170,7 @@ fn simple(
 
 /// Set the item's code from an export value. A value that is neither a URI nor a base32
 /// secret is kept as a field named `totp` rather than lost.
-fn attach_totp(item: &mut ImportItem, totp: &str) {
+pub(super) fn attach_totp(item: &mut ImportItem, totp: &str) {
     let totp = totp.trim();
     if totp.is_empty() {
         return;

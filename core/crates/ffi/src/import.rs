@@ -12,8 +12,8 @@ use zarkey_core::{
     Error, Store,
     git::Repo,
     import::{
-        AuthCode, Batch, CodeKind, CodeMatch, ImportItem, csv, match_codes as core_match_codes,
-        otp_sources,
+        AuthCode, AuthImport, Batch, CodeKind, CodeMatch, ImportItem, ProtectedFlow, ProtonImport,
+        csv, match_codes as core_match_codes, otp_sources, protected, proton,
     },
     keys,
 };
@@ -297,7 +297,9 @@ impl ImportSession {
 }
 
 /// Parse a CSV export (the bytes of the file) against the store's existing entries. Fails
-/// with the kind `unrecognised-format` when the header matches no known manager.
+/// with the kind `unrecognised-format` when the header matches no known manager. A file that
+/// is not CSV at all fails the same way; check `import_detect_protected` first for a
+/// password-protected export.
 #[uniffi::export]
 pub fn import_parse_csv(dest_dir: String, data: Vec<u8>) -> FfiResult<Arc<ImportSession>> {
     let data = Zeroizing::new(data);
@@ -433,6 +435,91 @@ mod tests {
         assert_eq!(store.list().unwrap(), ["example.com/me"]);
     }
 
+    fn core_fixture(name: &str) -> Vec<u8> {
+        let path = format!(
+            "{}/../core/tests/fixtures/import/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        std::fs::read(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
+    }
+
+    #[test]
+    fn protected_files_are_detected_and_opened_with_a_password() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("store");
+        let key = keys::generate_key("Own <own@zarkey.test>", PASS).unwrap();
+        Store::create(
+            &root,
+            &[Recipient {
+                fingerprint: key.fingerprint.clone(),
+                public_key: key.public_key.clone(),
+            }],
+            None,
+        )
+        .unwrap();
+        let dest = root.display().to_string();
+
+        let info = import_detect_protected(core_fixture("protonpass_export.zip")).unwrap();
+        assert_eq!(
+            (info.source.as_str(), info.flow.as_str()),
+            ("Proton Pass", "passwords")
+        );
+        let session = runtime
+            .block_on(import_open_protected_passwords(
+                dest.clone(),
+                core_fixture("protonpass_export.zip"),
+                "test-password-1".to_owned(),
+            ))
+            .unwrap();
+        let preview = session.preview();
+        assert_eq!(
+            (preview.source.as_str(), preview.total, preview.skipped),
+            ("Proton Pass", 3, 3)
+        );
+        let err = runtime
+            .block_on(import_open_protected_passwords(
+                dest.clone(),
+                core_fixture("protonpass_export.zip"),
+                "nope".to_owned(),
+            ))
+            .err()
+            .unwrap();
+        assert!(err.to_string().starts_with("wrong-file-password"), "{err}");
+        // Unprotected exports go through the other function.
+        let plain = import_parse_proton(dest, core_fixture("protonpass_plain.zip")).unwrap();
+        assert_eq!(plain.preview().total, 3);
+
+        for (name, source) in [
+            ("aegis_protected.json", "Aegis"),
+            ("2fas_protected.2fas", "2FAS"),
+        ] {
+            let info = import_detect_protected(core_fixture(name)).unwrap();
+            assert_eq!(
+                (info.source.as_str(), info.flow.as_str()),
+                (source, "codes")
+            );
+            let scan = runtime
+                .block_on(import_open_protected_codes(
+                    core_fixture(name),
+                    "test-password-1".to_owned(),
+                ))
+                .unwrap();
+            assert_eq!((scan.source.as_str(), scan.codes.len()), (source, 3));
+            let err = runtime
+                .block_on(import_open_protected_codes(
+                    core_fixture(name),
+                    "nope".to_owned(),
+                ))
+                .err()
+                .unwrap();
+            assert!(err.to_string().starts_with("wrong-file-password"), "{err}");
+        }
+        assert!(import_detect_protected(core_fixture("aegis.json")).is_none());
+    }
+
     #[test]
     fn a_scanned_code_is_decoded_and_junk_is_refused() {
         let scan = import_decode_authenticator(
@@ -479,13 +566,16 @@ pub struct AuthenticatorScan {
 
 /// Decode a scanned QR string (as UTF-8 bytes) or the bytes of an Aegis or 2FAS export file:
 /// a Google Authenticator transfer, an `otpauth://` URI, or a plain JSON export. An encrypted
-/// export fails with the kind `encrypted-export`; anything else unknown with
-/// `unrecognised-format`.
+/// export with a password fails with the kind `encrypted-export` (ask for the password and
+/// use `import_open_protected_codes`); anything else unknown with `unrecognised-format`.
 #[uniffi::export]
 pub fn import_decode_authenticator(data: Vec<u8>) -> FfiResult<AuthenticatorScan> {
     let data = Zeroizing::new(data);
-    let parsed = otp_sources::parse(&data)?;
-    Ok(AuthenticatorScan {
+    Ok(scan_of(otp_sources::parse(&data)?))
+}
+
+fn scan_of(parsed: AuthImport) -> AuthenticatorScan {
+    AuthenticatorScan {
         source: parsed.source.name().to_owned(),
         codes: parsed
             .codes
@@ -506,7 +596,86 @@ pub fn import_decode_authenticator(data: Vec<u8>) -> FfiResult<AuthenticatorScan
             id: b.id,
         }),
         skipped: count(parsed.skipped),
+    }
+}
+
+/// What a password-protected export file is, found without the password.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ProtectedFile {
+    /// `Proton Pass`, `Aegis` or `2FAS`.
+    pub source: String,
+    /// `passwords` (open it with `import_open_protected_passwords`, then continue like a CSV
+    /// import) or `codes` (open it with `import_open_protected_codes`, then continue like an
+    /// authenticator import).
+    pub flow: String,
+}
+
+/// Tell whether the file is an export protected by a password, and which flow opens it, so
+/// the app can show the File password screen. `None` for every other file (plain exports,
+/// CSV files, junk): parse those with the usual functions.
+#[uniffi::export]
+pub fn import_detect_protected(data: Vec<u8>) -> Option<ProtectedFile> {
+    let data = Zeroizing::new(data);
+    let kind = protected::detect(&data)?;
+    Some(ProtectedFile {
+        source: kind.name().to_owned(),
+        flow: match kind.flow() {
+            ProtectedFlow::Passwords => "passwords".to_owned(),
+            ProtectedFlow::Codes => "codes".to_owned(),
+        },
     })
+}
+
+fn proton_session(dest_dir: &str, parsed: ProtonImport) -> FfiResult<Arc<ImportSession>> {
+    let existing = Store::open(dest_dir)?.list()?;
+    Ok(ImportSession::new(Batch::new(
+        "Proton Pass",
+        parsed.items,
+        parsed.skipped,
+        &existing,
+    )))
+}
+
+/// Open a protected Proton Pass export (`flow` = `passwords`) with its password. The session
+/// is the same as `import_parse_csv` gives, with the sites, custom fields and one-time codes
+/// of each login. A wrong password fails with the kind `wrong-file-password` (the typed
+/// password can stay in the field); a file that is not a protected Proton Pass export fails
+/// with `unrecognised-format`. The password and the decrypted data are wiped after parsing.
+/// Decryption runs off the caller's thread.
+#[uniffi::export(async_runtime = "tokio")]
+pub async fn import_open_protected_passwords(
+    dest_dir: String,
+    data: Vec<u8>,
+    password: String,
+) -> FfiResult<Arc<ImportSession>> {
+    let data = Zeroizing::new(data);
+    let password = Zeroizing::new(password);
+    let parsed = blocking(move || protected::open_passwords(&data, &password)).await?;
+    proton_session(&dest_dir, parsed)
+}
+
+/// Open a protected Aegis or 2FAS export (`flow` = `codes`) with its password. The result is
+/// the same as `import_decode_authenticator` gives for the plain file. Errors as for
+/// `import_open_protected_passwords`. Key derivation runs off the caller's thread.
+#[uniffi::export(async_runtime = "tokio")]
+pub async fn import_open_protected_codes(
+    data: Vec<u8>,
+    password: String,
+) -> FfiResult<AuthenticatorScan> {
+    let data = Zeroizing::new(data);
+    let password = Zeroizing::new(password);
+    Ok(scan_of(
+        blocking(move || protected::open_codes(&data, &password)).await?,
+    ))
+}
+
+/// Parse a Proton Pass export that has no password (its zip, or the `data.json` inside).
+/// Fails with `encrypted-export` when the export has a password (see
+/// `import_detect_protected`) and `unrecognised-format` for any other file.
+#[uniffi::export]
+pub fn import_parse_proton(dest_dir: String, data: Vec<u8>) -> FfiResult<Arc<ImportSession>> {
+    let data = Zeroizing::new(data);
+    proton_session(&dest_dir, proton::parse(&data)?)
 }
 
 /// Where a code goes.

@@ -1,4 +1,5 @@
 import {
+  ActivityIndicator,
   Pressable,
   StyleSheet,
   Text,
@@ -29,6 +30,8 @@ type ButtonProps = {
   /** Share the row equally with other grown buttons. */
   grow?: boolean;
   disabled?: boolean;
+  /** Show a spinner in place of the label; the button does not react meanwhile. */
+  busy?: boolean;
   style?: ViewStyle;
 };
 
@@ -42,6 +45,7 @@ export function Button({
   full,
   grow,
   disabled,
+  busy,
   style,
 }: ButtonProps) {
   const { colors, radii } = useTheme();
@@ -66,7 +70,7 @@ export function Button({
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ disabled: !!disabled }}
-        disabled={disabled}
+        disabled={disabled || busy}
         onPress={onPress}
         android_ripple={{ color: colors.ripple }}
         style={[
@@ -79,7 +83,11 @@ export function Button({
           disabled && styles.disabled,
         ]}
       >
-        {icon ? <Icon name={icon} size={large ? 24 : 20} color={fg} /> : null}
+        {busy ? (
+          <ActivityIndicator color={fg} />
+        ) : icon ? (
+          <Icon name={icon} size={large ? 24 : 20} color={fg} />
+        ) : null}
         <Text
           style={[
             styles.label,

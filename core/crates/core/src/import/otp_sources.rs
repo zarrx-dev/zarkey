@@ -431,6 +431,24 @@ fn parse_json(data: &[u8]) -> Result<AuthImport> {
     }
 }
 
+/// The codes of a decrypted Aegis database (the JSON that `db` holds when unencrypted).
+pub(super) fn aegis_from_db(db: &[u8]) -> Result<AuthImport> {
+    #[derive(Deserialize, Default)]
+    #[serde(default)]
+    struct Db {
+        entries: Vec<AegisEntry>,
+    }
+    let db: Db = serde_json::from_slice(db).map_err(|_| Error::UnrecognisedFormat)?;
+    Ok(aegis(&db.entries))
+}
+
+/// The codes of a decrypted 2FAS `servicesEncrypted` (a JSON array of services).
+pub(super) fn two_fas_from_services(services: &[u8]) -> Result<AuthImport> {
+    let list: Vec<TwoFasService> =
+        serde_json::from_slice(services).map_err(|_| Error::UnrecognisedFormat)?;
+    Ok(two_fas(&list))
+}
+
 fn aegis(entries: &[AegisEntry]) -> AuthImport {
     let mut codes = Vec::new();
     let mut skipped = 0;

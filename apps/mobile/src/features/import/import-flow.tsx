@@ -11,8 +11,12 @@ import {
   type ImportPreview,
   type ImportSessionLike,
   importDecodeAuthenticator,
+  importDetectProtected,
   importMatchCodes,
+  importOpenProtectedCodes,
+  importOpenProtectedPasswords,
   importParseCsv,
+  importParseProton,
   importSessionForCodes,
 } from "@zarkey/native";
 import * as DocumentPicker from "expo-document-picker";
@@ -48,6 +52,8 @@ const FILE_TYPES = [
 
 export type PickResult =
   | { kind: "ok" }
+  /** A password-protected file: ask for its password next. */
+  | { kind: "protected" }
   | { kind: "cancelled" }
   | { kind: "failed"; text: string };
 
@@ -84,6 +90,22 @@ export type CodeMatching = {
 };
 
 type ImportKind = "passwords" | "codes";
+
+/** A picked password-protected file waiting for its password (the bytes are held apart). */
+export type ProtectedPending = {
+  source: string;
+  flow: ImportKind;
+  /** The picker it came from, to pick again after File not recognised. */
+  origin: ImportKind;
+};
+
+/** How opening a protected file ended. */
+export type OpenResult =
+  | "passwords"
+  | "codes"
+  | "wrong-password"
+  | "unrecognised"
+  | "failed";
 
 const EMPTY_SCAN: ScanState = { codes: 0, skipped: 0, batch: null };
 
@@ -123,6 +145,8 @@ type ImportFlow = {
   phase: ImportPhase;
   /** Whether the picked file can still be offered for deletion. */
   fileDeletable: boolean;
+  /** The picked file was password-protected. */
+  fileProtected: boolean;
   deleteFailed: boolean;
   /** Open the system file picker and read the file. */
   choosePasswordFile: () => Promise<PickResult>;
@@ -132,6 +156,12 @@ type ImportFlow = {
   addScan: (text: string) => ScanResult;
   /** Open the system file picker and read an authenticator export. */
   chooseAuthenticatorFile: () => Promise<PickResult>;
+  /** The protected file waiting for its password, if any. */
+  pendingFile: ProtectedPending | null;
+  /** Open the pending protected file with its password. */
+  openProtected: (password: string) => Promise<OpenResult>;
+  /** Forget the pending protected file and its bytes. */
+  discardPending: () => void;
   /** Forget the collected codes and the matching. */
   clearScan: () => void;
   /** Match the collected codes to the store; false when it failed. */
@@ -216,6 +246,7 @@ export function ImportProvider({ children }: { children: ReactNode }) {
   const [pushFailed, setPushFailed] = useState(false);
   const [phase, setPhase] = useState<ImportPhase>("encrypting");
   const [fileDeletable, setFileDeletable] = useState(false);
+  const [fileProtected, setFileProtected] = useState(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
   const [kind, setKind] = useState<ImportKind>("passwords");
   const [scan, setScan] = useState<ScanState>(EMPTY_SCAN);
@@ -229,7 +260,16 @@ export function ImportProvider({ children }: { children: ReactNode }) {
   const latestTransfer = useRef<number | null>(null);
   const source = useRef("");
   const skippedCodes = useRef(0);
+  const protectedBytes = useRef<ArrayBuffer | null>(null);
+  const protectedRef = useRef<ProtectedPending | null>(null);
+  const [pendingFile, setPendingFile] = useState<ProtectedPending | null>(null);
   const entryPaths = vault.entries;
+
+  const discardPending = useCallback(() => {
+    protectedBytes.current = null;
+    protectedRef.current = null;
+    setPendingFile(null);
+  }, []);
 
   // The session and what was worked out from it; the collected codes stay.
   const clearSession = useCallback(() => {
@@ -261,18 +301,22 @@ export function ImportProvider({ children }: { children: ReactNode }) {
   const reset = useCallback(() => {
     clearSession();
     clearScan();
+    discardPending();
     fileUri.current = null;
     setFileName("");
     setFileDeletable(false);
+    setFileProtected(false);
     setDeleteFailed(false);
     setKind("passwords");
-  }, [clearSession, clearScan]);
+  }, [clearSession, clearScan, discardPending]);
 
   // Nothing parsed or scanned outlives the flow.
   useEffect(
     () => () => {
       parsed.current?.wipe();
       parsed.current = null;
+      protectedBytes.current = null;
+      protectedRef.current = null;
       codes.current = [];
       seen.current.clear();
     },
@@ -333,6 +377,73 @@ export function ImportProvider({ children }: { children: ReactNode }) {
     [collect],
   );
 
+  /** Start over with a protected file: its bytes wait in memory for the password. */
+  const holdProtected = useCallback(
+    (
+      file: { source: string; flow: string },
+      bytes: ArrayBuffer,
+      asset: DocumentPicker.DocumentPickerAsset,
+      origin: ImportKind,
+    ) => {
+      reset();
+      const info: ProtectedPending = {
+        source: file.source,
+        flow: file.flow === "codes" ? "codes" : "passwords",
+        origin,
+      };
+      protectedBytes.current = bytes;
+      protectedRef.current = info;
+      setPendingFile(info);
+      fileUri.current = asset.uri;
+      setFileName(asset.name);
+      setFileDeletable(asset.uri.startsWith("content://"));
+      setFileProtected(true);
+    },
+    [reset],
+  );
+
+  const openProtected = useCallback(
+    async (password: string): Promise<OpenResult> => {
+      const bytes = protectedBytes.current;
+      const info = protectedRef.current;
+      if (!bytes || !info) return "failed";
+      try {
+        if (info.flow === "passwords") {
+          const next = await importOpenProtectedPasswords(
+            appPaths.store,
+            bytes,
+            password,
+          );
+          clearSession();
+          clearScan();
+          parsed.current = next;
+          setPreview(next.preview());
+          setKind("passwords");
+          discardPending();
+          return "passwords";
+        }
+        const result = await importOpenProtectedCodes(bytes, password);
+        clearSession();
+        clearScan();
+        if (collect(result) !== "added") return "unrecognised";
+        setKind("codes");
+        discardPending();
+        return "codes";
+      } catch (error) {
+        if (FfiError.instanceOf(error)) {
+          if (error.inner.kind === "wrong-file-password") {
+            return "wrong-password";
+          }
+          if (error.inner.kind === "unrecognised-format") {
+            return "unrecognised";
+          }
+        }
+        return "failed";
+      }
+    },
+    [clearSession, clearScan, collect, discardPending],
+  );
+
   const chooseAuthenticatorFile = useCallback(async (): Promise<PickResult> => {
     let picked: DocumentPicker.DocumentPickerResult;
     try {
@@ -347,6 +458,11 @@ export function ImportProvider({ children }: { children: ReactNode }) {
     if (!asset) return { kind: "cancelled" };
     try {
       const bytes = await readUriBytes(asset.uri);
+      const protectedFile = importDetectProtected(bytes);
+      if (protectedFile) {
+        holdProtected(protectedFile, bytes, asset, "codes");
+        return { kind: "protected" };
+      }
       const result = importDecodeAuthenticator(bytes);
       reset();
       if (collect(result) !== "added") {
@@ -360,7 +476,7 @@ export function ImportProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       return { kind: "failed", text: authenticatorFailureText(error) };
     }
-  }, [collect, reset]);
+  }, [collect, reset, holdProtected]);
 
   const matchCollected = useCallback((): boolean => {
     try {
@@ -464,7 +580,28 @@ export function ImportProvider({ children }: { children: ReactNode }) {
     if (!asset) return { kind: "cancelled" };
     try {
       const bytes = await readUriBytes(asset.uri);
-      const next = importParseCsv(appPaths.store, bytes);
+      const protectedFile = importDetectProtected(bytes);
+      if (protectedFile) {
+        holdProtected(protectedFile, bytes, asset, "passwords");
+        return { kind: "protected" };
+      }
+      let next: ImportSessionLike;
+      try {
+        next = importParseCsv(appPaths.store, bytes);
+      } catch (error) {
+        // A plain Proton Pass export (zip or json) is not CSV; try it before giving up.
+        if (
+          !FfiError.instanceOf(error) ||
+          error.inner.kind !== "unrecognised-format"
+        ) {
+          throw error;
+        }
+        try {
+          next = importParseProton(appPaths.store, bytes);
+        } catch {
+          throw error;
+        }
+      }
       reset();
       parsed.current = next;
       fileUri.current = asset.uri;
@@ -475,7 +612,7 @@ export function ImportProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       return { kind: "failed", text: failureText(error) };
     }
-  }, [reset]);
+  }, [reset, holdProtected]);
 
   const resolve = useCallback(async (): Promise<boolean> => {
     const current = parsed.current;
@@ -594,11 +731,15 @@ export function ImportProvider({ children }: { children: ReactNode }) {
       pushFailed,
       phase,
       fileDeletable,
+      fileProtected,
       deleteFailed,
       choosePasswordFile,
       scan,
       addScan,
       chooseAuthenticatorFile,
+      pendingFile,
+      openProtected,
+      discardPending,
       clearScan,
       matchCollected,
       matching,
@@ -614,6 +755,9 @@ export function ImportProvider({ children }: { children: ReactNode }) {
       reset,
     }),
     [
+      pendingFile,
+      openProtected,
+      discardPending,
       kind,
       scan,
       addScan,
@@ -633,6 +777,7 @@ export function ImportProvider({ children }: { children: ReactNode }) {
       pushFailed,
       phase,
       fileDeletable,
+      fileProtected,
       deleteFailed,
       choosePasswordFile,
       resolve,

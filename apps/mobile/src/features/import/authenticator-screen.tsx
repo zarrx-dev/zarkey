@@ -65,6 +65,9 @@ export function AuthenticatorScreen() {
       else if (result.kind === "ok") {
         setFailure(null);
         toMatching();
+      } else if (result.kind === "protected") {
+        setFailure(null);
+        router.push("/import/file-password");
       }
     } finally {
       setBusy(false);

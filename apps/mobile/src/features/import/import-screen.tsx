@@ -22,6 +22,9 @@ export function ImportScreen() {
       else if (result.kind === "ok") {
         setFailure(null);
         router.push("/import/preview");
+      } else if (result.kind === "protected") {
+        setFailure(null);
+        router.push("/import/file-password");
       }
     } finally {
       setBusy(false);
@@ -59,7 +62,7 @@ export function ImportScreen() {
         <OptionCard
           icon="note"
           title="Password file"
-          sub="CSV export"
+          sub="CSV or protected file"
           position="first"
           onPress={() => void pickFile()}
         />

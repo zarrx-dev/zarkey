@@ -51,9 +51,11 @@ export function DoneScreen() {
             text={
               flow.deleteFailed
                 ? "It could not be deleted here. Delete it in your Files app."
-                : flow.kind === "codes"
-                  ? "It holds every one-time code in plain text."
-                  : "It holds every password in plain text."
+                : flow.fileProtected
+                  ? undefined
+                  : flow.kind === "codes"
+                    ? "It holds every one-time code in plain text."
+                    : "It holds every password in plain text."
             }
           >
             {flow.fileDeletable && !flow.deleteFailed ? (

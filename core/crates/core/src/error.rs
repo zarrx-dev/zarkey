@@ -92,8 +92,11 @@ pub enum Error {
     #[error("the file is not in a format that can be imported")]
     UnrecognisedFormat,
 
-    #[error("the export is encrypted; export it again without a password")]
+    #[error("the export is protected with a password")]
     EncryptedExport,
+
+    #[error("wrong password for the export file")]
+    WrongFilePassword,
 }
 
 impl Error {
@@ -131,6 +134,7 @@ impl Error {
             Error::Settings(_) => "settings",
             Error::UnrecognisedFormat => "unrecognised-format",
             Error::EncryptedExport => "encrypted-export",
+            Error::WrongFilePassword => "wrong-file-password",
         }
     }
 }

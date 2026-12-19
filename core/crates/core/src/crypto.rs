@@ -591,6 +591,16 @@ pub fn recipient_key_ids(ciphertext: &[u8]) -> Result<Vec<String>> {
     Ok(key_ids)
 }
 
+/// Whether the data is an OpenPGP message with a password-encrypted session key (`gpg -c`).
+/// Nothing is decrypted.
+pub fn is_password_encrypted(data: &[u8]) -> bool {
+    matches!(
+        parse_message_opt(data),
+        Some(Message::Encrypted { esk, .. })
+            if esk.iter().any(|e| matches!(e, Esk::SymKeyEncryptedSessionKey(_)))
+    )
+}
+
 /// Decrypt data that was encrypted with a password only (`gpg -c`). A wrong password gives
 /// `WrongPassphrase`; data without a password-encrypted session key gives `InvalidInput`.
 pub fn decrypt_with_password(ciphertext: &[u8], password: &str) -> Result<Zeroizing<Vec<u8>>> {
