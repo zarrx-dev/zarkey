@@ -3,6 +3,13 @@ title: Get started
 description: Install Zarkey, set up the phone with a new or an existing store, and back up your key.
 ---
 
+import Phone from "../../../../components/Phone.astro";
+import chooseStore from "../../../../assets/shots/start-choose-store.png";
+import clone from "../../../../assets/shots/start-clone.png";
+import createKey from "../../../../assets/shots/start-create-key.png";
+import ready from "../../../../assets/shots/start-ready.png";
+import keys from "../../../../assets/shots/start-keys.png";
+
 ## Install
 
 - Android app (beta): [Google Play](https://play.google.com/store/apps/details?id=com.zarrx.zarkey).
@@ -20,6 +27,10 @@ Open Zarkey and tap **Set up Zarkey**. On **Choose a store**, pick one:
 | **Create a new store** | Empty, ready for a remote. |
 | **Use a local store only** | On this phone, no git. |
 
+<div class="doc-shots">
+  <Phone class="doc-shot" src={chooseStore} alt="The Choose a store screen with three choices: Clone a remote store, Create a new store and Use a local store only" sizes="230px" />
+</div>
+
 The store is a `pass`-compatible GPG store. Zarkey reads and writes the `pass` format.
 
 ### Use an existing store
@@ -32,10 +43,18 @@ The store is a `pass`-compatible GPG store. Zarkey reads and writes the `pass` f
 4. Enter a **Branch** if you need one.
 5. Tap **Clone store**. When it says how many entries were cloned, tap **Continue**.
 
+<div class="doc-shots">
+  <Phone class="doc-shot" src={clone} alt="The Clone a remote store screen with a remote URL, SSH key selected, the public key with Copy and Share, branch main and the Clone store button" sizes="230px" />
+</div>
+
 The phone now needs a key that the store encrypts to. You have two ways:
 
 - **Use a key you already have.** Tap **Import a key instead**. Choose the key file with **Choose key file**, or switch to **Paste** and paste the armored private key. Tap **Next**, then follow the steps. Zarkey asks for a **Backup code** if the file is a password-encrypted backup, and for the **Key passphrase**. If the key has no passphrase, you set one, or tap **Continue without passphrase**. Turn **Unlock with fingerprint** on or off, then tap **Import key**.
 - **Make a new key for this phone.** Fill in **Name**, **Email** (optional), **Passphrase** and **Repeat passphrase**, then tap **Create key**. The passphrase needs at least 8 characters. Then add the phone to the store, as below.
+
+<div class="doc-shots">
+  <Phone class="doc-shot" src={createKey} alt="The Create this phone's key screen with name, email, passphrase and repeat passphrase fields, Unlock with fingerprint turned on, and the Create key button" sizes="230px" />
+</div>
 
 If the store does not list the phone's key yet, Zarkey opens **Add this phone to your store**:
 
@@ -48,6 +67,10 @@ If the store does not list the phone's key yet, Zarkey opens **Add this phone to
 2. Create this phone's key. The fields are the same as above.
 3. On **Add a remote**, enter the **Remote URL** and the sign-in method, then tap **Connect**. Tap **Skip** to add a remote later, in **Settings**, **Store**.
 4. **Your store is ready** shows the number of **Entries** and **Recipients**. Tap **Done**.
+
+<div class="doc-shots">
+  <Phone class="doc-shot" src={ready} alt="The Your store is ready screen showing 0 entries, 1 recipient and a Done button" sizes="230px" />
+</div>
 
 **Use a local store only** skips the remote. The phone creates its key, then the store.
 
@@ -65,6 +88,10 @@ Zarkey cannot recover your key, your passphrase or your store. Android backup is
 2. Write down the backup code. It is 36 digits in groups of four.
 3. Tick the box that says you wrote it down.
 4. Tap **Save backup** to choose a folder, or **Share backup**.
+
+<div class="doc-shots">
+  <Phone class="doc-shot" src={keys} alt="The Keys screen in Settings with this phone's key, its fingerprint, Share public key, Unlock with fingerprint, Change passphrase, Export key, other keys, Import a key, store recipients and Scan a new device" sizes="230px" />
+</div>
 
 The file is named `zarkey-key-` followed by the first 8 characters of the key's fingerprint, and ends in `.sec.pgp`. It is a password-encrypted OpenPGP message. The key inside keeps its own passphrase, so a restore needs the file, the backup code and the key passphrase.
 

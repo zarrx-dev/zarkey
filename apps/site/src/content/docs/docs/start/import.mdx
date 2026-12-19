@@ -3,6 +3,14 @@ title: Import from another app
 description: Bring logins from another password manager and codes from an authenticator app into Zarkey on Android.
 ---
 
+import Phone from "../../../../components/Phone.astro";
+import importScreen from "../../../../assets/shots/import-import.png";
+import filePassword from "../../../../assets/shots/import-file-password.png";
+import codes from "../../../../assets/shots/import-codes.png";
+import preview from "../../../../assets/shots/import-preview.png";
+import conflicts from "../../../../assets/shots/import-conflicts.png";
+import done from "../../../../assets/shots/import-done.png";
+
 Zarkey imports passwords from another password manager and one-time codes from an authenticator app. It reads a CSV, or the app's password-protected export if it has one. Everything is encrypted on the phone.
 
 :::caution
@@ -18,9 +26,17 @@ Go to **Settings**, **Import**. On an empty vault, tap **Import**. Pick one:
 | **Password file** | A CSV or protected export from a password manager. |
 | **Authenticator app** | **Scan QR code** or **Choose export file**. |
 
+<div class="doc-shots">
+  <Phone class="doc-shot" src={importScreen} alt="The Import screen with two choices: Password file and Authenticator app" sizes="230px" />
+</div>
+
 ## Password file
 
 Make the export on the other app, then tap **Password file** and choose the file. If the file has a password, Zarkey asks for it. The password is used on the phone to open the file and is never stored.
+
+<div class="doc-shots">
+  <Phone class="doc-shot" src={filePassword} alt="The File password screen for protonpass_export.zip, with an empty password field" sizes="230px" />
+</div>
 
 Zarkey reads the header row to find out which app wrote the file. It recognises:
 
@@ -142,6 +158,10 @@ If these steps have changed, see [2FAS's help on exporting](https://2fas.com/sup
 
 Zarkey puts a code on the login with the same site and account. If no login fits, it makes a codes-only entry. If several logins fit, **Review codes** lists them under **Choose**. Tap one, then pick the login with **Attach**, or pick **Separate entry** and tap **Keep separate**.
 
+<div class="doc-shots">
+  <Phone class="doc-shot" src={codes} alt="The Review codes screen: 2 codes attached to a login, none as new entries, and one code to place on one of two Example logins" sizes="230px" />
+</div>
+
 Then tap the **Import** button, which shows the number of codes.
 
 ## Entries you already have
@@ -154,11 +174,20 @@ When an imported entry is already in the store, Zarkey compares them. It needs y
 
 Tap **Review conflicts**. For each entry, choose **Current** to keep what is in the store or **Imported** to use the file. **Keep all current** and **Use all imported** set every entry at once.
 
+<div class="doc-shots">
+  <Phone class="doc-shot" src={preview} alt="The import preview: 0 new, 2 already in the store, 1 conflict, 1 with one-time codes, 1 with extra fields, and the buttons Review conflicts and Import" sizes="230px" />
+  <Phone class="doc-shot" src={conflicts} alt="The conflicts screen: one conflict for example.com, with Current and Imported to choose from and Imported selected" sizes="230px" />
+</div>
+
 Tap **Import**. Zarkey encrypts the entries on the phone and saves them as one change. If the store has a remote, it pushes the change.
 
 ## Delete the file
 
 When the import ends, the Done screen shows how many entries were added. It also offers **Delete file**. Tap it. If Zarkey cannot delete the file, delete it in your Files app.
+
+<div class="doc-shots">
+  <Phone class="doc-shot" src={done} alt="The Done screen: 1 entry added, 1 merged, and a Delete file button for the exported CSV, with a note that it holds every password in plain text" sizes="230px" />
+</div>
 
 ## If the file is not recognised
 

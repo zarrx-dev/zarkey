@@ -3,6 +3,11 @@ title: Autofill on Android
 description: Fill logins and one-time codes in apps and browsers on the phone itself.
 ---
 
+import Phone from "../../../../components/Phone.astro";
+import settings from "../../../../assets/shots/autofill-settings.png";
+import suggest from "../../../../assets/shots/autofill-suggest.png";
+import search from "../../../../assets/shots/autofill-search.png";
+
 Autofill works on the phone without the relay. It works offline.
 
 ## Turn it on
@@ -12,6 +17,10 @@ Autofill works on the phone without the relay. It works offline.
 3. For Chrome, tap **Chrome**. It opens Chrome, which has its own switch to turn on.
 
 Turn the same switch off to stop using Zarkey for autofill.
+
+<div class="doc-shots">
+  <Phone class="doc-shot" src={settings} alt="The Autofill settings with Use Zarkey for autofill, a Turn on in Chrome button and Offer to save new logins" sizes="230px" />
+</div>
 
 ## Fill a login
 
@@ -23,6 +32,11 @@ Tap a username or password field in an app or in a browser. Zarkey offers:
 - **One-time code**, on a code screen, after you filled an entry that has a code.
 
 Tap an entry. Zarkey asks for your fingerprint or passphrase, decrypts that one entry and fills it.
+
+<div class="doc-shots">
+  <Phone class="doc-shot" src={suggest} alt="Chrome on the github.com sign-in page with the keyboard open and a Zarkey suggestion for alex@example.com on github.com, next to a search button" sizes="230px" />
+  <Phone class="doc-shot" src={search} alt="The Fill in github.com sheet over Chrome with a Search the vault box and a list of logins" sizes="230px" />
+</div>
 
 ## Match a site
 
