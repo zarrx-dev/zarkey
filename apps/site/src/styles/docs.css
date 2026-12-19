@@ -738,3 +738,35 @@
     outline-color: var(--zk-glow);
   }
 }
+
+/* ---------- app screens in a guide: small, centred, side by side when there is room ---------- */
+.docs-page .doc-shots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 24px;
+  margin-block: 28px;
+}
+
+/* The content's sibling spacing would push every shot after the first one down. */
+.docs-page .doc-shots > * {
+  margin-top: 0;
+}
+
+.docs-page .doc-shots .doc-shot {
+  width: 230px;
+  max-width: 100%;
+}
+
+.docs-page .doc-shots .doc-popup {
+  display: block;
+  width: 300px;
+  max-width: 100%;
+  height: auto;
+  margin: 0;
+  border-radius: 16px;
+  box-shadow:
+    0 18px 32px -14px rgba(0, 0, 0, 0.45),
+    0 0 0 1px rgba(127, 127, 127, 0.3);
+}

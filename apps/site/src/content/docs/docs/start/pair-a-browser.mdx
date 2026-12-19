@@ -3,12 +3,25 @@ title: Pair a browser
 description: Pair the browser extension with your phone, set when the pairing ends, and see how a sign-in works.
 ---
 
+import { Picture } from "astro:assets";
+import Phone from "../../../../components/Phone.astro";
+import popupQr from "../../../../assets/shots/pair-popup-qr.png";
+import phonePair from "../../../../assets/shots/pair-phone-pair.png";
+import phoneList from "../../../../assets/shots/pair-phone-list.png";
+import popupNumber from "../../../../assets/shots/extension-popup.png";
+import approval from "../../../../assets/shots/approval.png";
+
 ## Pair
 
 1. In the extension popup, click **Pair with your phone**. The popup shows a QR code and a code under **Scan with Zarkey on your phone**.
 2. On the phone, go to **Settings**, **Paired browsers**, and tap **Pair a browser**. Scan the QR code.
 3. The phone shows the browser's name and a code. Check that the code matches the one in the popup, then tap **Pair**. The phone asks for permission to show notifications.
 4. On the **Paired** screen, set a **Name** and choose **Unpair after**. Tap **Done**.
+
+<div class="doc-shots">
+  <Picture class="doc-popup" src={popupQr} alt="The extension popup showing a QR code, Scan with Zarkey on your phone, the code RCG 9Q0 and a Cancel button" formats={["avif", "webp"]} fallbackFormat="webp" widths={[300, 360]} sizes="300px" loading="lazy" />
+  <Phone class="doc-shot" src={phonePair} alt="The Pair a browser screen on the phone showing Brave on Linux, the code RCG 9Q0 and a Pair button" sizes="230px" />
+</div>
 
 The QR code works for 5 minutes.
 
@@ -21,6 +34,10 @@ A browser can pair with more than one phone. In the popup, open the settings but
 **Unpair after** offers 30 min, 1 hour, 1 day, 1 week and Never. The default is 1 week. When the end time passes, the relay removes the pairing and the browser forgets the phone. With Never, the pairing lasts until you unpair.
 
 The list under **Paired browsers** shows how long each pairing has left.
+
+<div class="doc-shots">
+  <Phone class="doc-shot" src={phoneList} alt="The Browsers screen listing Brave on Linux as paired, ending in 6 days, with a Pair a browser button" sizes="230px" />
+</div>
 
 ## Change the end time
 
@@ -46,6 +63,11 @@ Either side tells the relay. If the relay cannot be reached, the phone says so, 
 5. Under **Send which account?**, tap the login. Logins for the site come first, the last used one at the top. **Search** finds any other entry.
 6. Confirm with your fingerprint, or your passphrase if the phone asks. If the app is already unlocked, it does not ask again.
 7. The phone shows **Sent to** the browser. The popup fills the page and shows **Filled**.
+
+<div class="doc-shots">
+  <Picture class="doc-popup" src={popupNumber} alt="The extension popup showing the number 54, Tap 54 on your phone, the site github.com and the time left" formats={["avif", "webp"]} fallbackFormat="webp" widths={[300, 360]} sizes="300px" loading="lazy" />
+  <Phone class="doc-shot" src={approval} alt="The sign-in request on the phone with the numbers 54, 10 and 41 to tap" sizes="230px" />
+</div>
 
 If nobody answers in 60 seconds, the popup shows **Timed out** with **Try again**. If you deny, it shows **Denied on the phone**.
 
