@@ -1,5 +1,7 @@
 //! OpenPGP operations on top of rPGP: key loading, recipient matching, encrypt, decrypt.
 
+use std::io::Read;
+
 use pgp::{
     composed::{
         ArmorOptions, DecryptionOptions, Deserializable, Esk, Message, MessageBuilder,
@@ -591,9 +593,31 @@ pub fn recipient_key_ids(ciphertext: &[u8]) -> Result<Vec<String>> {
     Ok(key_ids)
 }
 
+/// Whether the data is an OpenPGP message with a password-encrypted session key (`gpg -c`).
+/// Nothing is decrypted.
+pub fn is_password_encrypted(data: &[u8]) -> bool {
+    matches!(
+        parse_message_opt(data),
+        Some(Message::Encrypted { esk, .. })
+            if esk.iter().any(|e| matches!(e, Esk::SymKeyEncryptedSessionKey(_)))
+    )
+}
+
 /// Decrypt data that was encrypted with a password only (`gpg -c`). A wrong password gives
 /// `WrongPassphrase`; data without a password-encrypted session key gives `InvalidInput`.
 pub fn decrypt_with_password(ciphertext: &[u8], password: &str) -> Result<Zeroizing<Vec<u8>>> {
+    decrypt_with_password_limited(ciphertext, password, MAX_DECRYPTED)
+}
+
+/// The most a password-encrypted file may hold once decrypted and decompressed (the same
+/// limit as a file inside a Proton Pass zip). A small compressed file can expand to gigabytes.
+const MAX_DECRYPTED: u64 = 256 << 20;
+
+fn decrypt_with_password_limited(
+    ciphertext: &[u8],
+    password: &str,
+    limit: u64,
+) -> Result<Zeroizing<Vec<u8>>> {
     let message = parse_message(ciphertext)?;
     let has_skesk = matches!(
         &message,
@@ -614,10 +638,22 @@ pub fn decrypt_with_password(ciphertext: &[u8], password: &str) -> Result<Zeroiz
     let wrong = |_| Error::WrongPassphrase;
     let (mut message, _) = message.decrypt_the_ring(ring, true).map_err(wrong)?;
     if message.is_compressed() {
-        message = message.decompress().map_err(wrong)?;
+        message = message
+            .decompress()
+            .map_err(|_| Error::InvalidInput("cannot decompress the file".to_owned()))?;
     }
-    let plain = message.as_data_vec().map_err(|_| Error::WrongPassphrase)?;
-    Ok(Zeroizing::new(plain))
+    // Read at most one byte past the limit, so an oversized file is noticed but never held.
+    let mut plain = Zeroizing::new(Vec::new());
+    let read = (&mut message)
+        .take(limit.saturating_add(1))
+        .read_to_end(&mut plain);
+    if read.is_err() {
+        return Err(Error::WrongPassphrase);
+    }
+    if plain.len() as u64 > limit {
+        return Err(Error::InvalidInput("the file is too large".to_owned()));
+    }
+    Ok(plain)
 }
 
 #[cfg(test)]
@@ -635,6 +671,36 @@ mod tests {
         let sub_fpr = hex_of(sub.fingerprint().as_bytes());
         let sub_id = sub_fpr[sub_fpr.len() - 16..].to_owned();
         (key, sub_id, sub_fpr)
+    }
+
+    /// A password-encrypted, compressed message of `plain`, like `gpg -c` makes.
+    fn compressed_message(plain: &[u8], password: &str) -> Vec<u8> {
+        use pgp::types::{CompressionAlgorithm, StringToKey};
+        let mut builder = MessageBuilder::from_bytes("", plain.to_vec())
+            .seipd_v1(rand::thread_rng(), SymmetricKeyAlgorithm::AES256);
+        builder.compression(CompressionAlgorithm::ZLIB);
+        builder
+            .encrypt_with_password(
+                StringToKey::new_default(rand::thread_rng()),
+                &Password::from(password),
+            )
+            .unwrap();
+        builder.to_vec(rand::thread_rng()).unwrap()
+    }
+
+    #[test]
+    fn a_password_file_that_expands_past_the_limit_is_refused() {
+        let message = compressed_message(&vec![0u8; 1 << 20], "pw");
+        assert!(message.len() < 4096, "the test message should be small");
+        // Within the limit it opens.
+        let plain = decrypt_with_password_limited(&message, "pw", 1 << 20).unwrap();
+        assert_eq!(plain.len(), 1 << 20);
+        // Over the limit it is refused, and not as a wrong password.
+        let err = decrypt_with_password_limited(&message, "pw", (1 << 20) - 1).unwrap_err();
+        assert!(matches!(err, Error::InvalidInput(_)), "{err:?}");
+        // A wrong password is still a wrong password.
+        let err = decrypt_with_password(&message, "nope").unwrap_err();
+        assert!(matches!(err, Error::WrongPassphrase), "{err:?}");
     }
 
     #[test]

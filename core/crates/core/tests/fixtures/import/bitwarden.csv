@@ -1,0 +1,8 @@
+folder,favorite,type,name,notes,fields,reprompt,login_uri,login_username,login_password,login_totp
+Personal,1,login,Example,a note,,0,https://www.example.com/,alice@example.com,fake-pass-1,JBSW Y3DP EHPK 3PXP
+,0,login,Shop,,"Pin: 1234
+Account no: 99",0,"https://shop.example.com
+https://shop.example.com/b",alice,fake-pass-2,
+,0,note,Wifi,router password is fake,,0,,,,
+,0,card,Visa,,,0,,,,
+,0,login,App,,,0,,bob,fake-pass-3,otpauth://totp/App:bob?secret=KRSXG5CTMVRXEZLU&issuer=App

@@ -1,0 +1,28 @@
+{
+  "services": [
+    {
+      "name": "Example",
+      "secret": "JBSWY3DPEHPK3PXP",
+      "otp": { "account": "alice@example.com", "issuer": "Example", "digits": 6, "period": 30, "algorithm": "SHA1", "tokenType": "TOTP" }
+    },
+    {
+      "name": "Big Corp",
+      "secret": "KRSXG5CTMVRXEZLU",
+      "otp": { "account": "bob", "digits": 8, "period": 60, "algorithm": "SHA512", "tokenType": "TOTP" }
+    },
+    {
+      "name": "Counter",
+      "secret": "JBSWY3DPEHPK3PXP",
+      "otp": { "account": "carol", "issuer": "Counter", "digits": 6, "algorithm": "SHA1", "tokenType": "HOTP", "counter": 3 }
+    },
+    {
+      "name": "Steam",
+      "secret": "JBSWY3DPEHPK3PXP",
+      "otp": { "account": "gamer", "tokenType": "STEAM" }
+    }
+  ],
+  "groups": [],
+  "schemaVersion": 4,
+  "appVersionCode": 50300,
+  "appOrigin": "android"
+}

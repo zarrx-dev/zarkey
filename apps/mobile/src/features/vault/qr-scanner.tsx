@@ -1,5 +1,5 @@
 import { CameraView, useCameraPermissions } from "expo-camera";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Animated, Easing, Modal, StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { Button } from "../../components/button";
@@ -25,6 +25,8 @@ type QrScannerProps = {
   /** With onManual, shows the two extra buttons under the camera. */
   onPaste?: () => void;
   onManual?: () => void;
+  /** A bar pinned over the bottom of the camera, for example a running count. */
+  bar?: ReactNode;
   /** Message shown in a snackbar over the scanner. */
   message?: string | null;
   onMessageDismiss?: () => void;
@@ -38,6 +40,7 @@ export function QrScanner({
   title = "Scan a QR code",
   onPaste,
   onManual,
+  bar,
   message,
   onMessageDismiss,
 }: QrScannerProps) {
@@ -211,6 +214,7 @@ export function QrScanner({
               </Animated.View>
             ) : null}
             {actions ? <View style={styles.over}>{actions}</View> : null}
+            {bar ? <View style={styles.over}>{bar}</View> : null}
           </View>
         ) : (
           <>
@@ -232,7 +236,7 @@ export function QrScanner({
             visible={!!message}
             text={message ?? ""}
             icon="alert"
-            offset={actions ? ACTIONS_OFFSET : 0}
+            offset={actions || bar ? ACTIONS_OFFSET : 0}
             onDismiss={onMessageDismiss}
           />
         ) : null}

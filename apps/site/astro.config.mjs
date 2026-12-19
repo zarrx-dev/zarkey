@@ -106,6 +106,7 @@ export default defineConfig({
           label: "Start here",
           items: [
             "docs/start/get-started",
+            "docs/start/import",
             "docs/start/pair-a-browser",
             "docs/start/autofill-on-android",
           ],

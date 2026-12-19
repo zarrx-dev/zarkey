@@ -362,7 +362,7 @@ fn report_view(report: zarkey_core::store::ReencryptReport) -> ReencryptReport {
 }
 
 /// `trusted_fingerprints` plus this device's own key, for the calls that have no secret key.
-fn with_own_fingerprint(
+pub(crate) fn with_own_fingerprint(
     trusted: Vec<String>,
     own_public_key: &str,
 ) -> zarkey_core::Result<Vec<String>> {

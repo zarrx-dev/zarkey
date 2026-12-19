@@ -1,0 +1,4 @@
+Title,URL,Username,Password,Notes,OTPAuth
+example.com (alice@example.com),https://example.com,alice@example.com,fake-pass-1,,otpauth://totp/example.com:alice@example.com?secret=JBSWY3DPEHPK3PXP&issuer=example.com
+shop.example.com (erin),https://shop.example.com,erin,fake-pass-2,"two
+lines",

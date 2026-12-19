@@ -1,0 +1,6 @@
+name,url,username,password,note
+Example,https://www.example.com/login,alice@example.com,fake-pass-1,"Line one
+Line two"
+Example Mail,https://mail.example.com,alice@example.com,fake-pass-2,
+My Bank,,alice,fake-pass-3,
+Example,https://example.com,alice@example.com,fake-pass-4,

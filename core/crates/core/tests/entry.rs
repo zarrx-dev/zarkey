@@ -150,3 +150,13 @@ fn editing_a_block_value_writes_block_form() {
 fn rejects_non_utf8() {
     assert!(Entry::from_bytes(&[0xff, 0xfe, b'\n']).is_err());
 }
+
+#[test]
+fn set_otp_refuses_control_characters() {
+    let mut entry = Entry::parse("pw\nlogin: a\n");
+    assert!(!entry.set_otp("otpauth://totp/x?secret=JBSWY3DPEHPK3PXP\nurl: evil"));
+    assert!(!entry.set_otp("otpauth://totp/x?secret=JBSWY3DPEHPK3PXP\r"));
+    assert!(entry.otp_uri().is_none());
+    assert!(entry.set_otp("otpauth://totp/x?secret=JBSWY3DPEHPK3PXP"));
+    assert!(entry.otp_uri().is_some());
+}

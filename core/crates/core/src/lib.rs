@@ -5,6 +5,7 @@ pub mod entry;
 mod error;
 pub mod generator;
 pub mod git;
+pub mod import;
 pub mod keys;
 pub mod otp;
 pub mod settings;

@@ -223,6 +223,28 @@ impl Entry {
         false
     }
 
+    /// Replace the password (the first line).
+    pub fn set_password(&mut self, password: &str) {
+        self.password = Zeroizing::new(password.to_owned());
+    }
+
+    /// Replace the first `otpauth://` line, or add one when there is none. A value with a
+    /// control character (a line break would add lines to the entry) is refused: returns
+    /// `false` and changes nothing.
+    pub fn set_otp(&mut self, uri: &str) -> bool {
+        if uri.chars().any(char::is_control) {
+            return false;
+        }
+        for line in &mut self.lines {
+            if let Line::Otp(current) = line {
+                *current = Zeroizing::new(uri.to_owned());
+                return true;
+            }
+        }
+        self.lines.push(Line::Otp(Zeroizing::new(uri.to_owned())));
+        true
+    }
+
     pub fn push_note(&mut self, text: &str) {
         self.lines.push(Line::parse(text));
     }

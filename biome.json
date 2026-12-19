@@ -14,7 +14,8 @@
       "!**/.expo",
       "!**/brand-icons.json",
       "!**/.astro",
-      "!apps/site/src/content"
+      "!apps/site/src/content",
+      "!core/crates/core/tests/fixtures"
     ]
   },
   "overrides": [

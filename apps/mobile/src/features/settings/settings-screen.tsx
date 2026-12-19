@@ -87,6 +87,11 @@ export function SettingsScreen() {
               onPress={() => router.push("/settings/store")}
             />
             <SettingRow
+              icon="import"
+              title="Import"
+              onPress={() => router.push("/import")}
+            />
+            <SettingRow
               icon="laptop"
               title="Paired browsers"
               trail={browsersCount}
