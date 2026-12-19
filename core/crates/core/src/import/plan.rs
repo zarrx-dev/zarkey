@@ -210,7 +210,10 @@ pub fn resolve_duplicate(current: &Entry, imported: &Entry) -> Resolution {
 fn apply(entry: &mut Entry, piece: &Piece) {
     match piece.kind {
         PieceKind::Password => entry.set_password(&piece.value),
-        PieceKind::Otp => entry.set_otp(&piece.value),
+        PieceKind::Otp => {
+            // A value with a control character is refused; the entry keeps what it had.
+            entry.set_otp(&piece.value);
+        }
         PieceKind::Field => {
             let name = piece.current_key.as_deref().unwrap_or(&piece.key);
             if !entry.set_field(name, &piece.value) {

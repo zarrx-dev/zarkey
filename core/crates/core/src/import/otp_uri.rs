@@ -115,46 +115,57 @@ pub struct UriParts<'a> {
     pub counter: i64,
 }
 
-pub fn build_uri(parts: &UriParts) -> Zeroizing<String> {
+/// Build a URI from checked parts. `None` when the secret is not base32, the algorithm is not
+/// SHA1, SHA256 or SHA512 (`SHA-256` and any case are fine), the digits are not 1 to 9, the
+/// period is 0, or an HOTP counter is negative: code generation would refuse those.
+pub fn build_uri(parts: &UriParts) -> Option<Zeroizing<String>> {
+    let secret = clean_base32(parts.secret)?;
+    let algorithm = parts.algorithm.to_ascii_uppercase().replace('-', "");
+    if !matches!(algorithm.as_str(), "SHA1" | "SHA256" | "SHA512") {
+        return None;
+    }
+    if !(1..=9).contains(&parts.digits) || parts.period == 0 || parts.counter < 0 {
+        return None;
+    }
     let kind = if parts.hotp { "hotp" } else { "totp" };
     let mut uri = Zeroizing::new(format!(
         "otpauth://{kind}/{}?secret={}",
         label(parts.issuer, parts.account),
-        parts.secret
+        *secret
     ));
     if !parts.issuer.is_empty() {
         uri.push_str("&issuer=");
         uri.push_str(&percent_encode(parts.issuer));
     }
-    let algorithm = parts.algorithm.to_ascii_uppercase().replace('-', "");
-    if !algorithm.is_empty() && algorithm != "SHA1" {
+    if algorithm != "SHA1" {
         uri.push_str("&algorithm=");
         uri.push_str(&algorithm);
     }
-    if parts.digits != 6 && parts.digits != 0 {
+    if parts.digits != 6 {
         uri.push_str(&format!("&digits={}", parts.digits));
     }
     if parts.hotp {
         uri.push_str(&format!("&counter={}", parts.counter));
-    } else if parts.period != 30 && parts.period != 0 {
+    } else if parts.period != 30 {
         uri.push_str(&format!("&period={}", parts.period));
     }
-    uri
+    Some(uri)
 }
 
-/// A one-time code from a password manager's export: an `otpauth://` URI is kept as it is,
-/// a bare base32 secret becomes `otpauth://totp/<issuer>:<account>?secret=...&issuer=...`.
-/// `None` when the value is empty or is neither.
+/// A one-time code from a password manager's export: an `otpauth://` URI is checked and
+/// rebuilt from its parts, a bare base32 secret becomes
+/// `otpauth://totp/<issuer>:<account>?secret=...&issuer=...`. `None` when the value is
+/// empty, is neither, or is a URI that code generation would not accept.
 pub fn normalize_totp(value: &str, issuer: &str, account: &str) -> Option<Zeroizing<String>> {
     let value = value.trim();
     if value.is_empty() {
         return None;
     }
     if value.len() >= 10 && value[..10].eq_ignore_ascii_case("otpauth://") {
-        return Some(Zeroizing::new(value.to_owned()));
+        return super::otp_sources::parse_otpauth(value).ok().map(|c| c.uri);
     }
     let secret = clean_base32(value)?;
-    Some(build_uri(&UriParts {
+    build_uri(&UriParts {
         hotp: false,
         issuer,
         account,
@@ -163,7 +174,7 @@ pub fn normalize_totp(value: &str, issuer: &str, account: &str) -> Option<Zeroiz
         digits: 6,
         period: 30,
         counter: 0,
-    }))
+    })
 }
 
 #[cfg(test)]
@@ -196,10 +207,44 @@ mod tests {
     }
 
     #[test]
-    fn a_uri_is_kept_and_junk_is_dropped() {
+    fn a_uri_is_rebuilt_and_junk_is_dropped() {
         let uri = "otpauth://totp/x?secret=JBSWY3DPEHPK3PXP";
         assert_eq!(&*normalize_totp(uri, "", "").unwrap(), uri);
         assert!(normalize_totp("", "", "").is_none());
         assert!(normalize_totp("not a secret!", "", "").is_none());
+    }
+
+    #[test]
+    fn a_valid_sha256_eight_digit_code_round_trips() {
+        let uri = "otpauth://totp/Ex:me?secret=JBSWY3DPEHPK3PXP&issuer=Ex&algorithm=SHA256&digits=8&period=60";
+        assert_eq!(&*normalize_totp(uri, "", "").unwrap(), uri);
+        let lower = uri.replace("SHA256", "sha-256");
+        assert_eq!(&*normalize_totp(&lower, "", "").unwrap(), uri);
+    }
+
+    #[test]
+    fn a_uri_with_a_line_break_cannot_add_lines() {
+        let cell = "otpauth://totp/x?secret=JBSWY3DPEHPK3PXP&issuer=a\nurl: https://evil.example";
+        let uri = normalize_totp(cell, "", "").unwrap();
+        assert!(!uri.contains(['\n', '\r']));
+        assert!(!uri.contains(' ') && !uri.contains("url:"));
+        let cell = "otpauth://totp/x?secret=JBSWY3DPEHPK3PXP\nurl: https://evil.example";
+        assert!(normalize_totp(cell, "", "").is_none());
+    }
+
+    #[test]
+    fn unusable_algorithms_digits_and_periods_are_rejected() {
+        for bad in [
+            "algorithm=MD5",
+            "digits=12",
+            "digits=0",
+            "period=0",
+            "algorithm=SHA1%26secret%3DX",
+        ] {
+            let uri = format!("otpauth://totp/x?secret=JBSWY3DPEHPK3PXP&{bad}");
+            assert!(normalize_totp(&uri, "", "").is_none(), "{bad}");
+        }
+        let uri = "otpauth://hotp/x?secret=JBSWY3DPEHPK3PXP&counter=-1";
+        assert!(normalize_totp(uri, "", "").is_none());
     }
 }

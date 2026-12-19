@@ -262,6 +262,54 @@ fn aegis_plain() {
 }
 
 #[test]
+fn a_qr_string_cannot_add_lines() {
+    let qr = b"otpauth://totp/x?secret=JBSWY3DPEHPK3PXP&issuer=a\n url: https://evil.example";
+    let parsed = otp_sources::parse(qr).unwrap();
+    let uri = parsed.codes[0].uri.as_str();
+    assert!(!uri.contains(['\n', '\r']), "{uri}");
+    assert!(!uri.contains(' '), "{uri}");
+    // A line break inside the secret is not a base32 secret.
+    let qr = b"otpauth://totp/x?secret=JBSWY3DPEHPK3PXP\nurl: https://evil.example";
+    assert!(otp_sources::parse(qr).is_err());
+}
+
+#[test]
+fn unusable_codes_are_rejected_and_a_valid_one_round_trips() {
+    for bad in ["algorithm=MD5", "digits=12", "period=0"] {
+        let uri = format!("otpauth://totp/x?secret=JBSWY3DPEHPK3PXP&{bad}");
+        assert!(otp_sources::parse(uri.as_bytes()).is_err(), "{bad}");
+    }
+    let good = "otpauth://totp/Ex:me?secret=JBSWY3DPEHPK3PXP&issuer=Ex&algorithm=SHA256&digits=8&period=60";
+    let parsed = otp_sources::parse(good.as_bytes()).unwrap();
+    assert_eq!(parsed.codes[0].uri.as_str(), good);
+    assert!(otp::totp_at(good, 59).is_ok());
+}
+
+#[test]
+fn aegis_and_2fas_reject_bad_codes_not_the_file() {
+    let aegis = br#"{"db":{"entries":[
+        {"type":"totp","name":"a","issuer":"A","info":{"secret":"JBSWY3DPEHPK3PXP","algo":"SHA1&secret=X\nurl: x"}},
+        {"type":"totp","name":"b","issuer":"B","info":{"secret":"JBSWY3DPEHPK3PXP","algo":"MD5"}},
+        {"type":"totp","name":"c","issuer":"C","info":{"secret":"JBSWY3DPEHPK3PXP","digits":12}},
+        {"type":"totp","name":"d","issuer":"D","info":{"secret":"JBSWY3DPEHPK3PXP","algo":"SHA256","digits":8,"period":60}}
+    ]}}"#;
+    let parsed = otp_sources::parse(aegis).unwrap();
+    assert_eq!(parsed.skipped, 3);
+    assert_eq!(parsed.codes.len(), 1);
+    assert_eq!(
+        parsed.codes[0].uri.as_str(),
+        "otpauth://totp/D:d?secret=JBSWY3DPEHPK3PXP&issuer=D&algorithm=SHA256&digits=8&period=60"
+    );
+    let two_fas = br#"{"services":[
+        {"name":"A","secret":"JBSWY3DPEHPK3PXP","otp":{"algorithm":"SHA1&secret=X\nurl: x"}},
+        {"name":"B","secret":"JBSWY3DPEHPK3PXP","otp":{"algorithm":"MD5"}},
+        {"name":"C","secret":"JBSWY3DPEHPK3PXP","otp":{"digits":12}}
+    ]}"#;
+    let parsed = otp_sources::parse(two_fas).unwrap();
+    assert_eq!((parsed.codes.len(), parsed.skipped), (0, 3));
+}
+
+#[test]
 fn aegis_encrypted_is_refused() {
     assert_eq!(
         otp_sources::parse(&fixture("aegis_encrypted.json"))

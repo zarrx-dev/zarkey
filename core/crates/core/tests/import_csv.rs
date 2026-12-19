@@ -70,6 +70,24 @@ fn bitwarden() {
 }
 
 #[test]
+fn a_code_cell_with_a_line_break_cannot_add_lines() {
+    let csv = "folder,favorite,type,name,notes,fields,reprompt,login_uri,login_username,login_password,login_totp\n\
+        Personal,0,login,Example,,,0,https://www.example.com/,alice,pw,\"otpauth://totp/x?secret=JBSWY3DPEHPK3PXP&issuer=a\nurl: https://evil.example\"\n";
+    let parsed = csv::parse(csv.as_bytes()).unwrap();
+    let text = parsed.items[0].to_entry().serialize();
+    assert_eq!(
+        text.lines().filter(|l| l.starts_with("url:")).count(),
+        1,
+        "{}",
+        *text
+    );
+    assert!(
+        text.lines()
+            .all(|l| !l.contains("evil.example") || l.starts_with("otpauth://"))
+    );
+}
+
+#[test]
 fn one_password_keeps_extra_columns() {
     let parsed = csv::parse(&fixture("1password.csv")).unwrap();
     assert_eq!(parsed.source, Source::OnePassword);

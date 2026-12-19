@@ -122,19 +122,26 @@ pub fn parse_otpauth(uri: &str) -> Result<AuthCode> {
     let label = otp_uri::percent_decode(label, false);
     let mut secret = None;
     let mut issuer_param = String::new();
+    let (mut algorithm, mut digits, mut period, mut counter) = (String::from("SHA1"), 6, 30, 0i64);
     for pair in query.split('&') {
         if let Some((key, value)) = pair.split_once('=') {
+            let value = otp_uri::percent_decode(value, true);
             if key.eq_ignore_ascii_case("secret") {
-                secret = Some(Zeroizing::new(otp_uri::percent_decode(value, true)));
+                secret = Some(Zeroizing::new(value));
             } else if key.eq_ignore_ascii_case("issuer") {
-                issuer_param = otp_uri::percent_decode(value, true);
+                issuer_param = value;
+            } else if key.eq_ignore_ascii_case("algorithm") {
+                algorithm = value;
+            } else if key.eq_ignore_ascii_case("digits") {
+                digits = value.trim().parse().map_err(|_| bad())?;
+            } else if key.eq_ignore_ascii_case("period") {
+                period = value.trim().parse().map_err(|_| bad())?;
+            } else if key.eq_ignore_ascii_case("counter") {
+                counter = value.trim().parse().map_err(|_| bad())?;
             }
         }
     }
     let secret = secret.ok_or_else(bad)?;
-    if otp_uri::clean_base32(&secret).is_none() {
-        return Err(bad());
-    }
     let (label_issuer, account) = match label.split_once(':') {
         Some((i, a)) => (i.trim().to_owned(), a.trim().to_owned()),
         None => (String::new(), label.trim().to_owned()),
@@ -144,10 +151,22 @@ pub fn parse_otpauth(uri: &str) -> Result<AuthCode> {
     } else {
         issuer_param
     };
+    // Rebuilt from the parts, so nothing else in the text reaches the entry.
+    let uri = otp_uri::build_uri(&UriParts {
+        hotp: kind == CodeKind::Hotp,
+        issuer: &issuer,
+        account: &account,
+        secret: &secret,
+        algorithm: &algorithm,
+        digits,
+        period,
+        counter,
+    })
+    .ok_or_else(bad)?;
     Ok(AuthCode {
         issuer,
         account,
-        uri: Zeroizing::new(uri.to_owned()),
+        uri,
         kind,
     })
 }
@@ -315,7 +334,7 @@ fn migration_code(message: &[u8]) -> Option<AuthCode> {
         digits: if digits == 2 { 8 } else { 6 },
         period: 30,
         counter,
-    });
+    })?;
     Some(AuthCode {
         issuer,
         account,
@@ -462,7 +481,7 @@ fn aegis(entries: &[AegisEntry]) -> AuthImport {
             skipped += 1;
             continue;
         };
-        codes.push(json_code(
+        let code = json_code(
             hotp,
             &entry.issuer,
             &entry.name,
@@ -471,7 +490,11 @@ fn aegis(entries: &[AegisEntry]) -> AuthImport {
             entry.info.digits,
             entry.info.period,
             entry.info.counter,
-        ));
+        );
+        match code {
+            Some(code) => codes.push(code),
+            None => skipped += 1,
+        }
     }
     AuthImport {
         source: AuthSource::Aegis,
@@ -503,7 +526,7 @@ fn two_fas(services: &[TwoFasService]) -> AuthImport {
             .filter(|i| !i.is_empty())
             .unwrap_or(name);
         let account = otp.and_then(|o| o.account.as_deref()).unwrap_or("").trim();
-        codes.push(json_code(
+        let code = json_code(
             hotp,
             issuer,
             account,
@@ -512,7 +535,11 @@ fn two_fas(services: &[TwoFasService]) -> AuthImport {
             otp.and_then(|o| o.digits),
             otp.and_then(|o| o.period),
             otp.and_then(|o| o.counter),
-        ));
+        );
+        match code {
+            Some(code) => codes.push(code),
+            None => skipped += 1,
+        }
     }
     AuthImport {
         source: AuthSource::TwoFas,
@@ -532,7 +559,7 @@ fn json_code(
     digits: Option<u32>,
     period: Option<u32>,
     counter: Option<i64>,
-) -> AuthCode {
+) -> Option<AuthCode> {
     let (issuer, account) = (issuer.trim(), account.trim());
     let uri = otp_uri::build_uri(&UriParts {
         hotp,
@@ -543,11 +570,11 @@ fn json_code(
         digits: digits.unwrap_or(6),
         period: period.unwrap_or(30),
         counter: counter.unwrap_or(0),
-    });
-    AuthCode {
+    })?;
+    Some(AuthCode {
         issuer: issuer.to_owned(),
         account: account.to_owned(),
         uri,
         kind: if hotp { CodeKind::Hotp } else { CodeKind::Totp },
-    }
+    })
 }

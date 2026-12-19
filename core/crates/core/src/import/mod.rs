@@ -103,6 +103,7 @@ impl ImportItem {
         }
         used.extend(["login", "url", "notes", "password", "otp"].map(str::to_owned));
         if let Some(uri) = &self.otp_uri {
+            // Codes are rebuilt on import, so this only refuses text that was never checked.
             entry.set_otp(uri);
         }
         for (key, value) in &self.fields {
