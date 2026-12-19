@@ -153,6 +153,14 @@ export function VaultScreen() {
                 full
                 onPress={newEntry}
               />
+              <Button
+                variant="outlined"
+                icon="import"
+                label="Import"
+                large
+                full
+                onPress={() => router.push("/import")}
+              />
             </EmptyState>
           ) : (
             <>

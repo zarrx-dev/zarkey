@@ -88,6 +88,12 @@ pub enum Error {
 
     #[error("settings error: {0}")]
     Settings(String),
+
+    #[error("the file is not in a format that can be imported")]
+    UnrecognisedFormat,
+
+    #[error("the export is encrypted; export it again without a password")]
+    EncryptedExport,
 }
 
 impl Error {
@@ -123,6 +129,8 @@ impl Error {
             Error::Otp(_) => "otp",
             Error::SshKey(_) => "ssh-key",
             Error::Settings(_) => "settings",
+            Error::UnrecognisedFormat => "unrecognised-format",
+            Error::EncryptedExport => "encrypted-export",
         }
     }
 }

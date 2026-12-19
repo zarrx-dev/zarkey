@@ -12,6 +12,8 @@
 
 ### Added
 
+- **mobile**: Import from another app, in Settings and on an empty vault. A password file (CSV) from Chrome or Google Password Manager, Bitwarden, 1Password, LastPass, Apple Passwords, Firefox or Proton Pass is recognised from its header row and kept whole: password, username, URL, notes, one-time codes and extra fields. One-time codes come from a Google Authenticator export QR, an Aegis JSON or a 2FAS file; each code goes onto the matching login or a codes-only entry. Entries already in the store are compared: identical ones are skipped, new fields are merged, and differences are listed to keep the current or use the imported version. Everything is encrypted on the phone and saved as one change, and the Done screen offers to delete the export file.
+- **core**: Import readers for the password CSVs and authenticator exports above, with duplicate matching, merging and one-commit apply.
 - **site**: New home page copy with a comparison, store choices and links to the code and security model.
 - **site**: Link to the Chrome extension on the Chrome Web Store from the home page, the Get started guide and the README.
 - **mobile**: `ZARKEY_APP_ID`, `ZARKEY_EXPO_OWNER` and `ZARKEY_EAS_PROJECT_ID` set the app ID and Expo project at build time, so a self-built app needs no edits to tracked files. With `ZARKEY_APP_ID` set, the official Expo project is never used, and autofill skips the app's own screens under the custom ID too.

@@ -326,7 +326,7 @@ fn access(key: &SignedSecretKey, passphrase: &str) -> Result<Access> {
 }
 
 /// Check that `passphrase` opens the key (see `access`).
-pub(crate) fn check_passphrase(key: &SignedSecretKey, passphrase: &str) -> Result<()> {
+pub fn check_passphrase(key: &SignedSecretKey, passphrase: &str) -> Result<()> {
     access(key, passphrase).map(|_| ())
 }
 

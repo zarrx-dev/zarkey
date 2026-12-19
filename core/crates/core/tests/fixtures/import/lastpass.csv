@@ -1,0 +1,4 @@
+url,username,password,totp,extra,name,grouping,fav
+https://www.example.com,alice@example.com,fake-pass-1,jbswy3dpehpk3pxp,"some notes",Example,Personal,0
+http://sn,,,,"secure note body",Wifi,Home,0
+https://news.example.com,dave,fake-pass-2,,,News,,1

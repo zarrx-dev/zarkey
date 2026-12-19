@@ -12,10 +12,12 @@ use zeroize::Zeroizing;
 
 mod extras;
 mod git_auth;
+mod import;
 mod settings;
 
 pub use extras::*;
 pub use git_auth::*;
+pub use import::*;
 pub use settings::*;
 
 uniffi::setup_scaffolding!();

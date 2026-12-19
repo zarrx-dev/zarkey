@@ -197,6 +197,17 @@ const glyphs = {
   folder: (
     <Path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
   ),
+  qr: (
+    <>
+      <Rect x="4" y="4" width="6" height="6" rx="1" />
+      <Rect x="14" y="4" width="6" height="6" rx="1" />
+      <Rect x="4" y="14" width="6" height="6" rx="1" />
+      <Path d="M14 14h2.5v2.5M20 14v.01M14 20h.01M17 17.5V20h3" />
+    </>
+  ),
+  import: (
+    <Path d="M4 12h10M10.5 8.5 14 12l-3.5 3.5M14 5h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-4" />
+  ),
   backspace: (
     <>
       <Path d="M9 6h10v12H9l-5-6z" />

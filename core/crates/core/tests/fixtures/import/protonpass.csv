@@ -1,0 +1,7 @@
+type,name,url,autofillUrls,email,username,password,note,totp,createTime,modifyTime,vault
+login,Example,"https://www.example.com/, https://example.com/app","[""https://www.example.com/"",""https://example.com/app""]",alice@example.com,alice,fake-pass-1,"Line one
+Line two",otpauth://totp/Example:alice?secret=JBSWY3DPEHPK3PXP&issuer=Example,1700000000,1700000100,Personal
+login,Shop,https://shop.example.com,"[""https://shop.example.com""]",bob@example.com,,fake-pass-2,,,1700000200,1700000300,Personal
+note,Wifi,,,,,,router password is fake,,1700000400,1700000500,Personal
+alias,Newsletter alias,,,news.alias@example.net,,,,,1700000600,1700000700,Personal
+creditCard,Visa,,,,,,"{""cardholderName"":""Fake Person"",""number"":""4111111111111111"",""note"":""""}",,1700000800,1700000900,Personal

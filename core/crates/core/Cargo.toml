@@ -10,6 +10,7 @@ name = "zarkey_core"
 
 [dependencies]
 base64.workspace = true
+csv.workspace = true
 git2.workspace = true
 libgit2-sys.workspace = true
 openssl-sys.workspace = true
