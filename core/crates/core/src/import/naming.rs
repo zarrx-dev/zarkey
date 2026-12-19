@@ -4,7 +4,9 @@ use std::collections::HashSet;
 
 use super::ImportItem;
 
-const MAX_PART: usize = 100;
+/// The longest path segment in bytes. File systems allow 255 bytes, and `.gpg` and a
+/// `-2` style number are added after this.
+const MAX_PART_BYTES: usize = 200;
 
 /// The host of a URL without `www.`, lower case. `None` when there is none. Accepts a URL
 /// without a scheme.
@@ -39,7 +41,13 @@ pub fn safe_part(text: &str) -> String {
         flat = flat.replace("..", "_");
     }
     let trimmed = flat.trim_start_matches('.').trim_end_matches(['.', ' ']);
-    trimmed.chars().take(MAX_PART).collect::<String>()
+    // Cap by bytes (file names are limited in bytes, not characters), cutting at a character
+    // boundary, then drop the dots and spaces the cut may have left at the end.
+    let mut end = trimmed.len().min(MAX_PART_BYTES);
+    while !trimmed.is_char_boundary(end) {
+        end -= 1;
+    }
+    trimmed[..end].trim_end_matches(['.', ' ']).to_owned()
 }
 
 /// The entry name for an item: host (or title when the URL has no host), then `/` and the
@@ -127,7 +135,25 @@ mod tests {
         assert_eq!(entry_name(&item("a:b*c?", "", "")), "a_b_c_");
         assert_eq!(entry_name(&item("/abs", "", "")), "_abs");
         let long = entry_name(&item(&"x".repeat(500), "", ""));
-        assert_eq!(long.chars().count(), MAX_PART);
+        assert_eq!(long.len(), MAX_PART_BYTES);
+    }
+
+    #[test]
+    fn long_names_are_capped_by_bytes_at_a_character() {
+        // 3 bytes each: 66 characters is 198 bytes, a 67th would pass 200.
+        let cjk = safe_part(&"名".repeat(100));
+        assert_eq!(cjk, "名".repeat(66));
+        // 4 bytes each: 50 characters is exactly 200 bytes.
+        let emoji = safe_part(&"🔑".repeat(100));
+        assert_eq!(emoji, "🔑".repeat(50));
+        // A cut that ends in dots or spaces drops them.
+        let text = format!("{}. . .tail", "x".repeat(198));
+        assert_eq!(safe_part(&text), "x".repeat(198));
+        // The suffixes added later still fit in 255 bytes with `.gpg`.
+        let mut taken = HashSet::new();
+        make_unique(cjk.clone(), &mut taken);
+        let second = make_unique(cjk, &mut taken);
+        assert!(second.len() + ".gpg".len() <= 255);
     }
 
     #[test]
