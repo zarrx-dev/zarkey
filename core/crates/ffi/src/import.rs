@@ -2,11 +2,15 @@
 //! authenticator app.
 //!
 //! The parsed rows stay inside an [`ImportSession`] in Rust memory; the app only gets counts
-//! and names. Nothing is written until `apply`, which encrypts new entries with public keys
-//! only (no passphrase). Reading the duplicates needs the passphrase, once. The session is
-//! wiped after `apply` or `wipe`.
+//! and names. Scanned one-time codes stay inside a [`CodeCollection`] the same way: the app
+//! gets issuer, account and counts, never the `otpauth://` URI. Nothing is written until
+//! `apply`, which encrypts new entries with public keys only (no passphrase). Reading the
+//! duplicates needs the passphrase, once. The session is wiped after `apply` or `wipe`.
 
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{Arc, Mutex, MutexGuard},
+};
 
 use zarkey_core::{
     Error, Store,
@@ -501,18 +505,20 @@ mod tests {
                 (info.source.as_str(), info.flow.as_str()),
                 (source, "codes")
             );
+            let collection = CodeCollection::new();
             let scan = runtime
-                .block_on(import_open_protected_codes(
-                    core_fixture(name),
-                    "test-password-1".to_owned(),
-                ))
+                .block_on(
+                    collection
+                        .clone()
+                        .add_protected(core_fixture(name), "test-password-1".to_owned()),
+                )
                 .unwrap();
-            assert_eq!((scan.source.as_str(), scan.codes.len()), (source, 3));
+            assert_eq!((scan.source.as_str(), scan.added), (source, 3));
+            assert_eq!(collection.codes().len(), 3);
             let err = runtime
-                .block_on(import_open_protected_codes(
-                    core_fixture(name),
-                    "nope".to_owned(),
-                ))
+                .block_on(
+                    CodeCollection::new().add_protected(core_fixture(name), "nope".to_owned()),
+                )
                 .err()
                 .unwrap();
             assert!(err.to_string().starts_with("wrong-file-password"), "{err}");
@@ -522,80 +528,384 @@ mod tests {
 
     #[test]
     fn a_scanned_code_is_decoded_and_junk_is_refused() {
-        let scan = import_decode_authenticator(
-            b"otpauth://totp/Example:me?secret=JBSWY3DPEHPK3PXP&issuer=Example".to_vec(),
+        let collection = CodeCollection::new();
+        let scan = collection
+            .add(b"otpauth://totp/Example:me?secret=JBSWY3DPEHPK3PXP&issuer=Example".to_vec())
+            .unwrap();
+        assert_eq!(scan.source, "a QR code");
+        assert_eq!(collection.codes()[0].kind, "totp");
+        let err = collection.add(b"hello".to_vec()).unwrap_err();
+        assert!(err.to_string().starts_with("unrecognised-format"), "{err}");
+    }
+
+    /// A Google Authenticator transfer URI with two accounts, as part `index` of 2.
+    fn transfer_part(index: u8, name: &str) -> Vec<u8> {
+        // Protobuf: one otp_parameters (secret "Hello!\xDE\xAD\xBE\xEF", name, TOTP), then
+        // version 1, batch_size 2, batch_index, batch_id 7.
+        let mut params = vec![0x0A, 0x0A];
+        params.extend_from_slice(b"Hello!\xDE\xAD\xBE\xEF");
+        params.extend([0x12, u8::try_from(name.len()).unwrap()]);
+        params.extend_from_slice(name.as_bytes());
+        params.extend([0x28, 0x01, 0x30, 0x02]);
+        let mut payload = vec![0x0A, u8::try_from(params.len()).unwrap()];
+        payload.extend(params);
+        payload.extend([0x10, 0x01, 0x18, 0x02, 0x20, index, 0x28, 0x07]);
+        const ALPHABET: &[u8; 64] =
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        // URL-safe base64 without padding.
+        let mut data = String::new();
+        for chunk in payload.chunks(3) {
+            let n = chunk
+                .iter()
+                .enumerate()
+                .fold(0u32, |acc, (i, b)| acc | (u32::from(*b) << (16 - 8 * i)));
+            for i in 0..=chunk.len() {
+                data.push(char::from(ALPHABET[((n >> (18 - 6 * i)) & 63) as usize]));
+            }
+        }
+        format!("otpauth-migration://offline?data={data}").into_bytes()
+    }
+
+    #[test]
+    fn a_collection_counts_scans_and_repeats_and_keeps_the_secrets() {
+        let key = keys::generate_key("Own <own@zarkey.test>", PASS).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("store");
+        let store = Store::create(
+            &root,
+            &[Recipient {
+                fingerprint: key.fingerprint.clone(),
+                public_key: key.public_key.clone(),
+            }],
+            None,
         )
         .unwrap();
-        assert_eq!(scan.source, "a QR code");
-        assert_eq!(scan.codes[0].kind, "totp");
-        let err = import_decode_authenticator(b"hello".to_vec()).unwrap_err();
-        assert!(err.to_string().starts_with("unrecognised-format"), "{err}");
+        let dest = root.display().to_string();
+        let collection = CodeCollection::new();
+
+        let qr = b"otpauth://totp/Example:me?secret=JBSWY3DPEHPK3PXP&issuer=Example".to_vec();
+        let first = collection.add(qr.clone()).unwrap();
+        assert_eq!((first.outcome, first.added), (ScanOutcome::Added, 1));
+        assert_eq!(first.state.codes, 1);
+        // The same QR code again adds nothing.
+        let again = collection.add(qr).unwrap();
+        assert_eq!((again.outcome, again.added), (ScanOutcome::Repeat, 0));
+        assert_eq!(again.state.codes, 1);
+
+        // A transfer part counts once; the same part again is a repeat.
+        let part = collection.add(transfer_part(0, "Acme:bob")).unwrap();
+        assert_eq!(part.outcome, ScanOutcome::Added);
+        let progress = part.state.batch.unwrap();
+        assert_eq!((progress.scanned, progress.size), (1, 2));
+        assert_eq!(part.state.codes, 2);
+        let repeat = collection.add(transfer_part(0, "Acme:bob")).unwrap();
+        assert_eq!(repeat.outcome, ScanOutcome::Repeat);
+        assert_eq!(repeat.state.codes, 2);
+        let second = collection.add(transfer_part(1, "Other:amy")).unwrap();
+        assert_eq!(second.state.batch.unwrap().scanned, 2);
+        assert_eq!(collection.state().codes, 3);
+        assert_eq!(collection.source(), "Google Authenticator");
+
+        // Match, then write the codes through a session built from the collection.
+        let targets = collection.match_store(dest.clone()).unwrap();
+        assert_eq!(targets.len(), 3);
+        assert!(
+            collection
+                .session(dest.clone(), vec!["a/b".to_owned()])
+                .is_err()
+        );
+        let session = collection
+            .session(
+                dest.clone(),
+                vec![
+                    "example.com/me".into(),
+                    "acme/bob".into(),
+                    "other/amy".into(),
+                ],
+            )
+            .unwrap();
+        assert_eq!(session.preview().total, 3);
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let outcome = runtime
+            .block_on(session.apply(dest, key.public_key.clone(), vec![key.fingerprint.clone()]))
+            .unwrap();
+        assert_eq!(outcome.added, 3);
+        let ring = {
+            let mut ring = zarkey_core::Keyring::new();
+            store.load_public_keys(&mut ring).unwrap();
+            ring.set_secret_key(key.secret_key.as_bytes()).unwrap();
+            ring
+        };
+        let text = store
+            .read("example.com/me", &ring, PASS)
+            .unwrap()
+            .serialize()
+            .to_string();
+        assert!(
+            text.contains("otpauth://totp/Example:me?secret=JBSWY3DPEHPK3PXP"),
+            "{text}"
+        );
+
+        collection.wipe();
+        assert_eq!(collection.state().codes, 0);
+        assert!(collection.codes().is_empty());
     }
 }
 
-/// A one-time code from an authenticator app.
+/// A one-time code as the app lists it: no secret.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct AuthCodeView {
     pub issuer: String,
     pub account: String,
-    /// The `otpauth://` URI, with the secret.
-    pub uri: String,
     /// `totp` or `hotp`.
     pub kind: String,
 }
 
-/// Which part of a Google Authenticator transfer a QR code is. A QR code with the same `id`
-/// and `index` as an earlier scan is a repeat.
+/// The latest Google Authenticator transfer: its QR codes scanned so far and how many it has.
 #[derive(Debug, Clone, uniffi::Record)]
-pub struct TransferBatch {
-    /// From 0.
-    pub index: i32,
-    pub size: i32,
-    pub id: i32,
+pub struct TransferProgress {
+    pub scanned: u32,
+    pub size: u32,
 }
 
+/// The codes collected so far.
 #[derive(Debug, Clone, uniffi::Record)]
-pub struct AuthenticatorScan {
-    /// `Google Authenticator`, `Aegis`, `2FAS` or `a QR code`.
-    pub source: String,
-    pub codes: Vec<AuthCodeView>,
-    pub batch: Option<TransferBatch>,
+pub struct CollectionState {
+    pub codes: u32,
     /// Entries left out: types this app cannot use, and unreadable secrets.
     pub skipped: u32,
+    pub batch: Option<TransferProgress>,
 }
 
-/// Decode a scanned QR string (as UTF-8 bytes) or the bytes of an Aegis or 2FAS export file:
-/// a Google Authenticator transfer, an `otpauth://` URI, or a plain JSON export. An encrypted
-/// export with a password fails with the kind `encrypted-export` (ask for the password and
-/// use `import_open_protected_codes`); anything else unknown with `unrecognised-format`.
+/// What adding a scan or a file did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ScanOutcome {
+    /// New codes (or a new transfer part) were added.
+    Added,
+    /// Nothing new: the same QR code or the same codes again.
+    Repeat,
+    /// A readable scan that holds no codes.
+    Invalid,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ScanSummary {
+    pub outcome: ScanOutcome,
+    /// `Google Authenticator`, `Aegis`, `2FAS` or `a QR code`.
+    pub source: String,
+    /// New codes this scan added.
+    pub added: u32,
+    /// The collection after the scan.
+    pub state: CollectionState,
+}
+
+/// A code held in the collection.
+struct Held {
+    code: AuthCode,
+    /// Added from a plain `otpauth://` URI or file, so a second copy is a repeat. Codes of a
+    /// transfer are deduplicated by their QR part instead.
+    plain: bool,
+}
+
+#[derive(Default)]
+struct Collected {
+    held: Vec<Held>,
+    /// Transfer parts scanned: (transfer id, part index).
+    parts_seen: HashSet<(i32, i32)>,
+    /// Per transfer id: parts scanned and the number of parts.
+    transfers: HashMap<i32, (u32, i32)>,
+    latest_transfer: Option<i32>,
+    source: String,
+    skipped: usize,
+}
+
+impl Collected {
+    fn state(&self) -> CollectionState {
+        let batch = self
+            .latest_transfer
+            .and_then(|id| self.transfers.get(&id))
+            .map(|(scanned, size)| TransferProgress {
+                scanned: *scanned,
+                size: u32::try_from(*size).unwrap_or(0),
+            });
+        CollectionState {
+            codes: count(self.held.len()),
+            skipped: count(self.skipped),
+            batch,
+        }
+    }
+
+    /// Add what a scan or an export file holds; a repeat adds nothing.
+    fn merge(&mut self, parsed: AuthImport) -> ScanSummary {
+        let source = parsed.source.name().to_owned();
+        let summary = |this: &Collected, outcome, added| ScanSummary {
+            outcome,
+            source: source.clone(),
+            added,
+            state: this.state(),
+        };
+        let (fresh, plain): (Vec<AuthCode>, bool) = if let Some(part) = parsed.batch {
+            if !self.parts_seen.insert((part.id, part.index)) {
+                return summary(self, ScanOutcome::Repeat, 0);
+            }
+            let entry = self.transfers.entry(part.id).or_insert((0, part.size));
+            entry.0 += 1;
+            self.latest_transfer = Some(part.id);
+            (parsed.codes, false)
+        } else {
+            if parsed.codes.is_empty() {
+                return summary(self, ScanOutcome::Invalid, 0);
+            }
+            let fresh: Vec<AuthCode> = parsed
+                .codes
+                .into_iter()
+                .filter(|c| !self.held.iter().any(|h| h.plain && h.code.uri == c.uri))
+                .collect();
+            if fresh.is_empty() {
+                return summary(self, ScanOutcome::Repeat, 0);
+            }
+            (fresh, true)
+        };
+        let added = count(fresh.len());
+        self.held
+            .extend(fresh.into_iter().map(|code| Held { code, plain }));
+        self.skipped += parsed.skipped;
+        if self.source.is_empty() || source != "a QR code" {
+            self.source.clone_from(&source);
+        }
+        summary(self, ScanOutcome::Added, added)
+    }
+}
+
+/// The one-time codes collected from scanned QR codes or an export file. The `otpauth://`
+/// URIs (with the secrets) stay in Rust memory; the app lists issuer and account only.
+#[derive(uniffi::Object)]
+pub struct CodeCollection {
+    inner: Mutex<Collected>,
+}
+
+impl CodeCollection {
+    fn lock(&self) -> MutexGuard<'_, Collected> {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
 #[uniffi::export]
-pub fn import_decode_authenticator(data: Vec<u8>) -> FfiResult<AuthenticatorScan> {
-    let data = Zeroizing::new(data);
-    Ok(scan_of(otp_sources::parse(&data)?))
-}
+impl CodeCollection {
+    #[uniffi::constructor]
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> Arc<CodeCollection> {
+        Arc::new(CodeCollection {
+            inner: Mutex::new(Collected::default()),
+        })
+    }
 
-fn scan_of(parsed: AuthImport) -> AuthenticatorScan {
-    AuthenticatorScan {
-        source: parsed.source.name().to_owned(),
-        codes: parsed
-            .codes
+    /// Add a scanned QR string (as UTF-8 bytes) or the bytes of an Aegis or 2FAS export file:
+    /// a Google Authenticator transfer, an `otpauth://` URI, or a plain JSON export. The same
+    /// QR code (or the same codes) again adds nothing. An encrypted export with a password
+    /// fails with the kind `encrypted-export` (ask for the password and use
+    /// `add_protected`); anything else unknown with `unrecognised-format`.
+    pub fn add(&self, data: Vec<u8>) -> FfiResult<ScanSummary> {
+        let data = Zeroizing::new(data);
+        let parsed = otp_sources::parse(&data)?;
+        Ok(self.lock().merge(parsed))
+    }
+
+    /// The codes so far, without their secrets.
+    pub fn state(&self) -> CollectionState {
+        self.lock().state()
+    }
+
+    /// The name of the source for the session and the commit message: the file's app, or
+    /// `a QR code`. Empty before anything was added.
+    pub fn source(&self) -> String {
+        self.lock().source.clone()
+    }
+
+    /// Every code, in the order they were added.
+    pub fn codes(&self) -> Vec<AuthCodeView> {
+        self.lock()
+            .held
             .iter()
-            .map(|c| AuthCodeView {
-                issuer: c.issuer.clone(),
-                account: c.account.clone(),
-                uri: c.uri.to_string(),
-                kind: match c.kind {
+            .map(|h| AuthCodeView {
+                issuer: h.code.issuer.clone(),
+                account: h.code.account.clone(),
+                kind: match h.code.kind {
                     CodeKind::Totp => "totp".to_owned(),
                     CodeKind::Hotp => "hotp".to_owned(),
                 },
             })
-            .collect(),
-        batch: parsed.batch.map(|b| TransferBatch {
-            index: b.index,
-            size: b.size,
-            id: b.id,
-        }),
-        skipped: count(parsed.skipped),
+            .collect()
+    }
+
+    /// Match each code to the store's logins (issuer against the site, account against the
+    /// username). The result has one target per code, in the same order as `codes`.
+    pub fn match_store(&self, dest_dir: String) -> FfiResult<Vec<CodeTarget>> {
+        let names = Store::open(&dest_dir)?.list()?;
+        let codes: Vec<AuthCode> = self.lock().held.iter().map(|h| h.code.clone()).collect();
+        Ok(core_match_codes(&codes, &names)
+            .into_iter()
+            .map(|m| match m {
+                CodeMatch::Attach(entry) => CodeTarget::Attach { entry },
+                CodeMatch::NewEntry(entry) => CodeTarget::NewEntry { entry },
+                CodeMatch::Choose(candidates) => CodeTarget::Choose { candidates },
+            })
+            .collect())
+    }
+
+    /// Make an import session from the matched codes. `entries` has, for each code (same
+    /// order as `codes`), the name of the entry it goes to: an existing login (the code is
+    /// added to it) or a new name (a codes-only entry). A name that is used twice is written
+    /// once. The session then goes through `resolve_duplicates` and `apply` like a CSV
+    /// import: a login that already has a different code is a conflict. The collection stays
+    /// as it is; wipe it when the import is over.
+    pub fn session(&self, dest_dir: String, entries: Vec<String>) -> FfiResult<Arc<ImportSession>> {
+        let store = Store::open(&dest_dir)?;
+        let existing = store.list()?;
+        let collected = self.lock();
+        if entries.len() != collected.held.len() {
+            return Err(Error::InvalidInput("one entry name per code".to_owned()).into());
+        }
+        let mut named = Vec::with_capacity(entries.len());
+        for (held, entry) in collected.held.iter().zip(entries) {
+            let code = &held.code;
+            let mut item = if store.exists(&entry)? {
+                ImportItem::new("", "", "", "")
+            } else {
+                ImportItem::new(&code.issuer, "", &code.account, "")
+            };
+            item.otp_uri = Some(code.uri.clone());
+            named.push((entry, item));
+        }
+        Ok(ImportSession::new(Batch::with_names(
+            &collected.source,
+            named,
+            &existing,
+        )))
+    }
+
+    /// Drop every code and what was scanned (the secrets are zeroized).
+    pub fn wipe(&self) {
+        *self.lock() = Collected::default();
+    }
+}
+
+#[uniffi::export(async_runtime = "tokio")]
+impl CodeCollection {
+    /// Open a protected Aegis or 2FAS export (`flow` = `codes`) with its password and add its
+    /// codes, as `add` does for the plain file. Errors as for `import_open_protected_passwords`.
+    /// Key derivation runs off the caller's thread.
+    pub async fn add_protected(
+        self: Arc<Self>,
+        data: Vec<u8>,
+        password: String,
+    ) -> FfiResult<ScanSummary> {
+        let data = Zeroizing::new(data);
+        let password = Zeroizing::new(password);
+        let parsed = blocking(move || protected::open_codes(&data, &password)).await?;
+        Ok(self.lock().merge(parsed))
     }
 }
 
@@ -605,7 +915,7 @@ pub struct ProtectedFile {
     /// `Proton Pass`, `Aegis` or `2FAS`.
     pub source: String,
     /// `passwords` (open it with `import_open_protected_passwords`, then continue like a CSV
-    /// import) or `codes` (open it with `import_open_protected_codes`, then continue like an
+    /// import) or `codes` (open it with `CodeCollection::add_protected`, then continue like an
     /// authenticator import).
     pub flow: String,
 }
@@ -654,21 +964,6 @@ pub async fn import_open_protected_passwords(
     proton_session(&dest_dir, parsed)
 }
 
-/// Open a protected Aegis or 2FAS export (`flow` = `codes`) with its password. The result is
-/// the same as `import_decode_authenticator` gives for the plain file. Errors as for
-/// `import_open_protected_passwords`. Key derivation runs off the caller's thread.
-#[uniffi::export(async_runtime = "tokio")]
-pub async fn import_open_protected_codes(
-    data: Vec<u8>,
-    password: String,
-) -> FfiResult<AuthenticatorScan> {
-    let data = Zeroizing::new(data);
-    let password = Zeroizing::new(password);
-    Ok(scan_of(
-        blocking(move || protected::open_codes(&data, &password)).await?,
-    ))
-}
-
 /// Parse a Proton Pass export that has no password (its zip, or the `data.json` inside).
 /// Fails with `encrypted-export` when the export has a password (see
 /// `import_detect_protected`) and `unrecognised-format` for any other file.
@@ -687,72 +982,4 @@ pub enum CodeTarget {
     NewEntry { entry: String },
     /// Several logins fit; the person picks one, or a separate entry.
     Choose { candidates: Vec<String> },
-}
-
-/// Match each code to the store's logins (issuer against the site, account against the
-/// username). The result has one target per code, in the same order.
-#[uniffi::export]
-pub fn import_match_codes(
-    dest_dir: String,
-    codes: Vec<AuthCodeView>,
-) -> FfiResult<Vec<CodeTarget>> {
-    let names = Store::open(&dest_dir)?.list()?;
-    let codes: Vec<AuthCode> = codes
-        .into_iter()
-        .map(|c| AuthCode {
-            issuer: c.issuer,
-            account: c.account,
-            uri: Zeroizing::new(c.uri),
-            kind: if c.kind == "hotp" {
-                CodeKind::Hotp
-            } else {
-                CodeKind::Totp
-            },
-        })
-        .collect();
-    Ok(core_match_codes(&codes, &names)
-        .into_iter()
-        .map(|m| match m {
-            CodeMatch::Attach(entry) => CodeTarget::Attach { entry },
-            CodeMatch::NewEntry(entry) => CodeTarget::NewEntry { entry },
-            CodeMatch::Choose(candidates) => CodeTarget::Choose { candidates },
-        })
-        .collect())
-}
-
-/// A code and the entry it goes to, after matching and the person's picks.
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct CodeAssignment {
-    /// An existing login (the code is added to it) or a new name (a codes-only entry).
-    pub entry: String,
-    pub issuer: String,
-    pub account: String,
-    pub uri: String,
-}
-
-/// Make an import session from matched codes. `source` is the name from
-/// `AuthenticatorScan`. A name that is used twice is written once. The session then goes
-/// through `resolve_duplicates` and `apply` like a CSV import: a login that already has a
-/// different code is a conflict.
-#[uniffi::export]
-pub fn import_session_for_codes(
-    dest_dir: String,
-    source: String,
-    assignments: Vec<CodeAssignment>,
-) -> FfiResult<Arc<ImportSession>> {
-    let store = Store::open(&dest_dir)?;
-    let existing = store.list()?;
-    let mut named = Vec::with_capacity(assignments.len());
-    for a in assignments {
-        let mut item = if store.exists(&a.entry)? {
-            ImportItem::new("", "", "", "")
-        } else {
-            ImportItem::new(&a.issuer, "", &a.account, "")
-        };
-        item.otp_uri = Some(Zeroizing::new(a.uri));
-        named.push((a.entry, item));
-    }
-    Ok(ImportSession::new(Batch::with_names(
-        &source, named, &existing,
-    )))
 }

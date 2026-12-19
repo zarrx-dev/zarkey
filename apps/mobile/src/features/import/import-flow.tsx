@@ -1,7 +1,7 @@
 import {
   type AuthCodeView,
-  type AuthenticatorScan,
-  type CodeAssignment,
+  CodeCollection,
+  type CodeCollectionLike,
   type CodeTarget,
   CodeTarget_Tags,
   type DuplicateReport,
@@ -10,14 +10,12 @@ import {
   type ImportOutcome,
   type ImportPreview,
   type ImportSessionLike,
-  importDecodeAuthenticator,
   importDetectProtected,
-  importMatchCodes,
-  importOpenProtectedCodes,
   importOpenProtectedPasswords,
   importParseCsv,
   importParseProton,
-  importSessionForCodes,
+  ScanOutcome,
+  type ScanSummary,
 } from "@zarkey/native";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
@@ -254,12 +252,9 @@ export function ImportProvider({ children }: { children: ReactNode }) {
   const [picks, setPicks] = useState<ReadonlyMap<number, string | null>>(
     new Map(),
   );
-  const codes = useRef<AuthCodeView[]>([]);
-  const seen = useRef(new Set<string>());
-  const transfers = useRef(new Map<number, { parts: number; size: number }>());
-  const latestTransfer = useRef<number | null>(null);
-  const source = useRef("");
-  const skippedCodes = useRef(0);
+  // The scanned codes and their secrets stay in Rust; the app lists issuer and account only.
+  const collection = useRef<CodeCollectionLike | null>(null);
+  const codeViews = useRef<AuthCodeView[]>([]);
   const protectedBytes = useRef<ArrayBuffer | null>(null);
   const protectedRef = useRef<ProtectedPending | null>(null);
   const [pendingFile, setPendingFile] = useState<ProtectedPending | null>(null);
@@ -287,12 +282,9 @@ export function ImportProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const clearScan = useCallback(() => {
-    codes.current = [];
-    seen.current.clear();
-    transfers.current.clear();
-    latestTransfer.current = null;
-    source.current = "";
-    skippedCodes.current = 0;
+    collection.current?.wipe();
+    collection.current = null;
+    codeViews.current = [];
     setScan(EMPTY_SCAN);
     setTargets(null);
     setPicks(new Map());
@@ -317,64 +309,50 @@ export function ImportProvider({ children }: { children: ReactNode }) {
       parsed.current = null;
       protectedBytes.current = null;
       protectedRef.current = null;
-      codes.current = [];
-      seen.current.clear();
+      collection.current?.wipe();
+      collection.current = null;
     },
     [],
   );
 
-  /** Add what a scan or an export file holds; a repeat adds nothing. */
-  const collect = useCallback((result: AuthenticatorScan): ScanResult => {
-    const transfer = result.batch;
-    let fresh: AuthCodeView[];
-    if (transfer) {
-      const key = `b:${transfer.id}:${transfer.index}`;
-      if (seen.current.has(key)) return "repeat";
-      seen.current.add(key);
-      const entry = transfers.current.get(transfer.id) ?? {
-        parts: 0,
-        size: transfer.size,
-      };
-      entry.parts += 1;
-      transfers.current.set(transfer.id, entry);
-      latestTransfer.current = transfer.id;
-      fresh = result.codes;
-    } else {
-      fresh = result.codes.filter((c) => !seen.current.has(`u:${c.uri}`));
-      if (result.codes.length === 0) return "invalid";
-      if (fresh.length === 0) return "repeat";
-      for (const c of fresh) seen.current.add(`u:${c.uri}`);
-    }
-    codes.current = [...codes.current, ...fresh];
-    skippedCodes.current += result.skipped;
-    if (!source.current || result.source !== "a QR code") {
-      source.current = result.source;
-    }
-    const latest =
-      latestTransfer.current === null
-        ? undefined
-        : transfers.current.get(latestTransfer.current);
+  /** Show what a scan or an export file did to the collection; a repeat adds nothing. */
+  const show = useCallback((result: ScanSummary): ScanResult => {
+    if (result.outcome === ScanOutcome.Repeat) return "repeat";
+    if (result.outcome === ScanOutcome.Invalid) return "invalid";
     setScan({
-      codes: codes.current.length,
-      skipped: skippedCodes.current,
-      batch: latest ? { scanned: latest.parts, size: latest.size } : null,
+      codes: result.state.codes,
+      skipped: result.state.skipped,
+      batch: result.state.batch ?? null,
     });
     return "added";
   }, []);
 
   const addScan = useCallback(
     (text: string): ScanResult => {
-      let result: AuthenticatorScan;
+      const target = collection.current ?? new CodeCollection();
+      collection.current = target;
       try {
-        result = importDecodeAuthenticator(
-          new TextEncoder().encode(text).buffer as ArrayBuffer,
+        return show(
+          target.add(new TextEncoder().encode(text).buffer as ArrayBuffer),
         );
       } catch {
         return "invalid";
       }
-      return collect(result);
     },
-    [collect],
+    [show],
+  );
+
+  /** Start a new collection from `fresh` after an export file, once it held codes. */
+  const adopt = useCallback(
+    (fresh: CodeCollectionLike, result: ScanSummary): boolean => {
+      if (show(result) !== "added") {
+        fresh.wipe();
+        return false;
+      }
+      collection.current = fresh;
+      return true;
+    },
+    [show],
   );
 
   /** Start over with a protected file: its bytes wait in memory for the password. */
@@ -407,6 +385,7 @@ export function ImportProvider({ children }: { children: ReactNode }) {
       const bytes = protectedBytes.current;
       const info = protectedRef.current;
       if (!bytes || !info) return "failed";
+      const fresh = new CodeCollection();
       try {
         if (info.flow === "passwords") {
           const next = await importOpenProtectedPasswords(
@@ -422,14 +401,15 @@ export function ImportProvider({ children }: { children: ReactNode }) {
           discardPending();
           return "passwords";
         }
-        const result = await importOpenProtectedCodes(bytes, password);
+        const result = await fresh.addProtected(bytes, password);
         clearSession();
         clearScan();
-        if (collect(result) !== "added") return "unrecognised";
+        if (!adopt(fresh, result)) return "unrecognised";
         setKind("codes");
         discardPending();
         return "codes";
       } catch (error) {
+        fresh.wipe();
         if (FfiError.instanceOf(error)) {
           if (error.inner.kind === "wrong-file-password") {
             return "wrong-password";
@@ -441,7 +421,7 @@ export function ImportProvider({ children }: { children: ReactNode }) {
         return "failed";
       }
     },
-    [clearSession, clearScan, collect, discardPending],
+    [clearSession, clearScan, adopt, discardPending],
   );
 
   const chooseAuthenticatorFile = useCallback(async (): Promise<PickResult> => {
@@ -463,9 +443,16 @@ export function ImportProvider({ children }: { children: ReactNode }) {
         holdProtected(protectedFile, bytes, asset, "codes");
         return { kind: "protected" };
       }
-      const result = importDecodeAuthenticator(bytes);
+      const fresh = new CodeCollection();
+      let result: ScanSummary;
+      try {
+        result = fresh.add(bytes);
+      } catch (error) {
+        fresh.wipe();
+        throw error;
+      }
       reset();
-      if (collect(result) !== "added") {
+      if (!adopt(fresh, result)) {
         return { kind: "failed", text: "No codes in the file" };
       }
       setKind("codes");
@@ -476,11 +463,14 @@ export function ImportProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       return { kind: "failed", text: authenticatorFailureText(error) };
     }
-  }, [collect, reset, holdProtected]);
+  }, [adopt, reset, holdProtected]);
 
   const matchCollected = useCallback((): boolean => {
+    const current = collection.current;
+    if (!current) return false;
     try {
-      setTargets(importMatchCodes(appPaths.store, codes.current));
+      setTargets(current.matchStore(appPaths.store));
+      codeViews.current = current.codes();
       setPicks(new Map());
       return true;
     } catch {
@@ -498,7 +488,7 @@ export function ImportProvider({ children }: { children: ReactNode }) {
     let fresh = 0;
     const rows: ChooseRow[] = [];
     targets.forEach((target, index) => {
-      const code = codes.current[index];
+      const code = codeViews.current[index];
       if (target.tag === CodeTarget_Tags.Attach) attached += 1;
       else if (target.tag === CodeTarget_Tags.NewEntry) fresh += 1;
       else if (code) {
@@ -519,16 +509,17 @@ export function ImportProvider({ children }: { children: ReactNode }) {
   }, [targets, picks]);
 
   const buildCodesSession = useCallback((): boolean => {
-    if (!targets) return false;
+    const current = collection.current;
+    if (!targets || !current) return false;
     const taken = new Set(entryPaths.map((e) => e.path.toLowerCase()));
     for (const target of targets) {
       if (target.tag === CodeTarget_Tags.NewEntry) {
         taken.add(target.inner.entry.toLowerCase());
       }
     }
-    const assignments: CodeAssignment[] = [];
+    const entries: string[] = [];
     for (const [index, target] of targets.entries()) {
-      const code = codes.current[index];
+      const code = codeViews.current[index];
       if (!code) return false;
       let entry: string;
       if (target.tag === CodeTarget_Tags.Choose) {
@@ -542,19 +533,10 @@ export function ImportProvider({ children }: { children: ReactNode }) {
           taken.add(entry.toLowerCase());
         } else entry = pick;
       } else entry = target.inner.entry;
-      assignments.push({
-        entry,
-        issuer: code.issuer,
-        account: code.account,
-        uri: code.uri,
-      });
+      entries.push(entry);
     }
     try {
-      const next = importSessionForCodes(
-        appPaths.store,
-        source.current,
-        assignments,
-      );
+      const next = current.session(appPaths.store, entries);
       clearSession();
       parsed.current = next;
       setPreview(next.preview());
