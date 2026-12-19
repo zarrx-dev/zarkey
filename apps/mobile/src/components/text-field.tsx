@@ -6,6 +6,7 @@ import {
   type TextInputProps,
   View,
 } from "react-native";
+import { useSession } from "../lib/session";
 import { mono, sans, type Theme, useStyles, useTheme } from "../theme";
 import { Icon, type IconName } from "./icon";
 import { IconButton } from "./icon-button";
@@ -37,9 +38,11 @@ export function TextField({
   grow,
   onFocus,
   onBlur,
+  onChangeText,
   ...input
 }: TextFieldProps) {
   const { colors } = useTheme();
+  const { noteActivity } = useSession();
   const styles = useStyles(makeStyles);
   const [focused, setFocused] = useState(false);
 
@@ -68,6 +71,10 @@ export function TextField({
             placeholderTextColor={colors.onSurfaceVariant}
             cursorColor={colors.primary}
             selectionColor={colors.primaryContainer}
+            onChangeText={(text) => {
+              noteActivity();
+              onChangeText?.(text);
+            }}
             onFocus={(event) => {
               setFocused(true);
               onFocus?.(event);

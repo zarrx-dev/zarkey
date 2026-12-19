@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useSession } from "../lib/session";
 import { sans, type Theme, useStyles, useTheme } from "../theme";
 import { Icon } from "./icon";
 import { IconButton } from "./icon-button";
@@ -22,6 +23,7 @@ export function SearchBar({
 }: SearchBarProps) {
   const { colors } = useTheme();
   const styles = useStyles(makeStyles);
+  const { noteActivity } = useSession();
 
   if (onChangeText) {
     return (
@@ -32,7 +34,10 @@ export function SearchBar({
           autoComplete="off"
           style={styles.input}
           value={value}
-          onChangeText={onChangeText}
+          onChangeText={(text) => {
+            noteActivity();
+            onChangeText(text);
+          }}
           placeholder={placeholder}
           placeholderTextColor={colors.onSurfaceVariant}
           cursorColor={colors.primary}
