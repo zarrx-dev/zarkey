@@ -13,13 +13,15 @@ pub enum Status {
     Duplicate,
 }
 
-/// Sort names into new ones and duplicates of `existing` entry names.
+/// Sort names into new ones and duplicates of `existing` entry names. Names are compared in
+/// lower case, so `Example.com/me` and `example.com/me` are the same entry on a disk that
+/// ignores case.
 pub fn classify(names: &[String], existing: &[String]) -> Vec<Status> {
-    let existing: HashSet<&str> = existing.iter().map(String::as_str).collect();
+    let existing: HashSet<String> = existing.iter().map(|n| n.to_lowercase()).collect();
     names
         .iter()
         .map(|n| {
-            if existing.contains(n.as_str()) {
+            if existing.contains(&n.to_lowercase()) {
                 Status::Duplicate
             } else {
                 Status::New
@@ -238,6 +240,16 @@ mod tests {
         assert_eq!(
             classify(&names, &existing),
             [Status::New, Status::Duplicate]
+        );
+    }
+
+    #[test]
+    fn classify_ignores_case() {
+        let names = ["Example.com/Me".to_owned(), "other/x".to_owned()];
+        let existing = ["example.com/me".to_owned()];
+        assert_eq!(
+            classify(&names, &existing),
+            [Status::Duplicate, Status::New]
         );
     }
 
