@@ -6,12 +6,14 @@ import { PLAY_STORE_URL } from "../lib/site";
 interface Props {
   class?: string;
   loading?: "eager" | "lazy";
+  /** Where the badge sits, for the store click count: "hero", "cta", "footer". */
+  place?: string;
 }
 
-const { class: className, loading = "lazy" } = Astro.props;
+const { class: className, loading = "lazy", place = "other" } = Astro.props;
 ---
 
-<a class:list={["dot-play", className]} href={PLAY_STORE_URL} target="_blank" rel="noopener">
+<a class:list={["dot-play", className]} href={PLAY_STORE_URL} target="_blank" rel="noopener" data-place={place}>
   <Image
     src={badge}
     alt="Get it on Google Play"

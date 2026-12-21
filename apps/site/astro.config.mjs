@@ -3,6 +3,13 @@ import starlight from "@astrojs/starlight";
 import { defineConfig } from "astro/config";
 import { cloudflareHeaders } from "./scripts/cloudflare-headers.mjs";
 import { markdownTables } from "./scripts/markdown-tables.mjs";
+import {
+  ANALYTICS_DOMAIN,
+  ANALYTICS_HELPER_URL,
+  ANALYTICS_HOST_URL,
+  ANALYTICS_SCRIPT_URL,
+  ANALYTICS_WEBSITE_ID,
+} from "./src/lib/site.ts";
 
 const GITHUB_URL = "https://github.com/zarrx-dev/zarkey";
 
@@ -100,6 +107,19 @@ export default defineConfig({
         },
         { tag: "link", attrs: { rel: "manifest", href: "/site.webmanifest" } },
         { tag: "meta", attrs: { name: "theme-color", content: "#0f2a2e" } },
+        // Cookie-free analytics: the helper first, then the tracker.
+        { tag: "script", attrs: { defer: true, src: ANALYTICS_HELPER_URL } },
+        {
+          tag: "script",
+          attrs: {
+            defer: true,
+            src: ANALYTICS_SCRIPT_URL,
+            "data-website-id": ANALYTICS_WEBSITE_ID,
+            "data-host-url": ANALYTICS_HOST_URL,
+            "data-domains": ANALYTICS_DOMAIN,
+            "data-before-send": "zkScrub",
+          },
+        },
       ],
       sidebar: [
         {

@@ -97,8 +97,8 @@ const questions = [
             </div>
             <div class="home-links" data-dot-clear>
               <div class="home-badges">
-                <PlayBadge loading="eager" />
-                <ChromeBadge loading="eager" />
+                <PlayBadge loading="eager" place="hero" />
+                <ChromeBadge loading="eager" place="hero" />
               </div>
               <a class="dot-link" href="/docs">Read the docs<Icon name="arrow" /></a>
               <a class="dot-link" href="/try">Try it in your browser<Icon name="arrow" /></a>
@@ -312,8 +312,8 @@ const questions = [
         <DotField seed={9} density={1.15} />
         <h2 class="dot-h2" id="home-cta" data-dot-clear>Get Zarkey on Android and Chrome</h2>
         <div class="home-cta__act" data-dot-clear>
-          <PlayBadge />
-          <ChromeBadge />
+          <PlayBadge place="cta" />
+          <ChromeBadge place="cta" />
           <a class="dot-btn dot-btn--ghost" href="/docs">Read the docs</a>
           <a class="dot-btn dot-btn--ghost" href="/try">Try it in your browser</a>
           <a class="dot-btn dot-btn--ghost" href={GITHUB_URL} target="_blank" rel="noopener">View on GitHub</a>

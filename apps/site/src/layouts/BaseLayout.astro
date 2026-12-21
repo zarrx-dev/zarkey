@@ -2,6 +2,11 @@
 import fontUrl from "../assets/fonts/schibsted-grotesk-wght.woff2?url";
 import { ogImagePath } from "../lib/pages";
 import {
+  ANALYTICS_DOMAIN,
+  ANALYTICS_HELPER_URL,
+  ANALYTICS_HOST_URL,
+  ANALYTICS_SCRIPT_URL,
+  ANALYTICS_WEBSITE_ID,
   absoluteUrl,
   GITHUB_URL,
   SITE_NAME,
@@ -114,6 +119,14 @@ const jsonLdText = JSON.stringify({
 
     <script type="application/ld+json" set:html={jsonLdText} />
     <slot name="head" />
+    <script defer src={ANALYTICS_HELPER_URL}></script>
+    <script
+      defer
+      src={ANALYTICS_SCRIPT_URL}
+      data-website-id={ANALYTICS_WEBSITE_ID}
+      data-host-url={ANALYTICS_HOST_URL}
+      data-domains={ANALYTICS_DOMAIN}
+      data-before-send="zkScrub"></script>
   </head>
   <body>
     {skipLink && <a class="skip-link" href="#main">Skip to content</a>}

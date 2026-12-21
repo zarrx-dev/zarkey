@@ -10,6 +10,13 @@ export const PLAY_STORE_URL =
   "https://play.google.com/store/apps/details?id=com.zarrx.zarkey";
 export const CHROME_STORE_URL =
   "https://chromewebstore.google.com/detail/zarkey/fnjjlnbgbbpfpedikefkcmogidpeknbj";
+
+/** Cookie-free Umami analytics, served through this site's own /u route (see public/_worker.js). */
+export const ANALYTICS_WEBSITE_ID = "e7928bfa-e34d-45eb-b8f3-6423a2dbc322";
+export const ANALYTICS_SCRIPT_URL = "/u/script.js";
+export const ANALYTICS_HOST_URL = "/u";
+export const ANALYTICS_HELPER_URL = "/zk-analytics.js";
+export const ANALYTICS_DOMAIN = "zarkey.zarrx.com";
 export const GITHUB_ISSUES_URL = `${GITHUB_URL}/issues`;
 export const SUPPORT_EMAIL = "zarkey@zarrx.com";
 export const COMPANY_NAME = "Zarrx Technologies";
