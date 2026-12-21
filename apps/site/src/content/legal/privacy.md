@@ -1,8 +1,8 @@
 ---
 
 title: Privacy policy
-description: What Zarkey stores, what the relay sees, which third parties are involved and what rights you have. No account, no analytics, no ads.
-updated: 2026-12-18
+description: What Zarkey stores, what the relay sees, which third parties are involved and what rights you have. No account, no ads, no tracking in the app.
+updated: 2026-12-21
 ---
 
 This policy covers Zarkey: the Android app, the browser extension, the relay software and the hosted relay, and this website. It describes what the software does on the date above.
@@ -15,7 +15,8 @@ Zarkey has no accounts. If you email us, we use your address only to reply.
 
 ## The short version
 
-- No account, no analytics, no ads, no tracking.
+- No account, no ads. The app, the extension and the relay collect no analytics and do no tracking.
+- This website counts visits with our own cookie-free analytics. See [This website](#this-website).
 - Your secrets stay encrypted in a store you own. A login reaches your browser only after you approve it on your phone.
 - The relay sees only encrypted messages and random ids.
 - Some parties see technical data. See [Third parties](#third-parties).
@@ -84,7 +85,11 @@ Sign-in alerts go through Expo and Google Firebase Cloud Messaging. They see a d
 
 ## This website
 
-No cookies, no analytics. Served through Cloudflare.
+The website is made of static pages. It sets no cookies.
+
+We use our own cookie-free analytics, hosted on our own server. It records which pages are visited, the site you came from, your country and your device type. It does not record your name or contact details. We do not share or sell this data.
+
+Cloudflare delivers and protects the website. It may process standard request data, such as your IP address, to do that.
 
 ## Third parties
 
@@ -93,7 +98,7 @@ No cookies, no analytics. Served through Cloudflare.
 | Expo                       | Delivers push notifications                        | Push token, app id, random request ids, timing                                                            |
 | Google (FCM)               | Delivers push notifications on Android             | Device token, app id, random request ids, timing                                                          |
 | Google Play, Chrome Web Store | Install and update the app and the extension    | What Google collects under its own policies                                                               |
-| Cloudflare                 | Sits in front of the hosted relay and this website | IP addresses and encrypted relay traffic                                                                  |
+| Cloudflare                 | Sits in front of the hosted relay and this website | IP addresses, standard request data and encrypted relay traffic                                           |
 | Your git host              | Stores and syncs your store                        | Encrypted entries, plain-text entry names and paths, public keys, with the name and email you gave them, commit author and time, your IP address |
 | Sites you store logins for | Site icons are fetched from them                   | Your phone’s IP address                                                                                   |
 
