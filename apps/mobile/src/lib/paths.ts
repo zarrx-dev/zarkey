@@ -61,5 +61,13 @@ export const appPaths = {
   passphraseRequired: `${filesDir}/passphrase-required.flag`,
 } as const;
 
+/** Start of the name of a folder a store is cloned into before it takes the store's place. */
+export const INCOMING_STORE_PREFIX = "store-incoming-";
+
+/** A new folder next to the store for one clone. */
+export function incomingStorePath(): string {
+  return `${filesDir}/${INCOMING_STORE_PREFIX}${Date.now()}`;
+}
+
 /** Keystore alias of the remembered phone key passphrase. */
 export const PASSPHRASE_ALIAS = "phone-key-passphrase";

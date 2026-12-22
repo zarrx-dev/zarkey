@@ -386,6 +386,17 @@ pub fn import_secret_key(data: &[u8], passphrase: &str) -> Result<ImportedKey> {
     })
 }
 
+/// The fingerprint (upper-case hex) and armored public key of a secret key, armored or
+/// binary. No passphrase is needed.
+pub fn public_key_of_secret(secret_key: &[u8]) -> Result<(String, String)> {
+    let key = read_secret_key(secret_key)?;
+    key.verify_bindings()?;
+    Ok((
+        fingerprint_hex(&key.primary_key),
+        armor_public(&key.to_public_key())?,
+    ))
+}
+
 /// What a key file holds, found without any password.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KeyFileKind {
@@ -1037,6 +1048,30 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn public_key_comes_from_the_secret_key_without_its_passphrase() {
+        let protected = generate_key("Pub <pub@zarkey.test>", "pw").unwrap();
+        let open = unprotected_key("Open <open@zarkey.test>");
+        for key in [&protected, &open] {
+            let expected = (key.fingerprint.clone(), key.public_key.clone());
+            let armored = key.secret_key.as_bytes();
+            assert_eq!(public_key_of_secret(armored).unwrap(), expected);
+            let binary = to_binary(&key.secret_key);
+            assert_eq!(public_key_of_secret(&binary).unwrap(), expected);
+        }
+        // The same as the import functions give.
+        let imported = import_secret_key(protected.secret_key.as_bytes(), "pw").unwrap();
+        assert_eq!(imported.public_key, protected.public_key);
+        let imported = import_unprotected_key(open.secret_key.as_bytes(), Some("new")).unwrap();
+        assert_eq!(
+            public_key_of_secret(imported.secret_key.as_bytes())
+                .unwrap()
+                .1,
+            imported.public_key
+        );
+        assert!(public_key_of_secret(protected.public_key.as_bytes()).is_err());
     }
 
     #[test]

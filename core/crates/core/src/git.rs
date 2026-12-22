@@ -1,7 +1,7 @@
 //! Git sync for the store: clone, pull (fast-forward only), commit and push with libgit2.
 
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     fmt,
     path::{Path, PathBuf},
     sync::Mutex,
@@ -9,8 +9,9 @@ use std::{
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use git2::{
-    CertificateCheckStatus, Cred, CredentialType, ErrorCode, FetchOptions, IndexAddOption,
-    PushOptions, RemoteCallbacks, Signature, build::CheckoutBuilder, build::RepoBuilder,
+    AutotagOption, BranchType, CertificateCheckStatus, Cred, CredentialType, Direction, ErrorCode,
+    FetchOptions, IndexAddOption, ObjectType, PushOptions, RemoteCallbacks, Signature,
+    build::CheckoutBuilder, build::RepoBuilder,
 };
 use zeroize::Zeroizing;
 
@@ -25,6 +26,8 @@ fn is_temp_file(path: &Path) -> bool {
 const REMOTE: &str = "origin";
 const HEADS: &str = "refs/heads/";
 const DEFAULT_BRANCH: &str = "main";
+/// Where `connect_remote` holds the remote's branches while it compares them.
+const CONNECT_REFS: &str = "refs/zarkey-connect/";
 
 /// GitHub's published SSH host keys, from `ssh_keys` at https://api.github.com/meta,
 /// fetched 2026-12-04. Entries are (key type, base64 key blob).
@@ -124,6 +127,95 @@ pub enum PullOutcome {
         local: String,
         remote: String,
     },
+}
+
+/// Result of `connect_remote`. Only `Connected` changes `origin`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConnectOutcome {
+    Connected,
+    /// The remote holds a password store with an unrelated history, on `branch`, or on
+    /// several branches when `None`.
+    OtherStore {
+        branch: Option<String>,
+    },
+    /// The remote has other content with an unrelated history.
+    NotEmpty,
+    /// The same store, with new commits on both sides.
+    Diverged,
+    /// Several remote branches share the store's history and none is the obvious one.
+    ChooseBranch,
+    Cancelled,
+}
+
+/// Result of `clone_store`. `NoStore` and `ChooseBranch` leave no new folder behind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloneOutcome {
+    Cloned,
+    /// The remote has no branch at all; the clone is there, on an unborn branch.
+    Empty,
+    /// The remote has branches, but none that was looked at holds a store.
+    NoStore,
+    /// Several branches hold a store and the default branch is not one of them.
+    ChooseBranch,
+}
+
+/// Which of a remote's branches holds the password store.
+enum StoreBranch {
+    One(String),
+    Several,
+    Missing,
+}
+
+/// What one `connect_remote` call works with.
+struct Connect<'a> {
+    url: &'a str,
+    opts: &'a GitOptions,
+    cancelled: &'a dyn Fn() -> bool,
+    /// Set once the remote may have received something.
+    pushed: Cell<bool>,
+}
+
+/// Whether `tree` has a `.gpg-id` or an entry anywhere outside hidden folders.
+fn tree_holds_store(repo: &git2::Repository, tree: &git2::Tree<'_>) -> Result<bool> {
+    for entry in tree.iter() {
+        let name = entry.name_bytes();
+        match entry.kind() {
+            Some(ObjectType::Blob) if name == b".gpg-id" || name.ends_with(b".gpg") => {
+                return Ok(true);
+            }
+            Some(ObjectType::Tree)
+                if !name.starts_with(b".")
+                    && tree_holds_store(repo, &repo.find_tree(entry.id())?)? =>
+            {
+                return Ok(true);
+            }
+            _ => {}
+        }
+    }
+    Ok(false)
+}
+
+/// What has to happen for a connected store and its remote to agree.
+enum Step {
+    Nothing,
+    Push,
+    FastForward(git2::Oid),
+}
+
+/// The branches a remote advertised, and the one its HEAD names.
+struct Fetched {
+    heads: Vec<(String, git2::Oid)>,
+    default: Option<String>,
+}
+
+fn branch_heads(heads: &[git2::RemoteHead<'_>]) -> Vec<(String, git2::Oid)> {
+    heads
+        .iter()
+        .filter_map(|head| {
+            let name = head.name().strip_prefix(HEADS)?;
+            Some((name.to_owned(), head.oid()))
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -331,6 +423,13 @@ fn callbacks<'a>(opts: &'a GitOptions) -> RemoteCallbacks<'a> {
     cb
 }
 
+/// The branches `url` advertises.
+fn advertised_heads(url: &str, opts: &GitOptions) -> Result<Vec<(String, git2::Oid)>> {
+    let mut remote = git2::Remote::create_detached(url)?;
+    let connection = remote.connect_auth(Direction::Fetch, Some(callbacks(opts)), None)?;
+    Ok(branch_heads(connection.list()?))
+}
+
 /// Clone `url` into `dest`.
 pub fn clone(url: &str, dest: impl AsRef<Path>, opts: &GitOptions) -> Result<Repo> {
     apply_ssl(opts)?;
@@ -339,7 +438,16 @@ pub fn clone(url: &str, dest: impl AsRef<Path>, opts: &GitOptions) -> Result<Rep
     let mut builder = RepoBuilder::new();
     builder.fetch_options(fo);
     if let Some(branch) = opts.branch.as_deref().filter(|b| !b.is_empty()) {
-        builder.branch(branch);
+        // libgit2 cannot check out a branch of an empty remote, so ask what is there first.
+        // Refusing here also means that nothing is written to `dest`.
+        let heads = advertised_heads(url, opts)?;
+        if heads.iter().any(|(name, _)| name == branch) {
+            builder.branch(branch);
+        } else if !heads.is_empty() {
+            return Err(Error::InvalidInput(format!(
+                "the remote has no branch {branch}"
+            )));
+        }
     }
     let inner = builder.clone(url, dest.as_ref())?;
     // Cloning an empty remote leaves an unborn HEAD named by the machine's
@@ -357,6 +465,23 @@ pub fn clone(url: &str, dest: impl AsRef<Path>, opts: &GitOptions) -> Result<Rep
         inner.set_head(&format!("{HEADS}{wanted}"))?;
     }
     Ok(Repo { inner })
+}
+
+/// Clone the password store at `url` into `dest`.
+///
+/// With `opts.branch` that branch is cloned, and a missing one fails as in `clone`. Without it
+/// the default branch is checked out when it holds a store, and else the only branch that
+/// does, also when the remote's HEAD names no existing branch. A `dest` that did not exist is
+/// only left behind for `Cloned` and `Empty`.
+pub fn clone_store(url: &str, dest: impl AsRef<Path>, opts: &GitOptions) -> Result<CloneOutcome> {
+    let dest = dest.as_ref();
+    let existed = dest.try_exists()?;
+    let named = opts.branch.as_deref().is_some_and(|b| !b.is_empty());
+    let result = clone(url, dest, opts).and_then(|repo| repo.check_out_store(named));
+    if !existed && !matches!(result, Ok(CloneOutcome::Cloned | CloneOutcome::Empty)) {
+        let _ = std::fs::remove_dir_all(dest);
+    }
+    result
 }
 
 /// The checked-out branch of the repository at `path`, or `None` when it is not a git
@@ -431,10 +556,36 @@ fn now_unix() -> i64 {
 pub fn init(path: impl AsRef<Path>, author: &Author) -> Result<Repo> {
     let mut init = git2::RepositoryInitOptions::new();
     init.initial_head(DEFAULT_BRANCH);
-    let inner = git2::Repository::init_opts(path.as_ref(), &init)?;
-    let repo = Repo { inner };
+    git2::Repository::init_opts(path.as_ref(), &init)?;
+    commit_initial(path, author)
+}
+
+/// Commit the first files of a new store in the repository at `path`.
+pub(crate) fn commit_initial(path: impl AsRef<Path>, author: &Author) -> Result<Repo> {
+    let repo = Repo::open(path)?;
     repo.commit_all("Initialize password store", &author.name, &author.email)?;
     Ok(repo)
+}
+
+/// Whether the directory holds only the `.git` of a repository without any commit, which is
+/// what cloning an empty remote leaves.
+pub fn is_empty_clone(path: &Path) -> Result<bool> {
+    if !path.is_dir() {
+        return Ok(false);
+    }
+    for item in std::fs::read_dir(path)? {
+        let item = item?;
+        if item.file_name() != ".git" || !item.file_type()?.is_dir() {
+            return Ok(false);
+        }
+    }
+    let Ok(repo) = git2::Repository::open(path) else {
+        return Ok(false);
+    };
+    let unborn = repo
+        .head()
+        .is_err_and(|e| e.code() == ErrorCode::UnbornBranch);
+    Ok(unborn && repo.references()?.next().is_none())
 }
 
 impl Repo {
@@ -616,14 +767,41 @@ impl Repo {
         let remote_ref = format!("refs/remotes/{REMOTE}/{branch}");
         let mut fo = FetchOptions::new();
         fo.remote_callbacks(callbacks(opts));
-        self.inner.find_remote(REMOTE)?.fetch(
-            &[format!("+{HEADS}{branch}:{remote_ref}")],
-            Some(&mut fo),
-            None,
-        )?;
+        let mut origin = self.inner.find_remote(REMOTE)?;
+        let failed = origin
+            .fetch(
+                &[format!("+{HEADS}{branch}:{remote_ref}")],
+                Some(&mut fo),
+                None,
+            )
+            .err();
+        // A missing branch is NotFound or a silent success, so the advertised heads decide.
+        let heads = match (failed, origin.list()) {
+            (Some(e), _) if e.code() != ErrorCode::NotFound => return Err(e.into()),
+            (_, Ok(heads)) => branch_heads(heads),
+            (failed, Err(e)) => return Err(failed.unwrap_or(e).into()),
+        };
+        let local = self.local_oid(&branch)?;
+        if !heads.iter().any(|(name, _)| *name == branch) {
+            // A tracking ref left from an earlier fetch no longer describes the remote.
+            match self.inner.find_reference(&remote_ref) {
+                Ok(mut stale) => stale.delete()?,
+                Err(e) if e.code() == ErrorCode::NotFound => {}
+                Err(e) => return Err(e.into()),
+            }
+            if !heads.is_empty() {
+                return Err(Error::InvalidInput(format!(
+                    "the remote has no branch {branch}"
+                )));
+            }
+            self.mark_synced();
+            return Ok(match local {
+                Some(_) => PullOutcome::Ahead,
+                None => PullOutcome::UpToDate,
+            });
+        }
         self.mark_synced();
         let remote = self.inner.refname_to_id(&remote_ref)?;
-        let local = self.local_oid(&branch)?;
 
         if let Some(local) = local {
             if local == remote {
@@ -641,20 +819,43 @@ impl Repo {
             }
         }
 
-        // Safe checkout first: it refuses, without changes, if local edits would be lost.
-        let target = self.inner.find_object(remote, None)?;
-        self.inner
-            .checkout_tree(&target, Some(CheckoutBuilder::new().safe()))?;
-        self.inner.reference(
-            &format!("{HEADS}{branch}"),
-            remote,
-            true,
-            "zarkey pull: fast-forward",
-        )?;
+        self.fast_forward(&branch, remote)?;
         Ok(PullOutcome::FastForwarded {
             from: local.map(|o| o.to_string()),
             to: remote.to_string(),
         })
+    }
+
+    /// Move the working tree and `branch` to `to`, which the caller knows is a descendant.
+    fn fast_forward(&self, branch: &str, to: git2::Oid) -> Result<()> {
+        // Safe checkout first: it refuses, without changes, if local edits would be lost.
+        let target = self.inner.find_object(to, None)?;
+        self.inner
+            .checkout_tree(&target, Some(CheckoutBuilder::new().safe()))?;
+        self.inner.reference(
+            &format!("{HEADS}{branch}"),
+            to,
+            true,
+            "zarkey pull: fast-forward",
+        )?;
+        Ok(())
+    }
+
+    /// Delete every ref under `prefix`, which ends with `/`.
+    fn delete_refs(&self, prefix: &str) -> Result<()> {
+        let mut names = Vec::new();
+        for reference in self.inner.references()? {
+            let reference = reference?;
+            if let Ok(name) = reference.name()
+                && name.starts_with(prefix)
+            {
+                names.push(name.to_owned());
+            }
+        }
+        for name in names {
+            self.inner.find_reference(&name)?.delete()?;
+        }
+        Ok(())
     }
 
     /// Stage every change (including deletions) and commit. Returns the new commit id,
@@ -666,6 +867,16 @@ impl Repo {
         author_email: &str,
     ) -> Result<Option<String>> {
         let _guard = git_write_guard();
+        self.commit_locked(message, author_name, author_email)
+    }
+
+    /// `commit_all` for a caller that already holds `GIT_WRITE`.
+    fn commit_locked(
+        &self,
+        message: &str,
+        author_name: &str,
+        author_email: &str,
+    ) -> Result<Option<String>> {
         self.clear_stale_locks();
         let mut index = self.inner.index()?;
         crate::store::remove_stale_temp_files(self.path());
@@ -713,6 +924,10 @@ impl Repo {
         let _guard = git_write_guard();
         self.clear_stale_locks();
         let branch = self.target_branch(opts)?;
+        self.push_locked(&branch, opts)
+    }
+
+    fn push_locked(&self, branch: &str, opts: &GitOptions) -> Result<()> {
         let rejections: RefCell<Vec<String>> = RefCell::new(Vec::new());
         {
             let mut cb = callbacks(opts);
@@ -737,6 +952,380 @@ impl Repo {
             Err(Error::PushRejected(rejections.join("; ")))
         }
     }
+
+    /// Fetch every branch of `url` into `CONNECT_REFS`, without touching `origin`.
+    fn fetch_all(&self, url: &str, opts: &GitOptions) -> Result<Fetched> {
+        let mut remote = self.inner.remote_anonymous(url)?;
+        let mut fo = FetchOptions::new();
+        fo.remote_callbacks(callbacks(opts));
+        fo.download_tags(AutotagOption::None);
+        remote.fetch(&[format!("+{HEADS}*:{CONNECT_REFS}*")], Some(&mut fo), None)?;
+        let heads = branch_heads(remote.list()?);
+        // Fails when the remote's HEAD names no existing branch.
+        let default = remote.default_branch().ok().and_then(|buf| {
+            buf.as_str()
+                .ok()
+                .and_then(|name| name.strip_prefix(HEADS))
+                .map(str::to_owned)
+        });
+        Ok(Fetched { heads, default })
+    }
+
+    fn holds_store(&self, commit: git2::Oid) -> Result<bool> {
+        tree_holds_store(&self.inner, &self.inner.find_commit(commit)?.tree()?)
+    }
+
+    /// The default branch if it holds a store, else the only branch that does.
+    fn store_branch(
+        &self,
+        heads: &[(String, git2::Oid)],
+        default: Option<&str>,
+    ) -> Result<StoreBranch> {
+        if let Some((name, oid)) = heads.iter().find(|(n, _)| Some(n.as_str()) == default)
+            && self.holds_store(*oid)?
+        {
+            return Ok(StoreBranch::One(name.clone()));
+        }
+        let mut found = StoreBranch::Missing;
+        for (name, oid) in heads {
+            if self.holds_store(*oid)? {
+                if matches!(found, StoreBranch::One(_)) {
+                    return Ok(StoreBranch::Several);
+                }
+                found = StoreBranch::One(name.clone());
+            }
+        }
+        Ok(found)
+    }
+
+    /// The branches of `origin` as of the last fetch.
+    fn tracking_heads(&self) -> Result<Vec<(String, git2::Oid)>> {
+        let prefix = format!("refs/remotes/{REMOTE}/");
+        let mut heads = Vec::new();
+        for reference in self.inner.references()? {
+            let reference = reference?;
+            if let Ok(name) = reference.name()
+                && let Some(branch) = name.strip_prefix(&prefix)
+                && branch != "HEAD"
+                && let Some(oid) = reference.target()
+            {
+                heads.push((branch.to_owned(), oid));
+            }
+        }
+        Ok(heads)
+    }
+
+    /// Leave a fresh clone on the branch that holds the store. With `named`, the branch is
+    /// the one already checked out.
+    fn check_out_store(&self, named: bool) -> Result<CloneOutcome> {
+        let heads = self.tracking_heads()?;
+        if heads.is_empty() {
+            return Ok(CloneOutcome::Empty);
+        }
+        // Unborn when the remote's HEAD names no existing branch.
+        let current = match self.inner.head() {
+            Ok(head) => Some((self.branch().ok(), head.peel_to_commit()?.id())),
+            Err(e) if e.code() == ErrorCode::UnbornBranch => None,
+            Err(e) => return Err(e.into()),
+        };
+        if named {
+            return Ok(match current {
+                Some((_, oid)) if self.holds_store(oid)? => CloneOutcome::Cloned,
+                _ => CloneOutcome::NoStore,
+            });
+        }
+        let current = current.and_then(|(name, _)| name);
+        Ok(match self.store_branch(&heads, current.as_deref())? {
+            StoreBranch::One(name) => {
+                if current.as_deref() != Some(name.as_str())
+                    && let Some((_, oid)) = heads.iter().find(|(n, _)| *n == name)
+                {
+                    self.check_out(&name, *oid)?;
+                }
+                CloneOutcome::Cloned
+            }
+            StoreBranch::Several => CloneOutcome::ChooseBranch,
+            StoreBranch::Missing => CloneOutcome::NoStore,
+        })
+    }
+
+    /// Create `branch` at `commit`, tracking `origin`, and check it out in a fresh clone.
+    fn check_out(&self, branch: &str, commit: git2::Oid) -> Result<()> {
+        let target = self.inner.find_object(commit, None)?;
+        // Before HEAD moves, so that files of the previous branch are removed.
+        self.inner
+            .checkout_tree(&target, Some(CheckoutBuilder::new().force()))?;
+        self.inner
+            .reference(&format!("{HEADS}{branch}"), commit, true, "zarkey clone")?;
+        self.inner.set_head(&format!("{HEADS}{branch}"))?;
+        self.inner
+            .find_branch(branch, BranchType::Local)?
+            .set_upstream(Some(&format!("{REMOTE}/{branch}")))?;
+        Ok(())
+    }
+
+    /// Rename the checked-out branch `from` to `to`, HEAD included. Returns where a branch
+    /// `to` that this replaced pointed.
+    fn rename_branch(&self, from: &str, to: &str) -> Result<Option<git2::Oid>> {
+        let replaced = self.local_oid(to)?;
+        if let (Some(old), Some(tip)) = (replaced, self.local_oid(from)?)
+            && old != tip
+            && !self.inner.graph_descendant_of(tip, old)?
+        {
+            return Err(Error::InvalidInput(format!(
+                "the store already has a branch {to} with other changes"
+            )));
+        }
+        self.inner
+            .find_branch(from, BranchType::Local)?
+            .rename(to, true)?;
+        Ok(replaced)
+    }
+
+    fn undo_rename(&self, from: &str, to: &str, replaced: Option<git2::Oid>) -> Result<()> {
+        self.inner
+            .find_branch(to, BranchType::Local)?
+            .rename(from, true)?;
+        if let Some(old) = replaced {
+            self.inner
+                .reference(&format!("{HEADS}{to}"), old, true, "zarkey connect: undo")?;
+        }
+        Ok(())
+    }
+
+    /// Compare the remote with the local `branch` and connect them when nothing is at risk.
+    fn connect_locked(
+        &self,
+        job: &Connect<'_>,
+        branch: &str,
+        wanted: Option<&str>,
+    ) -> Result<ConnectOutcome> {
+        let fetched = self.fetch_all(job.url, job.opts)?;
+        if (job.cancelled)() {
+            return Ok(ConnectOutcome::Cancelled);
+        }
+        let local = self.local_oid(branch)?;
+
+        if fetched.heads.is_empty() {
+            let step = local.map_or(Step::Nothing, |_| Step::Push);
+            return self.attach(job, branch, branch, step);
+        }
+
+        let wanted = match wanted {
+            Some(wanted) => Some(
+                fetched
+                    .heads
+                    .iter()
+                    .find(|(name, _)| name == wanted)
+                    .ok_or_else(|| {
+                        Error::InvalidInput(format!("the remote has no branch {wanted}"))
+                    })?,
+            ),
+            None => None,
+        };
+
+        // The remote branches to compare with that share history with the store.
+        let mut shared: Vec<(&str, git2::Oid)> = Vec::new();
+        if let Some(local) = local {
+            for (name, oid) in &fetched.heads {
+                if wanted.is_some_and(|(w, _)| w != name) {
+                    continue;
+                }
+                match self.inner.merge_base(local, *oid) {
+                    Ok(_) => shared.push((name, *oid)),
+                    Err(e) if e.code() == ErrorCode::NotFound => {}
+                    Err(e) => return Err(e.into()),
+                }
+            }
+        }
+        let find = |wanted: &str| shared.iter().find(|(name, _)| *name == wanted).copied();
+        let chosen = find(branch)
+            .or_else(|| fetched.default.as_deref().and_then(find))
+            .or(match shared[..] {
+                [only] => Some(only),
+                _ => None,
+            });
+
+        if let (Some(local), Some((target, remote))) = (local, chosen) {
+            let step = if remote == local {
+                Step::Nothing
+            } else {
+                match self.inner.graph_ahead_behind(local, remote)? {
+                    (_, 0) => Step::Push,
+                    (0, _) => Step::FastForward(remote),
+                    _ => return Ok(ConnectOutcome::Diverged),
+                }
+            };
+            return self.attach(job, branch, target, step);
+        }
+        if !shared.is_empty() {
+            return Ok(ConnectOutcome::ChooseBranch);
+        }
+
+        // Nothing in common: say what the remote holds instead.
+        if let Some((name, oid)) = wanted {
+            return Ok(if self.holds_store(*oid)? {
+                ConnectOutcome::OtherStore {
+                    branch: Some(name.clone()),
+                }
+            } else {
+                ConnectOutcome::NotEmpty
+            });
+        }
+        Ok(
+            match self.store_branch(&fetched.heads, fetched.default.as_deref())? {
+                StoreBranch::One(name) => ConnectOutcome::OtherStore { branch: Some(name) },
+                StoreBranch::Several => ConnectOutcome::OtherStore { branch: None },
+                StoreBranch::Missing => ConnectOutcome::NotEmpty,
+            },
+        )
+    }
+
+    /// Point `origin` at the remote, give the local `branch` the name `target` and run `step`,
+    /// putting `origin` and the name back if that fails.
+    fn attach(
+        &self,
+        job: &Connect<'_>,
+        branch: &str,
+        target: &str,
+        step: Step,
+    ) -> Result<ConnectOutcome> {
+        if (job.cancelled)() {
+            return Ok(ConnectOutcome::Cancelled);
+        }
+        let previous = self.remote_url()?;
+        self.set_remote(job.url)?;
+        let renamed = target != branch;
+        let done = (|| {
+            let replaced = if renamed {
+                self.rename_branch(branch, target)?
+            } else {
+                None
+            };
+            let done = match step {
+                Step::Nothing => Ok(()),
+                Step::Push => {
+                    job.pushed.set(true);
+                    self.push_locked(target, job.opts)
+                }
+                Step::FastForward(to) => self.fast_forward(target, to),
+            };
+            if done.is_err() && renamed {
+                self.undo_rename(branch, target, replaced)?;
+            }
+            done
+        })();
+        if let Err(e) = done {
+            match &previous {
+                Some(old) => self.inner.remote_set_url(REMOTE, old)?,
+                None => self.inner.remote_delete(REMOTE)?,
+            }
+            return Err(e);
+        }
+        // Both sides now agree. Failing to note that must not report the connection as failed.
+        if previous.as_deref() != Some(job.url) {
+            let _ = self.delete_refs(&format!("refs/remotes/{REMOTE}/"));
+        } else if renamed
+            && let Ok(mut stale) = self
+                .inner
+                .find_reference(&format!("refs/remotes/{REMOTE}/{branch}"))
+        {
+            let _ = stale.delete();
+        }
+        if let Ok(Some(head)) = self.local_oid(target) {
+            let _ = self.inner.reference(
+                &format!("refs/remotes/{REMOTE}/{target}"),
+                head,
+                true,
+                "zarkey connect",
+            );
+        }
+        if renamed && let Ok(mut local) = self.inner.find_branch(target, BranchType::Local) {
+            let _ = local.set_upstream(Some(&format!("{REMOTE}/{target}")));
+        }
+        self.mark_synced();
+        Ok(ConnectOutcome::Connected)
+    }
+}
+
+/// Connect the store directory at `path` to the remote at `url` without losing data on either
+/// side. Uncommitted changes are committed first. `origin` changes only on `Connected`, and
+/// nothing is ever force-pushed.
+///
+/// `branch` names the remote branch to use (blank means none). The local branch takes the name
+/// of the remote branch it shares history with. `cancelled` is asked before anything is
+/// changed, after the fetch and before the push; once a push has started the real result is
+/// returned. A directory that is not a git repository yet becomes one, and stays one only when
+/// the result is `Connected` or a push was attempted.
+pub fn connect_remote(
+    path: impl AsRef<Path>,
+    url: &str,
+    author: &Author,
+    opts: &GitOptions,
+    branch: Option<&str>,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<ConnectOutcome> {
+    if url.trim().is_empty() {
+        return Err(Error::InvalidInput("remote url is empty".to_owned()));
+    }
+    let path = path.as_ref();
+    if !path.is_dir() {
+        return Err(Error::StoreNotFound(path.display().to_string()));
+    }
+    apply_ssl(opts)?;
+    let _guard = git_write_guard();
+    if cancelled() {
+        return Ok(ConnectOutcome::Cancelled);
+    }
+    let wanted = branch.map(str::trim).filter(|b| !b.is_empty());
+    let job = Connect {
+        url,
+        opts,
+        cancelled,
+        pushed: Cell::new(false),
+    };
+    let git_dir = path.join(".git");
+    let created = match std::fs::symlink_metadata(&git_dir) {
+        Ok(_) => false,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
+        Err(e) => return Err(e.into()),
+    };
+
+    let result = (|| {
+        let repo = if created {
+            let mut init = git2::RepositoryInitOptions::new();
+            init.initial_head(DEFAULT_BRANCH);
+            Repo {
+                inner: git2::Repository::init_opts(path, &init)?,
+            }
+        } else {
+            Repo::open(path)?
+        };
+        // Before committing, so that a detached HEAD is refused untouched.
+        let branch = repo.target_branch(opts)?;
+        let message = if created {
+            "Initialize password store"
+        } else {
+            "Update password store"
+        };
+        repo.commit_locked(message, &author.name, &author.email)?;
+        repo.delete_refs(CONNECT_REFS)?;
+        let outcome = repo.connect_locked(&job, &branch, wanted);
+        let cleared = repo.delete_refs(CONNECT_REFS);
+        let outcome = outcome?;
+        // Once connected, a leftover temporary ref is not worth reporting.
+        if outcome != ConnectOutcome::Connected {
+            cleared?;
+        }
+        Ok(outcome)
+    })();
+
+    // The remote may hold the new commit even when the push reported an error: keeping the
+    // repository lets a retry find that history.
+    if created && !job.pushed.get() && !matches!(result, Ok(ConnectOutcome::Connected)) {
+        let _ = std::fs::remove_dir_all(&git_dir);
+    }
+    result
 }
 
 #[cfg(test)]

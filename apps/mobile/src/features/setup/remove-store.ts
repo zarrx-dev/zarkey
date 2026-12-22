@@ -1,0 +1,16 @@
+import { removeStore } from "@zarkey/native";
+import { appPaths } from "../../lib/paths";
+import { removeIfPresent, removeIncomingStores } from "./setup-files";
+
+/**
+ * Removes the store and what belonged to it, so none of it carries over to the next one. The
+ * phone's keys stay. Throws, with everything else kept, when the store cannot be removed.
+ */
+export function removeStoreAndRemote(): void {
+  removeStore(appPaths.store);
+  removeIfPresent(appPaths.remote);
+  removeIfPresent(appPaths.trustedKeys);
+  removeIfPresent(appPaths.gitSshKey);
+  removeIfPresent(appPaths.gitHttpsToken);
+  removeIncomingStores();
+}

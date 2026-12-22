@@ -6,7 +6,10 @@ import { SetupFrame } from "./setup-frame";
 export function StoreChoiceScreen() {
   const router = useRouter();
   return (
-    <SetupFrame title="Choose a store">
+    <SetupFrame
+      title="Choose a store"
+      onBack={router.canGoBack() ? undefined : false}
+    >
       <OptionCard
         icon="download"
         title="Clone a remote store"

@@ -1,10 +1,13 @@
 import {
+  commitAndPushBranch,
   createStore,
+  currentBranch,
   generateKey,
   type ImportedKey,
   importSecretKeyBytes,
   importUnprotectedKey,
   inspectKeyFile,
+  isEmptyClone,
   KeyFileKind_Tags,
   type RecipientInput,
   reprotectKey,
@@ -12,7 +15,12 @@ import {
 } from "@zarkey/native";
 import * as Device from "expo-device";
 import * as DocumentPicker from "expo-document-picker";
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import {
+  Redirect,
+  useFocusEffect,
+  useLocalSearchParams,
+  useRouter,
+} from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { BackHandler } from "react-native";
 import { Button } from "../../components/button";
@@ -23,28 +31,41 @@ import { Result } from "../../components/result";
 import { Segmented } from "../../components/segmented";
 import { SwitchRow } from "../../components/switch-row";
 import { TextField } from "../../components/text-field";
-import { directoryExists, textToBytes } from "../../lib/files";
-import { describeError } from "../../lib/git-sync";
+import { directoryExists, fileExists, textToBytes } from "../../lib/files";
+import { describeError, loadRemote, remoteAuth } from "../../lib/git-sync";
 import { listOtherKeys, saveOtherKey } from "../../lib/other-keys";
 import { appPaths } from "../../lib/paths";
+import { repairPhonePublicKey } from "../../lib/phone-public-key";
 import { useSession } from "../../lib/session";
-import { ensureTrustedSeeded } from "../../lib/trusted-keys";
+import { useSettings } from "../../lib/settings";
+import { addTrusted, ensureTrustedSeeded } from "../../lib/trusted-keys";
+import { useVault } from "../../lib/vault";
 import { groupFingerprint } from "../settings/format";
-import { readPhoneKey } from "../settings/keys-data";
+import { type PhoneKey, readPhoneKey } from "../settings/keys-data";
 import { UnlockGate } from "../vault/unlock-gate";
-import { readUriBytes, removeIfPresent } from "./setup-files";
+import { cloneInto, freshIncomingStore, takeClonedStore } from "./clone-store";
+import { removeStoreAndRemote } from "./remove-store";
+import {
+  readTextIfPresent,
+  readUriBytes,
+  removeIfPresent,
+  writeRemote,
+  writeTextFile,
+} from "./setup-files";
+import { parseMode, withBranchFallback } from "./setup-flow";
 import { FormStack, SetupFrame } from "./setup-frame";
 import {
+  isMissingBranch,
   isUnsupportedKeyProtection,
   isWrongPassphrase,
   MIN_PASSPHRASE,
-  parseMode,
   savePhoneKeys,
   shortPassphraseError,
   storeIncludes,
 } from "./setup-logic";
 
 type View =
+  | "existing"
   | "create"
   | "import"
   | "backup"
@@ -72,12 +93,44 @@ function holdsKey(fingerprint: string): boolean {
 }
 
 /**
+ * True when the saved phone secret key is known to be this one. It is read itself, as the
+ * public key file may be missing or belong to another key.
+ */
+async function isSavedSecretKey(fingerprint: string): Promise<boolean> {
+  try {
+    const text = readTextIfPresent(appPaths.phoneSecretKey);
+    if (text === null) return false;
+    const kind = await inspectKeyFile(textToBytes(text));
+    return (
+      kind.tag === KeyFileKind_Tags.SecretKey &&
+      kind.inner.fingerprint.toUpperCase() === fingerprint.toUpperCase()
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** A clone of a remote that had no branch yet: there is no store in it. */
+function isUnfilledClone(): boolean {
+  // The .gpg-id check comes first: a store made here is never taken for one.
+  return (
+    !fileExists(`${appPaths.store}/.gpg-id`) && isEmptyClone(appPaths.store)
+  );
+}
+
+/** Puts a key file back as it was before; null means there was none. */
+function restoreFile(path: string, text: string | null): void {
+  if (text === null) removeIfPresent(path);
+  else writeTextFile(path, text);
+}
+
+/**
  * Create or import this phone's key (design 05), or with `other=1` import another key besides
  * it (design 2026-12-05-14), which needs the phone passphrase first.
  */
 export function PhoneKeyScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ other?: string }>();
+  const params = useLocalSearchParams<{ mode?: string; other?: string }>();
   if (params.other === "1") {
     return (
       <UnlockGate onBack={() => router.back()}>
@@ -85,6 +138,8 @@ export function PhoneKeyScreen() {
       </UnlockGate>
     );
   }
+  const mode = parseMode(params.mode);
+  if (mode === null || mode === "add") return <Redirect href="/" />;
   return <PhoneKeyFlow />;
 }
 
@@ -98,9 +153,22 @@ function PhoneKeyFlow() {
   }>();
   const otherMode = params.other === "1";
   const mode = parseMode(params.mode);
+  const { reload } = useVault();
+  const { refreshRemote } = useSettings();
 
-  const [view, setViewState] = useState<View>(
-    params.start === "import" ? "import" : "create",
+  // The phone key that was already there; it is never replaced without asking.
+  const [existing] = useState<PhoneKey | null>(() => {
+    // Also repairs the public key file, before it is read here.
+    const readable = repairPhonePublicKey();
+    return !otherMode && readable ? readPhoneKey() : null;
+  });
+  const [view, setViewState] = useState<View>(() => {
+    if (params.start === "import") return "import";
+    return existing ? "existing" : "create";
+  });
+  /** What is waiting for the phone key to be replaced. */
+  const [replaceFor, setReplaceFor] = useState<"create" | "import" | null>(
+    null,
   );
   const [name, setName] = useState(
     `Zarkey on ${Device.modelName ?? "this phone"}`,
@@ -175,12 +243,24 @@ function PhoneKeyFlow() {
     fingerprint: string,
     passphrase: string,
   ) => {
-    savePhoneKeys(secretKey, publicKey);
-    const result = await session.unlockWithPassphrase(passphrase);
-    if (result !== "ok") {
-      removeIfPresent(appPaths.phoneSecretKey);
-      removeIfPresent(appPaths.phonePublicKey);
-      throw new Error("The key could not be unlocked");
+    const oldSecret = readTextIfPresent(appPaths.phoneSecretKey);
+    const oldPublic = readTextIfPresent(appPaths.phonePublicKey);
+    try {
+      savePhoneKeys(secretKey, publicKey);
+      const result = await session.unlockWithPassphrase(passphrase);
+      if (result !== "ok") throw new Error("The key could not be unlocked");
+    } catch (error) {
+      restoreFile(appPaths.phoneSecretKey, oldSecret);
+      restoreFile(appPaths.phonePublicKey, oldPublic);
+      throw error;
+    }
+    // The passphrase remembered for the old key must not be offered for the new one.
+    if (oldSecret !== null) {
+      try {
+        await session.forgetPassphrase();
+      } catch {
+        // A stale copy only fails to unlock; the passphrase can still be typed.
+      }
     }
     if (remember) {
       try {
@@ -191,6 +271,16 @@ function PhoneKeyFlow() {
     }
     setCreated({ fingerprint, publicKey });
     setViewState("created");
+  };
+
+  /** A new key is never the saved one, so any saved key is asked about first. */
+  const confirmCreate = () => {
+    if (!canCreate) return;
+    if (fileExists(appPaths.phoneSecretKey)) {
+      setReplaceFor("create");
+      return;
+    }
+    void create();
   };
 
   const create = async () => {
@@ -401,8 +491,22 @@ function PhoneKeyFlow() {
     }
   };
 
+  /** Asks first when the checked key would take the place of a different phone key. */
+  const confirmImport = async () => {
+    if (!checked || checking) return;
+    setChecking(true);
+    const ask =
+      fileExists(appPaths.phoneSecretKey) &&
+      !(await isSavedSecretKey(checked.key.fingerprint));
+    setChecking(false);
+    if (ask) setReplaceFor("import");
+    else await importKey();
+  };
+
   /** One step back, clearing what the left step held; false when the screen should just go back. */
   const goBack = (): boolean => {
+    // Leaving would let another clone delete the folder a running repair works in.
+    if (busy) return true;
     switch (view) {
       case "backup":
         clearSecrets();
@@ -424,8 +528,16 @@ function PhoneKeyFlow() {
       case "working":
         return true;
       default:
-        return false;
+        if (router.canGoBack()) return false;
+        // Setup opened straight here: the store choice is the way out.
+        router.replace("/setup/store");
+        return true;
     }
+  };
+
+  /** The back button of the views that leave the screen. */
+  const leave = () => {
+    if (!goBack()) router.back();
   };
 
   // The Android back gesture follows the chevron.
@@ -441,32 +553,99 @@ function PhoneKeyFlow() {
     }, []),
   );
 
-  const proceed = async () => {
-    if (!created || busy) return;
+  /** Continues setup with a store taken from the remote. */
+  const joinStore = (publicKey: string) => {
+    router.replace(
+      storeIncludes(publicKey) ? "/setup/done?kind=added" : "/setup/add-phone",
+    );
+  };
+
+  /**
+   * The remote was empty when it was cloned. It is cloned again, as it may hold a store by
+   * now, and a store made here counts only once it has been pushed.
+   */
+  const createInClone = async (recipient: RecipientInput) => {
+    const remote = await loadRemote();
+    if (!remote) {
+      await createStore(appPaths.store, [recipient], true);
+      ensureTrustedSeeded();
+      // The list may have been seeded from the empty clone, without this phone.
+      addTrusted(recipient.fingerprint);
+      reload();
+      router.replace("/setup/done?kind=created");
+      return;
+    }
+    const auth = await remoteAuth(remote);
+    /** The saved branch may be stale, which would fail every later sync. */
+    const dropBranch = () => writeRemote({ ...remote, branch: undefined });
+    const incoming = freshIncomingStore();
+    try {
+      const result = await withBranchFallback(
+        currentBranch(appPaths.store),
+        (branch) => cloneInto(incoming, remote.url ?? "", auth, branch),
+        isMissingBranch,
+      );
+      switch (result) {
+        case "no-store":
+          setFailure("This repository is not empty");
+          setBusy(false);
+          return;
+        case "choose-branch":
+          router.replace("/setup/remote?mode=clone");
+          return;
+        case "cloned":
+          takeClonedStore(incoming);
+          dropBranch();
+          reload();
+          joinStore(recipient.publicKey);
+          return;
+        case "empty":
+          await createStore(incoming, [recipient], true);
+          await commitAndPushBranch(incoming, "Create store", auth, undefined);
+          takeClonedStore(incoming);
+          dropBranch();
+          reload();
+          router.replace("/setup/done?kind=created");
+          return;
+      }
+    } catch (error) {
+      removeIfPresent(incoming);
+      throw error;
+    }
+  };
+
+  const proceed = async (key: NewKey) => {
+    if (busy) return;
     if (otherMode) {
       router.back();
       return;
     }
-    if (mode === "clone") {
-      router.replace(
-        storeIncludes(created.publicKey)
-          ? "/setup/done?kind=added"
-          : "/setup/add-phone",
-      );
-      return;
-    }
+    const recipient: RecipientInput = {
+      fingerprint: key.fingerprint,
+      publicKey: key.publicKey,
+    };
     setBusy(true);
     try {
+      if (mode === "clone") {
+        if (isUnfilledClone()) {
+          await createInClone(recipient);
+          return;
+        }
+        joinStore(key.publicKey);
+        return;
+      }
+      // A new store does not keep the remote of an empty clone; it holds nothing to lose.
+      if (isUnfilledClone()) {
+        removeStoreAndRemote();
+        refreshRemote();
+      }
       const alreadyThere =
-        directoryExists(appPaths.store) && storeIncludes(created.publicKey);
+        directoryExists(appPaths.store) && storeIncludes(key.publicKey);
       if (!alreadyThere) {
-        const recipient: RecipientInput = {
-          fingerprint: created.fingerprint,
-          publicKey: created.publicKey,
-        };
         await createStore(appPaths.store, [recipient], mode === "new");
       }
       ensureTrustedSeeded();
+      reload();
       router.replace(
         mode === "new" ? "/setup/remote?mode=new" : "/setup/done?kind=created",
       );
@@ -476,16 +655,44 @@ function PhoneKeyFlow() {
     }
   };
 
+  const replace = () => {
+    const waiting = replaceFor;
+    setReplaceFor(null);
+    if (waiting === "create") void create();
+    else if (waiting === "import") void importKey();
+  };
+
   const dialog = (
-    <Dialog
-      visible={failure !== null}
-      onClose={() => setFailure(null)}
-      icon="alert"
-      title={failure ?? ""}
-      actions={
-        <Button variant="text" label="Close" onPress={() => setFailure(null)} />
-      }
-    />
+    <>
+      <Dialog
+        visible={failure !== null}
+        onClose={() => setFailure(null)}
+        icon="alert"
+        title={failure ?? ""}
+        actions={
+          <Button
+            variant="text"
+            label="Close"
+            onPress={() => setFailure(null)}
+          />
+        }
+      />
+      <Dialog
+        visible={replaceFor !== null}
+        onClose={() => setReplaceFor(null)}
+        title="Replace this phone's key?"
+        actions={
+          <>
+            <Button
+              variant="text"
+              label="Cancel"
+              onPress={() => setReplaceFor(null)}
+            />
+            <Button variant="danger" label="Replace" onPress={replace} />
+          </>
+        }
+      />
+    </>
   );
 
   const eye = (label: string) => ({
@@ -512,6 +719,7 @@ function PhoneKeyFlow() {
       <SetupFrame
         key="created"
         title={importing ? "Import a key" : "Create this phone's key"}
+        onBack={leave}
         centered
         actions={
           <>
@@ -532,7 +740,7 @@ function PhoneKeyFlow() {
               large
               full
               disabled={busy}
-              onPress={() => void proceed()}
+              onPress={() => void proceed(created)}
             />
           </>
         }
@@ -548,11 +756,50 @@ function PhoneKeyFlow() {
     );
   }
 
+  if (view === "existing" && existing) {
+    return (
+      <SetupFrame
+        key="existing"
+        title="This phone's key"
+        onBack={leave}
+        centered
+        actions={
+          <>
+            <Button
+              variant="filled"
+              label="Continue"
+              large
+              full
+              disabled={busy}
+              onPress={() => void proceed(existing)}
+            />
+            <Button
+              variant="text"
+              label="Import a key instead"
+              large
+              full
+              disabled={busy}
+              onPress={() => go("import")}
+            />
+          </>
+        }
+        overlay={dialog}
+      >
+        <CodeBlock
+          label="Fingerprint"
+          text={groupFingerprint(existing.fingerprint)}
+          fingerprint
+        />
+      </SetupFrame>
+    );
+  }
+
   if (view === "import") {
     return (
       <SetupFrame
         key="import"
         step={{ icon: "key", title: "Import a key" }}
+        onBack={leave}
         actions={
           <>
             <Button
@@ -566,12 +813,14 @@ function PhoneKeyFlow() {
             {otherMode ? null : (
               <Button
                 variant="text"
-                label="Create a new key instead"
+                label={
+                  existing ? "Use this phone's key" : "Create a new key instead"
+                }
                 large
                 full
                 onPress={() => {
                   clearSecrets();
-                  setViewState("create");
+                  setViewState(existing ? "existing" : "create");
                 }}
               />
             )}
@@ -819,7 +1068,8 @@ function PhoneKeyFlow() {
             label="Import key"
             large
             full
-            onPress={() => void importKey()}
+            disabled={checking}
+            onPress={() => void confirmImport()}
           />
         }
         overlay={dialog}
@@ -842,6 +1092,7 @@ function PhoneKeyFlow() {
     <SetupFrame
       key="create"
       title="Create this phone's key"
+      onBack={leave}
       actions={
         <>
           <Button
@@ -850,7 +1101,7 @@ function PhoneKeyFlow() {
             large
             full
             disabled={!canCreate}
-            onPress={() => void create()}
+            onPress={confirmCreate}
           />
           <Button
             variant="text"
@@ -894,9 +1145,7 @@ function PhoneKeyFlow() {
           secureTextEntry={!showPass}
           autoCapitalize="none"
           autoCorrect={false}
-          onSubmitEditing={() => {
-            if (canCreate) void create();
-          }}
+          onSubmitEditing={confirmCreate}
           error={mismatch ? "Passphrases do not match" : undefined}
         />
         <Group>

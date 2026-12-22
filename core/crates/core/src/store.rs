@@ -601,7 +601,9 @@ impl Store {
             .collect())
     }
 
-    /// Create a new store at `root`, which must not exist or must be an empty directory.
+    /// Create a new store at `root`, which must not exist or must be an empty directory. With
+    /// `git`, it may also hold just the `.git` of a clone of an empty remote, which is then
+    /// committed to as it is.
     ///
     /// Writes `.gpg-id` with the recipient fingerprints and `.public-keys/<FPR>.asc` with each
     /// recipient's public key. With `git`, also runs `git init` (branch `main`) and commits
@@ -631,10 +633,14 @@ impl Store {
             }
             prepared.push((fingerprint, armored));
         }
+        let mut cloned = false;
         if root.exists() {
             let empty = root.is_dir() && fs::read_dir(&root)?.next().is_none();
             if !empty {
-                return Err(Error::AlreadyExists(root.display().to_string()));
+                cloned = git.is_some() && git::is_empty_clone(&root)?;
+                if !cloned {
+                    return Err(Error::AlreadyExists(root.display().to_string()));
+                }
             }
         }
         fs::create_dir_all(&root)?;
@@ -652,7 +658,11 @@ impl Store {
             )?;
         }
         if let Some(author) = git {
-            git::init(&store.root, author)?;
+            if cloned {
+                git::commit_initial(&store.root, author)?;
+            } else {
+                git::init(&store.root, author)?;
+            }
         }
         Ok(store)
     }
@@ -901,6 +911,97 @@ impl Store {
         }
         Ok(report)
     }
+}
+
+/// Where `replace_store` keeps the old store until the new one has taken its name.
+fn aside_path(dest: &Path) -> Result<PathBuf> {
+    let mut name = dest
+        .file_name()
+        .ok_or_else(|| Error::InvalidPath(dest.display().to_string()))?
+        .to_owned();
+    name.push(".zarkey-old");
+    Ok(dest.with_file_name(name))
+}
+
+/// Settle what a `replace_store` cut short left aside. When nothing is at `dest` the old store
+/// is put back, and the result is true. When the new store is there the old one is deleted.
+pub fn recover_store(dest: impl AsRef<Path>) -> Result<bool> {
+    let dest = dest.as_ref();
+    let aside = aside_path(dest)?;
+    if !aside.is_dir() {
+        return Ok(false);
+    }
+    if dest.try_exists()? {
+        // Only a folder at `dest` shows that the swap was finished.
+        if dest.is_dir() {
+            fs::remove_dir_all(&aside)?;
+        }
+        return Ok(false);
+    }
+    fs::rename(&aside, dest)?;
+    Ok(true)
+}
+
+/// Delete the store at `dest`, and first any old one left aside, which `recover_store` would
+/// otherwise bring back. Missing folders are fine.
+pub fn remove_store(dest: impl AsRef<Path>) -> Result<()> {
+    let dest = dest.as_ref();
+    for dir in [aside_path(dest)?.as_path(), dest] {
+        match fs::remove_dir_all(dir) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Ok(())
+}
+
+/// Put the fully cloned folder `incoming` in the place of `dest`, which may not exist.
+///
+/// The old store is moved to `<dest>.zarkey-old` first and deleted only once `incoming` has
+/// taken its name, so a failure or a crash leaves a whole copy of it. While `dest` is missing,
+/// an existing aside folder may be the only copy, and this fails rather than delete it.
+pub fn replace_store(incoming: impl AsRef<Path>, dest: impl AsRef<Path>) -> Result<()> {
+    let (incoming, dest) = (incoming.as_ref(), dest.as_ref());
+    if !incoming.is_dir() {
+        return Err(Error::StoreNotFound(incoming.display().to_string()));
+    }
+    let aside = aside_path(dest)?;
+
+    let real = incoming.canonicalize()?;
+    for taken in [dest, aside.as_path()] {
+        // Replacing a folder with itself or with something inside it would delete it.
+        if taken.canonicalize().is_ok_and(|t| real.starts_with(t)) {
+            return Err(Error::InvalidInput(
+                "the new store must be a separate folder".to_owned(),
+            ));
+        }
+    }
+
+    let had_dest = dest.try_exists()?;
+    if had_dest && !dest.is_dir() {
+        return Err(Error::InvalidPath(dest.display().to_string()));
+    }
+    if aside.try_exists()? {
+        if !had_dest {
+            return Err(Error::AlreadyExists(aside.display().to_string()));
+        }
+        fs::remove_dir_all(&aside)?;
+    }
+    if had_dest {
+        fs::rename(dest, &aside)?;
+    }
+    if let Err(e) = fs::rename(incoming, dest) {
+        if had_dest {
+            fs::rename(&aside, dest)?;
+        }
+        return Err(e.into());
+    }
+    if had_dest {
+        // The new store is in place; a leftover is removed by the next replacement.
+        let _ = fs::remove_dir_all(&aside);
+    }
+    Ok(())
 }
 
 /// Whether a `.gpg-id` line resolves, among `ring`, to `key` (an unknown or ambiguous line

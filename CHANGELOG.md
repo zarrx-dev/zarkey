@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- **mobile**: "Add a remote" in Settings no longer replaces the store on the phone. A repository that already holds another store, other files or different changes is refused and nothing is changed; when the phone's store is empty, the app offers to use the store from the remote.
+- **core**: Sync and setup now work with a repository that has no commits yet, so a new remote no longer leaves sync failing and new entries impossible to save.
+- **mobile**: Setup no longer replaces the phone's key without asking.
+- **core**: A store on a branch other than the repository's default one is now found; when several branches could hold it, the app asks for the branch name.
+- **mobile**: "Remove store" now also deletes the trusted keys and the git credentials. The phone's own keys stay.
 - **mobile**: The app now also locks when it is left open without a touch for the "Stays unlocked" time (one minute when it is set to "Not at all"), and an open entry or edit screen closes back to the list instead of staying on screen.
 - **mobile**: A fresh install no longer creates a push token on its own. The token is now only created after a browser is paired and notifications are allowed.
 - **core**: Cloning an empty store now starts on the `main` branch instead of one named by the device's git settings, so the first push lands on the remote's branch.
