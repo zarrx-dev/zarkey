@@ -1,3 +1,4 @@
+import { isEmptyClone } from "@zarkey/native";
 import { Redirect } from "expo-router";
 import { VaultScreen } from "../features/vault/vault-screen";
 import { directoryExists, fileExists } from "../lib/files";
@@ -10,6 +11,14 @@ export default function Home() {
     !fileExists(appPaths.phoneSecretKey)
   ) {
     return <Redirect href="/setup" />;
+  }
+  // A clone of an empty remote has no store files yet, so nothing could be saved in it.
+  // The .gpg-id check comes first: a normal start reads nothing else.
+  if (
+    !fileExists(`${appPaths.store}/.gpg-id`) &&
+    isEmptyClone(appPaths.store)
+  ) {
+    return <Redirect href="/setup/phone-key?mode=clone" />;
   }
   return <VaultScreen />;
 }

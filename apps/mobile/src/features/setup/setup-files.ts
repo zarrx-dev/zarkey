@@ -1,6 +1,6 @@
 import { Directory, File } from "expo-file-system";
 import type { Remote } from "../../lib/git-sync";
-import { appPaths } from "../../lib/paths";
+import { appPaths, INCOMING_STORE_PREFIX } from "../../lib/paths";
 
 function fileOf(path: string): File {
   return new File(`file://${path}`);
@@ -29,6 +29,28 @@ export function removeIfPresent(path: string): void {
     if (file.exists) file.delete();
   } catch {
     // Nothing more can be done if the system refuses.
+  }
+}
+
+/** A private app file's text, or null when there is none. Throws when it cannot be read. */
+export function readTextIfPresent(path: string): string | null {
+  const file = fileOf(path);
+  return file.exists ? file.textSync() : null;
+}
+
+/** Deletes clone folders left behind by an attempt that did not finish. */
+export function removeIncomingStores(): void {
+  try {
+    for (const item of new Directory(`file://${appPaths.filesDir}`).list()) {
+      if (
+        item instanceof Directory &&
+        item.name.startsWith(INCOMING_STORE_PREFIX)
+      ) {
+        item.delete();
+      }
+    }
+  } catch {
+    // A leftover only takes space; the next clone tries again.
   }
 }
 

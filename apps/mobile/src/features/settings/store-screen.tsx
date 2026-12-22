@@ -15,8 +15,10 @@ import {
   SyncError,
 } from "../../lib/git-sync";
 import { appPaths } from "../../lib/paths";
-import { removePath, useSettings } from "../../lib/settings";
+import { useSettings } from "../../lib/settings";
 import { timeAgo } from "../../lib/time-ago";
+import { useVault } from "../../lib/vault";
+import { removeStoreAndRemote } from "../setup/remove-store";
 import { labelOf, syncModeOptions } from "./format";
 import { keysSummary, loadKeysInfo } from "./keys-data";
 import { OptionSheet } from "./option-sheet";
@@ -45,6 +47,7 @@ function entryCount(): number {
 export function StoreScreen() {
   const router = useRouter();
   const { syncMode, setSyncMode, hasRemote, refreshRemote } = useSettings();
+  const { reload } = useVault();
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const [entries, setEntries] = useState(0);
   const [recipients, setRecipients] = useState("This phone");
@@ -89,9 +92,14 @@ export function StoreScreen() {
 
   const removeStore = () => {
     setRemoveOpen(false);
-    removePath(appPaths.store);
-    removePath(appPaths.remote);
+    try {
+      removeStoreAndRemote();
+    } catch {
+      setMessage({ text: "Could not remove the store", failed: true });
+      return;
+    }
     refreshRemote();
+    reload();
     router.replace("/setup");
   };
 
@@ -128,7 +136,7 @@ export function StoreScreen() {
             label="Add a remote"
             large
             full
-            onPress={() => router.push("/setup/remote")}
+            onPress={() => router.push("/setup/remote?mode=add")}
           />
         )
       }

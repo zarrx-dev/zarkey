@@ -93,6 +93,17 @@ pub async fn import_secret_key_bytes(data: Vec<u8>, passphrase: String) -> FfiRe
     .await
 }
 
+/// The fingerprint and armored public key of an armored secret key, without its passphrase.
+#[uniffi::export]
+pub fn public_key_of_secret(secret_key: String) -> FfiResult<RecipientInput> {
+    let secret_key = Zeroizing::new(secret_key);
+    let (fingerprint, public_key) = keys::public_key_of_secret(secret_key.as_bytes())?;
+    Ok(RecipientInput {
+        fingerprint,
+        public_key,
+    })
+}
+
 /// What a key file holds, found without any password.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum KeyFileKind {

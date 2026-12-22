@@ -1,12 +1,15 @@
-import { FfiError, isStoreRecipient } from "@zarkey/native";
+import { FfiError, isStoreRecipient, listEntries } from "@zarkey/native";
 import { appPaths } from "../../lib/paths";
 import { writeTextFile } from "./setup-files";
+import { namesMissingBranch } from "./setup-flow";
 
-export type SetupMode = "clone" | "new" | "local";
-
-export function parseMode(value: string | string[] | undefined): SetupMode {
-  const text = Array.isArray(value) ? value[0] : value;
-  return text === "new" || text === "local" ? text : "clone";
+/** How many entries a store folder lists, or null when it cannot be listed. */
+export function entryCount(dir: string): number | null {
+  try {
+    return listEntries(dir).length;
+  } catch {
+    return null;
+  }
 }
 
 /** Saves this phone's key pair in the private files of the app. */
@@ -55,15 +58,26 @@ export function isUnsupportedKeyProtection(error: unknown): boolean {
   );
 }
 
-/** Short name of why a connection failed, for the red chip. */
-export function failureChip(error: unknown): string {
-  const text = (
+/** What an error says, in lower case, to be matched against. */
+function errorText(error: unknown): string {
+  return (
     FfiError.instanceOf(error)
       ? `${error.inner.kind} ${error.inner.message}`
       : error instanceof Error
         ? error.message
         : ""
   ).toLowerCase();
+}
+
+export function isMissingBranch(error: unknown): boolean {
+  return namesMissingBranch(errorText(error));
+}
+
+/** Short name of why a connection failed, for the red chip. */
+export function failureChip(error: unknown): string {
+  const text = errorText(error);
+  // First: the branch's own name may hold words the rules below match.
+  if (namesMissingBranch(text)) return "Branch not found";
   if (/host key|hostkey|known.?hosts|fingerprint/.test(text)) {
     return "Host key changed";
   }
