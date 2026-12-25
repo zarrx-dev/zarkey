@@ -15,6 +15,7 @@
 - **extension**: A pairing or a request that took longer than 30 seconds could be lost: the phone said "Paired" or "Sent" while the browser showed nothing. The browser now keeps waiting until the request ends.
 - **extension**: A relay that does not respond no longer blocks the extension. Sending gives up after 10 seconds.
 - **mobile**: A new request from the browser now replaces the finished screen of the one before it.
+- **relay**: Update `ws` to 8.23.4, which fixes a memory exhaustion advisory (GHSA-37g9-w4hg-h9qr). If you host your own relay, update it.
 - **mobile**: "Add a remote" in Settings no longer replaces the store on the phone. A repository that already holds another store, other files or different changes is refused and nothing is changed; when the phone's store is empty, the app offers to use the store from the remote.
 - **core**: Sync and setup now work with a repository that has no commits yet, so a new remote no longer leaves sync failing and new entries impossible to save.
 - **mobile**: Setup no longer replaces the phone's key without asking.
