@@ -9,9 +9,9 @@ Your logins stay encrypted in a store you own. A login leaves the phone only whe
 
 | Party | Can see | Cannot see |
 | --- | --- | --- |
-| Browser extension | The site address of the tab you use it on. The answer to a request: the username and password, or the code, for that site. A password for a two-step login stays in memory for up to 2 minutes. Its pairing keys, kept in the extension's storage. | Your store, your key, your passphrase, other entries. |
+| Browser extension | The site address of the tab you use it on. The answer to a request: the username and password, or the code, for that site. A password for a two-step login stays in memory for up to 2 minutes. While **Offer to save logins** is on, the username and password you submit on a page, kept in memory for up to 2 minutes or until the request to save them ends. A generated password, kept in memory until you save or discard it or close the browser. Its pairing keys, kept in the extension's storage. | Your store, your key, your passphrase, other entries. |
 | Relay | Encrypted messages, random ids, your phone's push token, timestamps, the end time of a pairing and how often a pairing sends requests. | Site addresses, usernames, passwords, codes, device names and browser names. It cannot read or change a message. It can drop or delay one. |
-| Phone | Everything in your store, once you unlock. The site address and request type the browser sends, a username typed on a sign-up page, and the browser and extension version. | Anything else on the page. |
+| Phone | Everything in your store, once you unlock. The site address and request type the browser sends, the username and password of a login you choose to save, and the browser and extension version. | Anything else on the page. |
 | Push services (Expo, Google Firebase Cloud Messaging) | A device token, the app id, random request ids, the time and the kind of message. | The site, the username, anything secret. Older app versions send the fixed text "Sign-in request" and "Open Zarkey to review it". |
 | Git host | Encrypted entries, entry names and folder paths in plain text, public keys, with the name and email you gave them, commit author and time, your IP address. | What is inside an entry. |
 | Sites you have logins for | Your phone's IP address when the app fetches their icon. Turn this off in **Settings**, **Icons**, **Download site icons**. | Anything else. |
@@ -32,12 +32,20 @@ Zarkey uses X25519 key agreement, HKDF with SHA-256, and XChaCha20-Poly1305 encr
 
 **Each request**
 
-1. The extension seals the request with the pairing key. The request holds the site address, the request type, the time, a username typed on a sign-up page, and the browser and extension version. Associated data ties the message to the pairing and the request id.
+1. The extension seals the request with the pairing key. The request holds the site address, the request type, the time, and the browser and extension version. A request to save a login also holds its username and password. Associated data ties the message to the pairing and the request id.
 2. The relay checks the token, keeps the sealed request for 60 seconds and sends a push notification.
 3. The phone opens the request. It refuses one whose time is more than 60 seconds from its own clock.
 4. Both sides derive a two-digit number from the pairing key and the request id. The browser shows it. The phone shows three numbers and you tap the one you see. The relay does not have the pairing key, so it cannot know the number. A wrong number denies the request.
 5. You pick an entry. The phone asks for your fingerprint or passphrase, decrypts only that entry and seals the answer with the pairing key, tied to the same request id.
 6. The extension opens the answer and fills the page, but only if the tab is still on the same site address.
+
+**A request to save a login**
+
+It is sealed the same way and sent only after you click **Save**. It has no number to match, because no login leaves the phone. The phone writes nothing until you tap **Save** or **Update**. Changing a login you already have also needs your fingerprint or passphrase.
+
+The card on the page never contains the password, and it reacts only to real clicks, not to clicks made by the page's scripts.
+
+Extension version 0.1.0 cannot save a login this way. Its request to create a login holds the username typed on the sign-up page, and the phone makes the password.
 
 **At the relay**
 

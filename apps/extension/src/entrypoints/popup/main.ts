@@ -1,12 +1,28 @@
 import QRCode from "qrcode";
 import { IS_DEV, REQUEST_LIFETIME_MS } from "../../lib/config.ts";
+import {
+  GENERATOR_KEY,
+  loadOptions,
+  saveOptions,
+} from "../../lib/generator-options.ts";
+import { letters } from "../../lib/letters.ts";
 import { type PageProbe, send, type View } from "../../lib/messages.ts";
+import type { PendingSummary } from "../../lib/pending.ts";
 import {
   relayHost,
   resetRelayUrl,
   saveRelay,
 } from "../../lib/relay-setting.ts";
-import { cleanName, MAX_NAME_LENGTH } from "../../lib/state.ts";
+import { removeNever, setOfferChosen } from "../../lib/save-settings.ts";
+import { SITE_MATCHES } from "../../lib/site-matches.ts";
+import {
+  cleanName,
+  isOneShot,
+  MAX_NAME_LENGTH,
+  type PopupState,
+} from "../../lib/state.ts";
+import { type Generator, mountGenerator } from "./generator-view.ts";
+import { guideArt } from "./guide-art.ts";
 import { icon } from "./icons.ts";
 import "./style.css";
 
@@ -20,13 +36,23 @@ let current: View = {
   currentPhoneId: null,
   qr: null,
   busy: false,
+  pending: [],
+  offerSave: false,
+  neverSave: [],
 };
-/** The "Filled" view this popup already showed: kept until the user acts, since the background resets it to idle. */
-let shownFilled: View | null = null;
+/** The one-shot result this popup already showed: kept until the user acts, since the background resets it to idle. */
+let shownResult: View | null = null;
 let page: PageProbe | null = null;
-/** The phone picker in the foot. */
+/** The phone menu in the head. */
 let menuOpen = false;
-let screen: "home" | "settings" | "relay" = "home";
+let screen: "home" | "settings" | "never" | "relay" | "generator" | "pending" =
+  "home";
+/** The generator on show, while its screen is up. */
+let generator: Generator | null = null;
+/** The pending login whose Discard is being asked about. */
+let discarding: string | null = null;
+/** The markup last drawn, so an unchanged waiting screen keeps its animation. */
+let painted = "";
 /** The relay address being typed, the error under it, and whether it is being checked. */
 let relayDraft = "";
 let relayError: string | null = null;
@@ -63,6 +89,7 @@ function button(
   variant: "filled" | "tonal" | "outlined",
   opts: {
     icon?: string;
+    id?: string;
     large?: boolean;
     disabled?: boolean;
     busy?: boolean;
@@ -73,7 +100,7 @@ function button(
     : opts.icon
       ? icon(opts.icon)
       : "";
-  return `<button class="zk-btn zk-btn--${variant} zk-btn--full${opts.large ? " zk-btn--lg" : ""}" data-action="${action}"${opts.disabled || opts.busy ? " disabled" : ""}>${lead}${esc(label)}</button>`;
+  return `<button class="zk-btn zk-btn--${variant} zk-btn--full${opts.large ? " zk-btn--lg" : ""}" data-action="${action}"${opts.id ? ` data-id="${esc(opts.id)}"` : ""}${opts.disabled || opts.busy ? " disabled" : ""}>${lead}${esc(label)}</button>`;
 }
 
 function relayLine(): string {
@@ -102,15 +129,20 @@ function result(
   return `<div class="zk-result" data-state="${state}"><span class="zk-result__icon">${icon(icons[state])}</span><div><h2 class="zk-result__title">${esc(title)}</h2>${text ? `<p class="zk-result__text">${esc(text)}</p>` : ""}</div></div>`;
 }
 
-function footHtml(): string {
+/** A picker where the phone can be changed, else plain text: `asked` is the phone a request went to. */
+function headPhone(asked?: string): string {
   const { phones, currentPhoneId } = current;
   const chosen = phones.find((p) => p.id === currentPhoneId) ?? phones[0];
   if (!chosen) {
     return "";
   }
-  const settings = `<button class="zk-icon-btn" data-action="settings" aria-label="Settings">${icon("settings")}</button>`;
-  if (phones.length < 2) {
-    return `<div class="zk-popup__foot">${icon("phone")}<span>${esc(chosen.name)}</span>${settings}</div>`;
+  const several = phones.length > 1;
+  if (asked !== undefined || !several) {
+    // With several phones the hidden arrow keeps its space, so nothing moves.
+    const slot = several
+      ? '<i class="zk-popup__slot" aria-hidden="true"></i>'
+      : "";
+    return `<div class="zk-popup__phone">${icon("phone")}<span>${esc(asked ?? chosen.name)}</span>${slot}</div>`;
   }
   const items = phones
     .map((p) => {
@@ -118,11 +150,20 @@ function footHtml(): string {
       return `<button class="zk-menu__item${on ? " is-on" : ""}" role="menuitemradio" aria-checked="${on}" data-action="select" data-id="${esc(p.id)}">${icon("phone")}<span>${esc(p.name)}</span>${on ? icon("check").replace('class="zk-i"', 'class="zk-i zk-menu__check"') : ""}</button>`;
     })
     .join("");
-  return `<div class="zk-popup__foot"><button class="zk-foot-pick" data-action="menu" aria-label="Choose phone" aria-haspopup="menu" aria-expanded="${menuOpen}">${icon("phone")}<span>${esc(chosen.name)}</span>${icon("chevron").replace('class="zk-i"', 'class="zk-i zk-foot-pick__caret"')}</button>${settings}${menuOpen ? `<div class="zk-menu" role="menu" aria-label="Phones">${items}</div>` : ""}</div>`;
+  return `<button class="zk-popup__phone" data-action="menu" aria-label="Choose phone" aria-haspopup="menu" aria-expanded="${menuOpen}">${icon("phone")}<span>${esc(chosen.name)}</span>${icon("chevron").replace('class="zk-i"', 'class="zk-i zk-popup__caret"')}</button>${menuOpen ? `<div class="zk-menu" role="menu" aria-label="Phones">${items}</div>` : ""}`;
 }
 
-function shell(body: string, foot: boolean): string {
-  return `<div class="zk-popup__head"><span class="zk-site-tile">${icon("key")}</span>Zarkey</div><div class="zk-popup__body">${body}</div>${foot ? footHtml() : ""}`;
+/** The right end of the head: the phone, then Settings, which is off while a request waits. */
+function headEnd(asked?: string): string {
+  const phone = headPhone(asked);
+  return (
+    phone &&
+    `<div class="zk-popup__end">${phone}<button class="zk-icon-btn" data-action="settings" aria-label="Settings"${asked === undefined ? "" : " disabled"}>${icon("settings")}</button></div>`
+  );
+}
+
+function shell(body: string, end = ""): string {
+  return `<div class="zk-popup__head"><span class="zk-site-tile">${icon("key")}</span>Zarkey${end}</div><div class="zk-popup__body">${body}</div>`;
 }
 
 function settingsRow(p: { id: string; name: string }): string {
@@ -156,8 +197,131 @@ function pairedRelayRow(): string {
   return `<div><div class="zk-srow">${lead}<span class="zk-row__text"><span class="zk-row__title">Relay</span><span class="zk-srow__value">${esc(relayHost(current.pairedRelayUrl))}</span></span></div></div>`;
 }
 
+/** The switch for the card on web pages, and the sites it skips. */
+function saveRows(): string {
+  const lead = (name: string) =>
+    icon(name).replace('class="zk-i"', 'class="zk-i zk-srow__icon"');
+  const chevron = icon("chevron").replace(
+    'class="zk-i"',
+    'class="zk-i zk-srow__chev"',
+  );
+  const count = current.neverSave.length;
+  const never = count
+    ? `<button class="zk-srow" data-action="never">${lead("globe")}<span class="zk-row__text"><span class="zk-row__title">Never save on</span></span><span class="zk-srow__trail">${count}</span>${chevron}</button>`
+    : "";
+  return `<div class="zk-popup__save"><button class="zk-swrow zk-swrow--setting" role="switch" aria-checked="${current.offerSave}" data-action="offer-save">${lead("download")}<span class="zk-row__text"><span class="zk-row__title">Offer to save logins</span></span><span class="zk-sw" aria-hidden="true"><i></i></span></button>${never}</div>`;
+}
+
 function settingsView(): string {
-  return `<div class="zk-popup__head zk-popup__head--back"><button class="zk-icon-btn" data-action="back" aria-label="Back">${icon("back")}</button>Settings</div><div class="zk-popup__body zk-popup__body--list"><div>${current.phones.map(settingsRow).join("")}</div>${button("pair", "Pair another phone", "outlined", { icon: "plus" })}${pairedRelayRow()}<p class="zk-popup__version">Zarkey ${esc(versionLabel())}</p></div>`;
+  return `<div class="zk-popup__head zk-popup__head--back"><button class="zk-icon-btn" data-action="back" aria-label="Back">${icon("back")}</button>Settings</div><div class="zk-popup__body zk-popup__body--list"><div>${current.phones.map(settingsRow).join("")}</div>${button("pair", "Pair another phone", "outlined", { icon: "plus" })}${saveRows()}${pairedRelayRow()}<p class="zk-popup__version">Zarkey ${esc(versionLabel())}</p></div>`;
+}
+
+function neverView(): string {
+  const lead = icon("globe").replace(
+    'class="zk-i"',
+    'class="zk-i zk-srow__icon"',
+  );
+  const rows = current.neverSave
+    .map((site) => {
+      const name = esc(site);
+      return `<div class="zk-srow">${lead}<span class="zk-row__text"><span class="zk-row__title" title="${name}">${name}</span></span><span class="zk-srow__action"><button class="zk-btn zk-btn--tonal zk-btn--small" data-action="never-remove" data-id="${name}" aria-label="Remove ${name}">Remove</button></span></div>`;
+    })
+    .join("");
+  return `${backHead("Never save on")}<div class="zk-popup__body zk-popup__body--list zk-popup__body--pending"><div>${rows}</div></div>`;
+}
+
+function chip(name: string, label: string): string {
+  return `<span class="zk-chip">${icon(name)}<span>${esc(label)}</span></span>`;
+}
+
+/** A site too long is cut at its start; the inner box keeps host:port and IPs in order. */
+function siteChip(name: string, label: string): string {
+  return `<span class="zk-chip zk-popup__site">${icon(name)}<span><bdi dir="ltr">${esc(label)}</bdi></span></span>`;
+}
+
+function waitingBody(state: Extract<PopupState, { kind: "waiting" }>): string {
+  const site = host(state.origin);
+  const expiry = `<div class="zk-expiry">${icon("clock")}<span>Expires in</span><span class="zk-expiry__track"><i id="bar"></i></span><b id="time"></b></div>${button("cancel", "Cancel", "outlined")}`;
+  if (state.want === "save") {
+    return `<span class="zk-site-tile zk-site-tile--xl">${icon("phone")}</span><h2 class="zk-popup__title">${esc(`Confirm on ${state.phoneName}`)}</h2>${chip("download", `Save login for ${site}`)}${expiry}`;
+  }
+  const code = state.want === "code";
+  const asked = code
+    ? siteChip("key", `Code for ${site}`)
+    : siteChip("globe", site);
+  const stage = state.matched
+    ? guideArt()
+    : `<div class="zk-popup__number">${state.number}</div>`;
+  const title = state.matched
+    ? `Choose the ${code ? "code" : "login"} on your phone`
+    : `Tap ${state.number} on your phone`;
+  return `<div class="zk-popup__stage">${stage}</div><h2 class="zk-popup__title">${title}</h2>${asked}${expiry}`;
+}
+
+/** The "Not saved yet" row on the home screens. */
+function pendingRow(): string {
+  const count = current.pending.length;
+  if (count === 0) {
+    return "";
+  }
+  const lead = icon("download").replace(
+    'class="zk-i"',
+    'class="zk-i zk-srow__icon"',
+  );
+  const chevron = icon("chevron").replace(
+    'class="zk-i"',
+    'class="zk-i zk-srow__chev"',
+  );
+  return `<div class="zk-popup__row"><button class="zk-srow" data-action="pending">${lead}<span class="zk-row__text"><span class="zk-row__title">Not saved yet</span></span><span class="zk-srow__trail">${count}</span>${chevron}</button></div>`;
+}
+
+function smallButton(
+  action: string,
+  id: string,
+  label: string,
+  variant: "filled" | "tonal" | "text",
+  disabled = false,
+): string {
+  return `<button class="zk-btn zk-btn--${variant} zk-btn--small" data-action="${action}" data-id="${esc(id)}"${disabled ? " disabled" : ""}>${label}</button>`;
+}
+
+function pendingItem(item: PendingSummary): string {
+  const title = item.username || "New password";
+  const tile = item.username ? esc(letters(item.username)) : icon("key");
+  const save = current.phones.length
+    ? smallButton("save-item", item.id, "Save", "filled", current.busy)
+    : "";
+  const acts =
+    discarding === item.id
+      ? `<p class="zk-pending__ask">Discard this password?</p><div class="zk-pending__acts">${smallButton("keep", item.id, "Keep", "tonal")}${smallButton("discard", item.id, "Discard", "text")}</div>`
+      : `<div class="zk-pending__acts">${save}${smallButton("copy", item.id, "Copy", "tonal")}${smallButton("discard-ask", item.id, "Discard", "text")}</div>`;
+  return `<div class="zk-pending"><div class="zk-row--card"><span class="zk-site-tile zk-site-tile--letters">${tile}</span><span class="zk-row__text"><span class="zk-row__title">${esc(title)}</span><span class="zk-row__sub">${esc(host(item.origin))}</span></span></div>${acts}</div>`;
+}
+
+function backHead(title: string, end = ""): string {
+  return `<div class="zk-popup__head zk-popup__head--back"><button class="zk-icon-btn" data-action="back" aria-label="Back">${icon("back")}</button>${title}${end}</div>`;
+}
+
+function pendingView(): string {
+  return `${backHead("Not saved yet", headEnd())}<div class="zk-popup__body zk-popup__body--list zk-popup__body--pending">${current.pending.map(pendingItem).join("")}</div>`;
+}
+
+/** Draws the generator once; after that it updates itself. */
+async function showGenerator(): Promise<void> {
+  const options = await loadOptions();
+  if (screen !== "generator" || generator) {
+    return;
+  }
+  app.innerHTML = `${backHead("Generate password")}<div class="zk-popup__body zk-popup__body--list zk-popup__body--gen" id="generator"></div>`;
+  painted = "";
+  generator = mountGenerator(
+    document.getElementById("generator") as HTMLElement,
+    options,
+    (next) => {
+      void saveOptions(next);
+    },
+  );
+  app.querySelector<HTMLElement>('[data-action="back"]')?.focus();
 }
 
 function fmt(seconds: number): string {
@@ -201,39 +365,38 @@ function restoreFocus(typing: Typing | null): void {
 }
 
 function render(): void {
-  window.clearInterval(ticker);
   const { state } = current;
+  if (screen === "generator" && state.kind === "idle") {
+    if (!generator) {
+      void showGenerator();
+    }
+    return;
+  }
+  generator = null;
+  window.clearInterval(ticker);
   const paired = current.phones.length > 0;
   let html: string;
-  let foot = paired;
+  const end = headEnd();
   const inSettings =
-    screen === "settings" && paired && state.kind !== "pairing";
+    (screen === "settings" || screen === "never") &&
+    paired &&
+    state.kind !== "pairing";
 
   switch (state.kind) {
     case "pairing":
-      foot = false;
       html = shell(
         `<div class="zk-qr" id="qr"></div><h2 class="zk-popup__title">Scan with Zarkey on your phone</h2><div class="zk-short-code zk-short-code--sm">${esc(state.code)}</div>${button("cancel", "Cancel", "outlined")}`,
-        false,
       );
       break;
     case "waiting":
-      foot = false;
-      html = shell(
-        `<div class="zk-popup__number">${state.number}</div><h2 class="zk-popup__title">Tap ${state.number} on your phone</h2><span class="zk-chip">${icon("phone")}<span>${esc(state.phoneName)}</span></span><span class="zk-chip">${state.want === "code" ? `${icon("key")}<span>${esc(`Code for ${host(state.origin)}`)}</span>` : state.want === "signup" ? `${icon("plus")}<span>${esc(`New login for ${host(state.origin)}`)}</span>` : `${icon("globe")}<span>${esc(host(state.origin))}</span>`}</span><div class="zk-expiry">${icon("clock")}<span>Expires in</span><span class="zk-expiry__track"><i id="bar"></i></span><b id="time"></b></div>${button("cancel", "Cancel", "outlined")}`,
-        false,
-      );
+      html = shell(waitingBody(state), headEnd(state.phoneName));
       break;
     case "filled":
       html = shell(
         state.code
           ? result("ok", "Code filled", host(state.origin))
-          : state.created
-            ? result(
-                "ok",
-                "Login created",
-                `${host(state.origin)}, ${state.username}`,
-              )
+          : state.generated
+            ? result("ok", "Password filled", host(state.origin))
             : result(
                 "ok",
                 state.identifier === "email"
@@ -243,63 +406,107 @@ function render(): void {
                     : "Filled",
                 `${host(state.origin)}, ${state.username}`,
               ),
-        foot,
+        end,
+      );
+      break;
+    case "saved":
+      html = shell(
+        result(
+          "ok",
+          "Saved to Zarkey",
+          state.username
+            ? `${host(state.origin)}, ${state.username}`
+            : host(state.origin),
+        ),
+        end,
       );
       break;
     case "denied":
       html = shell(
         `${result("denied", "Denied on the phone", host(state.origin))}${button("reset", "Close", "tonal")}`,
-        foot,
+        end,
       );
       break;
-    case "timeout":
+    case "timeout": {
+      const again = state.itemId
+        ? button("save-item", "Try again", "filled", {
+            icon: "sync",
+            id: state.itemId,
+          })
+        : button(
+            state.want === "code" ? "fill-code" : "fill",
+            "Try again",
+            "filled",
+            { icon: "sync" },
+          );
       html = shell(
-        `${result("expired", "Timed out", host(state.origin))}${button(state.want === "code" ? "fill-code" : state.want === "signup" ? "fill-signup" : "fill", "Try again", "filled", { icon: "sync" })}`,
-        foot,
+        `${result("expired", "Timed out", host(state.origin))}${again}`,
+        end,
       );
       break;
+    }
     case "error":
       html = shell(
         `${result("failed", "Something went wrong", state.message)}${button("reset", "Close", "tonal")}`,
-        foot,
+        end,
       );
       break;
-    default:
+    default: {
+      const row = pendingRow();
       if (!paired) {
         html = shell(
-          `<span class="zk-site-tile zk-site-tile--xl">${icon("phone")}</span>${button("pair", "Pair with your phone", "filled", { large: true })}${relayLine()}`,
-          false,
+          `${row}<span class="zk-site-tile zk-site-tile--xl">${icon("phone")}</span>${button("pair", "Pair with your phone", "filled", { large: true })}${relayLine()}`,
         );
       } else if (page?.status === "login" || page?.status === "identifier") {
         html = shell(
-          `<span class="zk-site-tile zk-site-tile--xl">${icon("globe")}</span><h2 class="zk-popup__title">${esc(host(page.origin))}</h2>${button("fill", "Fill from phone", "filled", { icon: "phone", large: true, disabled: current.busy })}`,
-          true,
+          `${row}<span class="zk-site-tile zk-site-tile--xl">${icon("globe")}</span><h2 class="zk-popup__title">${esc(host(page.origin))}</h2>${button("fill", "Fill from phone", "filled", { icon: "phone", large: true, disabled: current.busy })}`,
+          end,
         );
       } else if (page?.status === "signup") {
         html = shell(
-          `<span class="zk-site-tile zk-site-tile--xl">${icon("globe")}</span><h2 class="zk-popup__title">${esc(host(page.origin))}</h2>${button("fill-signup", "Create login with phone", "filled", { icon: "phone", large: true, disabled: current.busy })}`,
-          true,
+          `${row}<span class="zk-site-tile zk-site-tile--xl">${icon("globe")}</span><h2 class="zk-popup__title">${esc(host(page.origin))}</h2>${button("generate", "Generate password", "filled", { icon: "dice", large: true, disabled: current.busy })}`,
+          end,
         );
       } else if (page?.status === "code") {
         html = shell(
-          `<span class="zk-site-tile zk-site-tile--xl">${icon("globe")}</span><h2 class="zk-popup__title">${esc(host(page.origin))}</h2>${button("fill-code", "Fill code from phone", "filled", { icon: "phone", large: true, disabled: current.busy })}`,
-          true,
+          `${row}<span class="zk-site-tile zk-site-tile--xl">${icon("globe")}</span><h2 class="zk-popup__title">${esc(host(page.origin))}</h2>${button("fill-code", "Fill code from phone", "filled", { icon: "phone", large: true, disabled: current.busy })}`,
+          end,
         );
       } else if (page?.status === "unrecognised-box") {
         html = shell(
-          `<span class="zk-site-tile zk-site-tile--xl">${icon("globe")}</span><h2 class="zk-popup__title">${esc(host(page.origin))}</h2>${button("fill", "Fill login", "tonal", { icon: "phone", large: true, disabled: current.busy })}${button("fill-code", "Fill code", "tonal", { icon: "key", large: true, disabled: current.busy })}`,
-          true,
+          `${row}<span class="zk-site-tile zk-site-tile--xl">${icon("globe")}</span><h2 class="zk-popup__title">${esc(host(page.origin))}</h2>${button("fill", "Fill login", "tonal", { icon: "phone", large: true, disabled: current.busy })}${button("fill-code", "Fill code", "tonal", { icon: "key", large: true, disabled: current.busy })}`,
+          end,
         );
       } else {
         html = shell(
-          page ? result("info", "No login form on this page") : "",
-          true,
+          `${row}${page ? result("info", "No login form on this page") : ""}`,
+          end,
         );
       }
+    }
   }
   const typing = typingCursor();
   const inRelay = screen === "relay" && !paired && state.kind === "idle";
-  app.innerHTML = inSettings ? settingsView() : inRelay ? relayView() : html;
+  const inPending = screen === "pending" && state.kind === "idle";
+  const next = inSettings
+    ? screen === "never"
+      ? neverView()
+      : settingsView()
+    : inRelay
+      ? relayView()
+      : inPending
+        ? pendingView()
+        : html;
+  if (state.kind !== "waiting" || next !== painted) {
+    const scrolled =
+      app.querySelector(".zk-popup__body--pending")?.scrollTop ?? 0;
+    app.innerHTML = next;
+    painted = next;
+    const list = app.querySelector(".zk-popup__body--pending");
+    if (list) {
+      list.scrollTop = scrolled;
+    }
+  }
   restoreFocus(typing);
 
   if (state.kind === "pairing" && current.qr) {
@@ -341,17 +548,20 @@ function render(): void {
 
 async function refresh(): Promise<void> {
   const next = await send<View>({ type: "view" });
-  if (next.state.kind === "filled") {
-    shownFilled = next;
-  } else if (shownFilled && next.state.kind !== "idle") {
-    shownFilled = null;
+  if (isOneShot(next.state)) {
+    shownResult = next;
+  } else if (shownResult && next.state.kind !== "idle") {
+    shownResult = null;
   }
-  // The phones are always the live list, even under a result shown once.
-  current = shownFilled
+  // The phones and pending logins are always the live lists, even under a result shown once.
+  current = shownResult
     ? {
-        ...shownFilled,
+        ...shownResult,
         phones: next.phones,
         currentPhoneId: next.currentPhoneId,
+        pending: next.pending,
+        offerSave: next.offerSave,
+        neverSave: next.neverSave,
       }
     : next;
   if (pairFrom !== null && !pairStarting && current.state.kind !== "pairing") {
@@ -364,8 +574,11 @@ async function refresh(): Promise<void> {
     const now = current.phones.length;
     screen = now === 0 || now > before ? "home" : "settings";
   }
+  if (screen === "never" && current.neverSave.length === 0) {
+    screen = "settings";
+  }
   if (current.phones.length === 0) {
-    if (screen === "settings") {
+    if (screen === "settings" || screen === "never") {
       screen = "home";
     }
     editingId = null;
@@ -383,6 +596,14 @@ async function refresh(): Promise<void> {
     await refresh();
     return;
   }
+  // Leave a screen that no longer applies.
+  if (
+    (screen === "generator" && (page?.status !== "signup" || current.busy)) ||
+    (screen === "pending" &&
+      (current.state.kind !== "idle" || current.pending.length === 0))
+  ) {
+    screen = "home";
+  }
   render();
 }
 
@@ -395,14 +616,13 @@ async function act(action: string, id?: string): Promise<void> {
       return;
     case "select":
       menuOpen = false;
-      pendingFocus = ".zk-foot-pick";
+      pendingFocus = ".zk-popup__phone";
       if (id) {
         current = await send<View>({ type: "select-phone", id });
       }
       await refresh();
       return;
     case "settings":
-      menuOpen = false;
       screen = "settings";
       editingId = null;
       pendingFocus = '[data-action="back"]';
@@ -412,14 +632,82 @@ async function act(action: string, id?: string): Promise<void> {
       if (relayChecking) {
         return;
       }
-      pendingFocus =
+      pendingFocus = `[data-action="${
         screen === "relay"
-          ? '[data-action="relay"]'
-          : '[data-action="settings"]';
-      screen = "home";
+          ? "relay"
+          : screen === "generator"
+            ? "generate"
+            : screen === "pending"
+              ? "pending"
+              : screen === "never"
+                ? "never"
+                : "settings"
+      }"]`;
+      screen = screen === "never" ? "settings" : "home";
       editingId = null;
+      discarding = null;
       render();
       return;
+    case "never":
+      screen = "never";
+      pendingFocus = '[data-action="back"]';
+      render();
+      return;
+    case "never-remove":
+      pendingFocus = '[data-action="back"]';
+      if (id) {
+        await removeNever(id);
+      }
+      await refresh();
+      return;
+    case "offer-save": {
+      const on = !current.offerSave;
+      // Asked before anything is awaited: the browser only asks from a click.
+      const asked = on
+        ? chrome.permissions.request({ origins: [...SITE_MATCHES] })
+        : Promise.resolve(true);
+      pendingFocus = '[data-action="offer-save"]';
+      await Promise.all([setOfferChosen(on), asked.catch(() => false)]);
+      await refresh();
+      return;
+    }
+    case "generate":
+      screen = "generator";
+      render();
+      return;
+    case "pending":
+      screen = "pending";
+      discarding = null;
+      pendingFocus = '[data-action="back"]';
+      render();
+      return;
+    case "discard-ask":
+      discarding = id ?? null;
+      pendingFocus = `[data-action="keep"][data-id="${id}"]`;
+      render();
+      return;
+    case "keep":
+      discarding = null;
+      pendingFocus = `[data-action="discard-ask"][data-id="${id}"]`;
+      render();
+      return;
+    case "discard":
+      discarding = null;
+      pendingFocus = '[data-action="back"]';
+      if (id) {
+        await send<View>({ type: "discard", id });
+      }
+      await refresh();
+      return;
+    case "copy": {
+      const got = id
+        ? await send<{ password: string } | null>({ type: "copy-password", id })
+        : null;
+      if (got) {
+        await navigator.clipboard.writeText(got.password);
+      }
+      return;
+    }
     case "relay":
       screen = "relay";
       relayDraft = current.relayUrl;
@@ -486,9 +774,24 @@ async function act(action: string, id?: string): Promise<void> {
       return;
     }
   }
-  menuOpen = false;
-  shownFilled = null;
+  shownResult = null;
   switch (action) {
+    case "use-password": {
+      const password = generator?.password();
+      // A second click finds nothing to use.
+      generator = null;
+      screen = "home";
+      if (password) {
+        await send({ type: "use-password", password });
+      }
+      break;
+    }
+    case "save-item":
+      screen = "home";
+      if (id) {
+        await send({ type: "save", id });
+      }
+      break;
     case "pair":
       // Only a pairing started from Settings returns there; a first pairing keeps its own error view.
       pairFrom = current.phones.length > 0 ? current.phones.length : null;
@@ -504,9 +807,6 @@ async function act(action: string, id?: string): Promise<void> {
       break;
     case "fill-code":
       current = await send<View>({ type: "fill", want: "code" });
-      break;
-    case "fill-signup":
-      current = await send<View>({ type: "fill", want: "signup" });
       break;
     case "cancel":
       current = await send<View>({ type: "cancel" });
@@ -529,11 +829,14 @@ document.addEventListener("click", (event) => {
   const target = (event.target as HTMLElement).closest<HTMLElement>(
     "[data-action]",
   );
-  if (target?.dataset.action) {
-    void act(target.dataset.action, target.dataset.id);
-  } else if (menuOpen) {
+  const action = target?.dataset.action;
+  // Anything but the menu's own buttons closes it, also a move to another screen.
+  if (menuOpen && action !== "menu" && action !== "select") {
     menuOpen = false;
     render();
+  }
+  if (action) {
+    void act(action, target?.dataset.id);
   }
 });
 
@@ -564,7 +867,7 @@ document.addEventListener("keydown", (event) => {
     } else if (menuOpen) {
       event.preventDefault();
       menuOpen = false;
-      pendingFocus = ".zk-foot-pick";
+      pendingFocus = ".zk-popup__phone";
       render();
     }
   } else if (event.key === "Enter" && field.id === "rename") {
@@ -597,8 +900,11 @@ document.addEventListener("keydown", (event) => {
 // Tells the background the popup is open; it closes with the popup.
 chrome.runtime.connect({ name: "popup" });
 
-chrome.storage.onChanged.addListener(() => {
-  void refresh();
+chrome.storage.onChanged.addListener((changes) => {
+  // The generator's own saved options change nothing on screen.
+  if (Object.keys(changes).some((key) => key !== GENERATOR_KEY)) {
+    void refresh();
+  }
 });
 
 void refresh();

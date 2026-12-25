@@ -96,7 +96,7 @@ export function scanLoginForm(
 }
 
 export interface SignupScan {
-  /** A visible new-password field, or two visible password fields in one form, exists. */
+  /** The page is a sign-up or a new-password page. */
   isSignup: boolean;
   /** The username or email already typed on the page; empty when there is none. */
   username: string;
@@ -104,19 +104,28 @@ export interface SignupScan {
   passwordFilled: boolean;
   /** The username field was empty and got the username. */
   usernameFilled: boolean;
+  /** With `known`: which of those the new-password field holds exactly, or -1. */
+  held?: number;
 }
 
 /**
  * Runs inside the page through `chrome.scripting.executeScript`, so it must
- * not use anything from outside its own body. Finds a sign-up page: a visible
- * password field with autocomplete="new-password", or two or more visible
- * password fields in the same form. With `fill` set to null it only reports
- * that and the username typed so far. Otherwise it also writes the password
- * into every new-password field (password and confirm) and the username into
- * the username field if that is empty. It never returns the password.
+ * not use anything from outside its own body. Finds a sign-up or new-password
+ * page: a visible password field with autocomplete="new-password", two or more
+ * visible password fields in the same form, or a single unmarked one whose
+ * submit button or page path says sign-up. With `fill` set to null it only
+ * reports that and the username typed so far. Otherwise it also writes the
+ * password into every new-password field (password and confirm), never into a
+ * current-password field, and the username into the username field if that is
+ * empty. It never returns the password. The content script, which calls it
+ * directly, passes `onFields` to get those new-password fields, and in
+ * `revealed` the password fields now showing as text.
  */
 export function scanSignupForm(
   fill: { username: string; password: string } | null,
+  known?: string[],
+  onFields?: (newPasswords: HTMLInputElement[]) => void,
+  revealed: HTMLInputElement[] = [],
 ): SignupScan {
   const doc = document;
   const win = doc.defaultView ?? window;
@@ -168,15 +177,111 @@ export function scanSignupForm(
   const inputs = Array.from(doc.querySelectorAll("input")).filter(
     (el) => !el.disabled && !el.readOnly && visible(el),
   );
-  const passwords = inputs.filter((el) => el.type === "password");
-  const perForm = new Map<HTMLFormElement | null, number>();
-  for (const el of passwords) {
-    perForm.set(el.form, (perForm.get(el.form) ?? 0) + 1);
-  }
-  const targets = passwords.filter(
-    (el) =>
-      /new-password/i.test(el.autocomplete) || (perForm.get(el.form) ?? 0) >= 2,
+  const passwords = inputs.filter(
+    (el) => el.type === "password" || revealed.includes(el),
   );
+
+  // The attribute is read as written: not every engine reflects the property.
+  function hint(el: HTMLInputElement): string {
+    return el.getAttribute("autocomplete") ?? "";
+  }
+  function markedNew(el: HTMLInputElement): boolean {
+    return /new-password/i.test(hint(el));
+  }
+
+  // "Current password", "old_pwd", "existingPassword", "password (current)".
+  function saysCurrent(text: string): boolean {
+    const words = text
+      .replace(/([a-z])([A-Z])/g, "$1 $2")
+      .toLowerCase()
+      .replace(/[^a-z]+/g, " ");
+    const match =
+      /(current|existing|\bold) ?(account |login )?(password|passwd|passcode|pass|pwd|pw)|(password|passwd|passcode|pass|pwd|pw) ?(current|existing|old\b)/.exec(
+        words,
+      );
+    // "New password, not your current password" is the new field.
+    return match !== null && !/\bnew\b/.test(words.slice(0, match.index));
+  }
+
+  function markedCurrent(el: HTMLInputElement): boolean {
+    if (markedNew(el)) {
+      return false;
+    }
+    if (/current-password/i.test(hint(el))) {
+      return true;
+    }
+    const labelledBy = (el.getAttribute("aria-labelledby") ?? "")
+      .split(/\s+/)
+      .map((id) => doc.getElementById(id)?.textContent ?? "");
+    return [
+      el.name,
+      el.id,
+      el.placeholder,
+      el.getAttribute("aria-label") ?? "",
+      ...Array.from(el.labels ?? [], (label) => label.textContent ?? ""),
+      ...labelledBy,
+    ].some(saysCurrent);
+  }
+
+  // Only the form's own submit button and the page path count, never a link.
+  function clearlySignup(form: HTMLFormElement | null): boolean {
+    const labels = Array.from(
+      doc.querySelectorAll<HTMLButtonElement | HTMLInputElement>(
+        "button, input",
+      ),
+    )
+      .filter(
+        (el) =>
+          form !== null &&
+          el.form === form &&
+          el.type === "submit" &&
+          visible(el),
+      )
+      .flatMap((el) => [
+        el.textContent ?? "",
+        el.value,
+        el.getAttribute("aria-label") ?? "",
+      ])
+      .map((text) => text.replace(/\s+/g, " "));
+    if (labels.some((text) => /\b(sign ?-?in|log ?-?in)\b/i.test(text))) {
+      return false;
+    }
+    const signupText =
+      /\b(sign ?-?up|register|create (my |an |your )?account|get started|join)\b/i;
+    if (labels.some((text) => signupText.test(text))) {
+      return true;
+    }
+    return win.location.pathname
+      .split("/")
+      .some((segment) =>
+        /^(sign[-_]?up|register|registration|create[-_]account|join)(\.\w+)?$/i.test(
+          segment,
+        ),
+      );
+  }
+
+  const groups = new Map<HTMLFormElement | null, HTMLInputElement[]>();
+  for (const el of passwords) {
+    groups.set(el.form, [...(groups.get(el.form) ?? []), el]);
+  }
+  const wanted = new Set<HTMLInputElement>();
+  for (const [form, fields] of groups) {
+    const current = new Set(fields.filter(markedCurrent));
+    // Three or more with none named as current: the first one is the current.
+    if (fields.length >= 3 && current.size === 0 && !markedNew(fields[0])) {
+      current.add(fields[0]);
+    }
+    for (const el of fields) {
+      if (
+        !current.has(el) &&
+        (markedNew(el) || fields.length >= 2 || clearlySignup(form))
+      ) {
+        wanted.add(el);
+      }
+    }
+  }
+  const targets = passwords.filter((el) => wanted.has(el));
+  onFields?.(targets);
   if (targets.length === 0) {
     return none;
   }
@@ -185,6 +290,7 @@ export function scanSignupForm(
   const before = inputs.filter(
     (el) =>
       ["text", "email", "tel"].includes(el.type) &&
+      !passwords.includes(el) &&
       Boolean(
         first.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING,
       ),
@@ -206,6 +312,7 @@ export function scanSignupForm(
       username: typed,
       passwordFilled: false,
       usernameFilled: false,
+      ...(known ? { held: known.indexOf(first.value) } : {}),
     };
   }
 

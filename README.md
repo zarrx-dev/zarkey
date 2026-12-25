@@ -8,7 +8,7 @@ Website: https://zarkey.zarrx.com · Contact: zarkey@zarrx.com
 
 - Secrets stay in a `pass`-compatible, GPG-encrypted git repository that you own.
 - The phone app reads that repository, syncs it with git and decrypts entries only when needed.
-- The browser extension pairs with the phone by QR code. It never keeps a secret after filling a form.
+- The browser extension pairs with the phone by QR code. It can offer to save a login to the phone and generate a password. It never writes a login or password to disk.
 - A relay forwards encrypted messages between the browser and the phone. It cannot read them.
 - The phone also provides Android autofill for apps and browsers on the phone itself.
 
@@ -37,7 +37,7 @@ Early development. Android comes first; iOS comes later.
 
 The relay is optional to run yourself. It is a small Node.js server that stores only encrypted messages and push tokens in a SQLite file.
 
-Image: `ghcr.io/zarrx-dev/zarkey-relay:0.1.0-rc.1` (linux/amd64 and linux/arm64). To build it yourself instead: `docker build -f apps/relay/Dockerfile -t zarkey-relay .`
+Image: `ghcr.io/zarrx-dev/zarkey-relay:0.2.0` (linux/amd64 and linux/arm64). To build it yourself instead: `docker build -f apps/relay/Dockerfile -t zarkey-relay .`
 
 Copy [apps/relay/compose.example.yml](apps/relay/compose.example.yml), then:
 

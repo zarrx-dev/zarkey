@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sha256Bytes } from "./crypto.ts";
+import { buildAd, seal, sha256Bytes } from "./crypto.ts";
 import {
   AnswerPost,
   b64urlDecode,
@@ -8,13 +8,16 @@ import {
   createPairingOffer,
   decoyNumbers,
   type Envelope,
+  EnvelopeSchema,
   extensionCompletePairing,
   extensionOpenAnswer,
+  extensionOpenProgress,
   formatPairingQr,
   matchNumber,
   newRequest,
   PairingHelloPost,
   PairingPhonePost,
+  ProgressPost,
   pairingCode,
   parsePairingQr,
   phoneAcceptPairing,
@@ -30,6 +33,7 @@ import {
   relayCompatibility,
   SetPairingExpiry,
   sealAnswer,
+  sealProgress,
   UpdatePush,
 } from "./index.ts";
 
@@ -401,6 +405,161 @@ describe("request and answer", () => {
     expect(() =>
       phoneOpenRequest(phone.record, q, body.env, now - 61_000),
     ).toThrow();
+  });
+});
+
+describe("save request", () => {
+  const origin = "https://example.com";
+
+  it("round trips with and without a username, and a saved answer", () => {
+    const { phone, extRecord } = pair();
+    const withName = newRequest(extRecord, {
+      origin,
+      kind: "save",
+      username: "me@example.com",
+      password: "s3cret-pass",
+    });
+    const opened = phoneOpenRequest(
+      phone.record,
+      withName.q,
+      withName.body.env,
+    );
+    expect(opened.kind).toBe("save");
+    expect(opened.username).toBe("me@example.com");
+    expect(opened.password).toBe("s3cret-pass");
+
+    const without = newRequest(extRecord, {
+      origin,
+      kind: "save",
+      password: "s3cret-pass",
+    });
+    const bare = phoneOpenRequest(phone.record, without.q, without.body.env);
+    expect(bare.username).toBeUndefined();
+    expect(bare.password).toBe("s3cret-pass");
+
+    const ans = sealAnswer(phone.record, without.q, { status: "saved" });
+    expect(extensionOpenAnswer(extRecord, without.q, ans.env)).toEqual({
+      status: "saved",
+    });
+  });
+
+  it("needs a password of 1 to 1024 characters", () => {
+    const base = { origin, time: 1, kind: "save" };
+    expect(RequestPlaintext.safeParse(base).success).toBe(false);
+    for (const password of ["", "x".repeat(1025)]) {
+      expect(RequestPlaintext.safeParse({ ...base, password }).success).toBe(
+        false,
+      );
+    }
+    expect(
+      RequestPlaintext.safeParse({ ...base, password: "x".repeat(1024) })
+        .success,
+    ).toBe(true);
+  });
+
+  const multiline = ["one\ntwo", "one\rtwo", "one\n"];
+
+  it("refuses a password with a line break", () => {
+    for (const password of multiline) {
+      expect(
+        RequestPlaintext.safeParse({ origin, time: 1, kind: "save", password })
+          .success,
+      ).toBe(false);
+    }
+  });
+
+  it("refuses a sealed password with a line break when the phone opens it", () => {
+    const { phone } = pair();
+    const q = b64urlEncode(new Uint8Array(16).fill(3));
+    for (const password of multiline) {
+      // Sealed by hand, as a sender that skips the check would.
+      const env = seal(
+        b64urlDecode(phone.record.pairKey),
+        { origin, time: Date.now(), kind: "save", password },
+        buildAd("req", b64urlDecode(phone.record.rid), b64urlDecode(q)),
+      );
+      expect(() => phoneOpenRequest(phone.record, q, env)).toThrow(/password/);
+    }
+  });
+
+  it("passes spaces, tabs and non-ASCII characters unchanged", () => {
+    const { phone, extRecord } = pair();
+    const password = "  pa ss\tw\u00f6rd \u20ac\u5bc6  ";
+    const { q, body } = newRequest(extRecord, {
+      origin,
+      kind: "save",
+      password,
+    });
+    expect(phoneOpenRequest(phone.record, q, body.env).password).toBe(password);
+  });
+
+  it("refuses a password on any other kind", () => {
+    const base = { origin, time: 1, password: "x" };
+    expect(RequestPlaintext.safeParse(base).success).toBe(false);
+    for (const kind of ["login", "code", "signup"]) {
+      expect(RequestPlaintext.safeParse({ ...base, kind }).success).toBe(false);
+    }
+  });
+
+  it("fits the envelope at its largest", () => {
+    const { phone, extRecord } = pair();
+    // A browser origin is ASCII. The other fields may hold anything: a control
+    // character takes six bytes in JSON, the euro sign three bytes in UTF-8.
+    for (const char of ["\u0001", "\u20ac", '"', "\ud800"]) {
+      const { q, body } = newRequest(extRecord, {
+        origin: `https://${"a".repeat(2040)}`,
+        kind: "save",
+        username: char.repeat(256),
+        password: char.repeat(1024),
+        client: {
+          browser: char.repeat(40),
+          browserVersion: char.repeat(40),
+          extensionVersion: char.repeat(40),
+        },
+      });
+      expect(EnvelopeSchema.safeParse(body.env).success).toBe(true);
+      expect(phoneOpenRequest(phone.record, q, body.env).password).toBe(
+        char.repeat(1024),
+      );
+    }
+  });
+});
+
+describe("progress", () => {
+  it("round trips and matches the wire schema", () => {
+    const { phone, extRecord } = pair();
+    const { q } = newRequest(extRecord, { origin: "https://a.test" });
+    const body = sealProgress(phone.record, q, { status: "matched" });
+    expect(ProgressPost.safeParse(body).success).toBe(true);
+    expect(body.rid).toBe(phone.record.rid);
+    expect(body.token).toBe(phone.record.t);
+    expect(extensionOpenProgress(extRecord, q, body.env)).toEqual({
+      status: "matched",
+    });
+  });
+
+  it("is never opened as an answer or a request, nor the reverse", () => {
+    const { phone, extRecord } = pair();
+    const { q, body } = newRequest(extRecord, { origin: "https://a.test" });
+    const progress = sealProgress(phone.record, q, { status: "matched" });
+    const answer = sealAnswer(phone.record, q, { status: "saved" });
+    expect(() => extensionOpenAnswer(extRecord, q, progress.env)).toThrow();
+    expect(() => phoneOpenRequest(phone.record, q, progress.env)).toThrow();
+    expect(() => extensionOpenProgress(extRecord, q, answer.env)).toThrow();
+    expect(() => extensionOpenProgress(extRecord, q, body.env)).toThrow();
+  });
+
+  it("is bound to its request id and pairing", () => {
+    const a = pair();
+    const b = pair();
+    const { q } = newRequest(a.extRecord, { origin: "https://a.test" });
+    const other = newRequest(a.extRecord, { origin: "https://a.test" }).q;
+    const { env } = sealProgress(a.phone.record, q, { status: "matched" });
+    expect(() => extensionOpenProgress(a.extRecord, other, env)).toThrow();
+    expect(() => extensionOpenProgress(b.extRecord, q, env)).toThrow();
+    // The same key with another rid: the rid alone must break it.
+    const moved = { ...a.extRecord, rid: b.extRecord.rid };
+    expect(() => extensionOpenProgress(moved, q, env)).toThrow();
   });
 });
 

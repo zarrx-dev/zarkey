@@ -468,6 +468,8 @@ type EditorProps = {
   rememberFor?: string | null;
   /** The form came from Save to Zarkey: leaving returns to the app that showed the prompt. */
   fromSave?: boolean;
+  /** The form took the place of a finished save request: no entry screen is below it. */
+  fromRequest?: boolean;
   /** Why the background save of this login failed, shown as the form opens. */
   saveError?: string;
 };
@@ -477,6 +479,7 @@ function Editor({
   initial,
   rememberFor,
   fromSave,
+  fromRequest,
   saveError,
 }: EditorProps) {
   const router = useRouter();
@@ -513,14 +516,14 @@ function Editor({
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   // Leaves the form: back to the app that showed the save prompt (Zarkey shows the vault list
-  // when it is opened again), otherwise one screen back.
+  // when it is opened again), otherwise one screen back, or the vault when there is none.
   const leave = useCallback(() => {
     if (fromSave) {
       if (router.canDismiss()) router.dismissAll();
       router.replace("/");
       moveTaskToBack();
     } else {
-      router.back();
+      goBack(router);
     }
   }, [fromSave, router]);
 
@@ -535,7 +538,7 @@ function Editor({
       "hardwareBackPress",
       () => {
         if (!dirty) {
-          if (!fromSave) return false;
+          if (!fromSave && !fromRequest) return false;
           leave();
           return true;
         }
@@ -544,7 +547,7 @@ function Editor({
       },
     );
     return () => subscription.remove();
-  }, [dirty, fromSave, leave]);
+  }, [dirty, fromSave, fromRequest, leave]);
 
   const update = (patch: Partial<Form>) =>
     setForm((current) => ({ ...current, ...patch }));
@@ -554,7 +557,8 @@ function Editor({
     if (original === null) return;
     if (await vault.remove(original)) {
       baseline.current = JSON.stringify(form);
-      router.dismiss(2);
+      if (fromRequest) leave();
+      else router.dismiss(2);
     } else {
       setMessage("The entry could not be deleted");
     }
@@ -592,7 +596,7 @@ function Editor({
     }
     // Leave the form without the discard prompt.
     baseline.current = JSON.stringify(form);
-    if (original === null && fromSave) {
+    if (fromRequest || (original === null && fromSave)) {
       leave();
     } else if (original === null) {
       // No read after a save: back to the list (the save already reloaded it).
@@ -1200,7 +1204,19 @@ function Editor({
   );
 }
 
-function EditExisting({ path }: { path: string }) {
+/** One screen back, or the vault when there is nothing to go back to. */
+function goBack(router: ReturnType<typeof useRouter>) {
+  if (router.canGoBack()) router.back();
+  else router.replace("/");
+}
+
+function EditExisting({
+  path,
+  fromRequest,
+}: {
+  path: string;
+  fromRequest: boolean;
+}) {
   const router = useRouter();
   const vault = useVault();
   const [initial, setInitial] = useState<Form | null>(null);
@@ -1224,7 +1240,7 @@ function EditExisting({ path }: { path: string }) {
   if (failed) {
     return (
       <Screen>
-        <TopBar onClose={() => router.back()} />
+        <TopBar onClose={() => goBack(router)} />
         <EmptyState title="This entry could not be opened" kind="key" />
       </Screen>
     );
@@ -1232,18 +1248,19 @@ function EditExisting({ path }: { path: string }) {
   if (!initial) {
     return (
       <Screen>
-        <TopBar onClose={() => router.back()} />
+        <TopBar onClose={() => goBack(router)} />
       </Screen>
     );
   }
-  return <Editor original={path} initial={initial} />;
+  return <Editor original={path} initial={initial} fromRequest={fromRequest} />;
 }
 
 /** Add or edit an entry (design 16). `path` in the route means edit. */
 export function EditScreen() {
   const router = useRouter();
-  const { path, type, doc, folder, autofill, saveError } =
+  const { path, type, doc, folder, autofill, saveError, from } =
     useLocalSearchParams<{
+      from?: string;
       path?: string;
       type?: string;
       doc?: string;
@@ -1273,8 +1290,8 @@ export function EditScreen() {
   }
   if (!path) return <Editor original={null} initial={initial} />;
   return (
-    <UnlockGate onBack={() => router.back()}>
-      <EditExisting path={path} />
+    <UnlockGate onBack={() => goBack(router)}>
+      <EditExisting path={path} fromRequest={from === "request"} />
     </UnlockGate>
   );
 }

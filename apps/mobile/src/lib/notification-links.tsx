@@ -5,6 +5,7 @@ import { AppState, StyleSheet, View } from "react-native";
 import { Snackbar } from "../components/snackbar";
 import { autoOpenBlocked, routeBlocksAutoOpen } from "./auto-open-guard";
 import { endBrowser, sweepEndedBrowsers } from "./browsers";
+import { requestFinished } from "./finished-request";
 import {
   DENY_ACTION,
   denyFromNotification,
@@ -16,6 +17,11 @@ import {
 const BANNER_MS = 12_000;
 
 type Pending = { q: string; rid: string };
+
+/** Whether the screen in front is a request that has ended, which a new one takes the place of. */
+function onFinishedRequest(pathname: string): boolean {
+  return pathname === "/browsers/request" && requestFinished();
+}
 
 function textOf(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
@@ -57,10 +63,12 @@ export function NotificationLinks() {
       if (handledRequests.current.has(request.q)) return;
       handledRequests.current.add(request.q);
       setBanner(null);
-      router.push({
+      const href = {
         pathname: "/browsers/request",
         params: fromTap ? { ...request, from: "notification" } : request,
-      });
+      } as const;
+      if (onFinishedRequest(pathRef.current)) router.replace(href);
+      else router.push(href);
     },
     [router],
   );
@@ -82,7 +90,11 @@ export function NotificationLinks() {
         void Notifications.dismissNotificationAsync(
           notification.request.identifier,
         ).catch(() => undefined);
-        if (routeBlocksAutoOpen(pathRef.current) || autoOpenBlocked()) {
+        const path = pathRef.current;
+        if (
+          autoOpenBlocked() ||
+          (routeBlocksAutoOpen(path) && !onFinishedRequest(path))
+        ) {
           setBanner({ q, rid });
           return;
         }
@@ -123,7 +135,7 @@ export function NotificationLinks() {
       <Snackbar
         visible={banner !== null}
         icon="shield"
-        text="Sign-in request"
+        text="Browser request"
         duration={BANNER_MS}
         onDismiss={() => setBanner(null)}
         action={{

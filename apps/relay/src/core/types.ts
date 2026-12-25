@@ -158,6 +158,8 @@ export interface Logger {
 export type WaitMessage =
   | { type: "phone"; env: Envelope }
   | { type: "answer"; env: Envelope }
+  /** The request is still open; the connection stays up. */
+  | { type: "progress"; env: Envelope }
   | { type: "timeout" }
   | { type: "error"; error: string };
 

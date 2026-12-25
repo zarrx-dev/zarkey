@@ -2,8 +2,26 @@
 
 ## Unreleased
 
+### Changed
+
+- **site**: The privacy policy and the security model describe what the extension reads, sends and keeps when it offers to save a login.
+
+## 0.2.0 - 2026-12-25
+
+### Changed
+
+- **extension**: Zarkey now asks for access to websites, which the offer to save logins needs. Chrome turns the extension off after the update until you accept it.
+- **extension**: "Generate password" replaces "Create login with phone" on sign-up pages, and also works on change-password pages. The password is made in the browser and filled into the page, then saved to the phone.
+- **extension**: After you tap the right number on the phone, the popup shows a picture and "Choose the login on your phone" instead of the number.
+- **mobile**: The notification for a request from a paired browser now says "Browser request".
+- **extension**: The popup shows the phone at the top right on every screen, with an arrow to switch when several are paired. Settings moved there too, and the bar at the bottom is gone.
+
 ### Fixed
 
+- **extension**: A pairing or a request that took longer than 30 seconds could be lost: the phone said "Paired" or "Sent" while the browser showed nothing. The browser now keeps waiting until the request ends.
+- **extension**: A relay that does not respond no longer blocks the extension. Sending gives up after 10 seconds.
+- **mobile**: A new request from the browser now replaces the finished screen of the one before it.
+- **relay**: Update `ws` to 8.23.4, which fixes a memory exhaustion advisory (GHSA-37g9-w4hg-h9qr). If you host your own relay, update it.
 - **mobile**: "Add a remote" in Settings no longer replaces the store on the phone. A repository that already holds another store, other files or different changes is refused and nothing is changed; when the phone's store is empty, the app offers to use the store from the remote.
 - **core**: Sync and setup now work with a repository that has no commits yet, so a new remote no longer leaves sync failing and new entries impossible to save.
 - **mobile**: Setup no longer replaces the phone's key without asking.
@@ -18,6 +36,10 @@
 
 ### Added
 
+- **extension**: Offer to save logins. After you sign in, sign up or change a password, a card on the page offers to save the login to the phone. It is on by default; turn it off in the popup settings, or for one site with "Never for this site". With several phones paired, choose the phone on the card.
+- **extension**: Password generator with characters or words, and a "Not saved yet" list for generated passwords that are not on the phone yet.
+- **mobile**: Save a login from the browser. A new login is saved with one tap; for one you already have, only the password is replaced, and notes, one-time codes and other fields stay. "Edit" on the Saved screen opens the entry.
+- **relay**: `POST /v1/progress` passes one encrypted message from the phone to the waiting browser while a request is still open. It is not stored.
 - **site**: Cookie-free visit counts with our own self-hosted analytics, served through the site's own domain, plus a count of clicks on the Google Play and Chrome Web Store badges. The privacy policy describes what the website records; the app, the extension and the relay still collect nothing.
 - **site**: Docs page "Save logins from the browser". The pairing guide describes the new steps.
 - **site**: The Get started, Pair a browser, Autofill on Android and Import from another app guides now show the app's screens.

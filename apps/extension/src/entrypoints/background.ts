@@ -1,6 +1,8 @@
 import { IS_DEV } from "../lib/config.ts";
 import {
   cancel,
+  discard,
+  pendingPassword,
   probe,
   renamePhone,
   resume,
@@ -8,9 +10,11 @@ import {
   setDevTarget,
   startFill,
   startPairing,
+  startSave,
   tabClosed,
   tabNavigated,
   unpair,
+  usePassword,
   view,
 } from "../lib/controller.ts";
 import type { Request } from "../lib/messages.ts";
@@ -19,7 +23,20 @@ import {
   ensureCheckAlarm,
   handleAlarm,
 } from "../lib/pairing-life.ts";
-import { setState } from "../lib/state.ts";
+import { syncRegistration } from "../lib/registration.ts";
+import { isPageMessageType, parsePageMessage } from "../lib/save-messages.ts";
+import {
+  dropOffers,
+  handlePage,
+  offerTabClosed,
+  pushCards,
+  SWEEP_ALARM,
+  sweepOffers,
+} from "../lib/save-offer.ts";
+import { OFFER_KEY } from "../lib/save-settings.ts";
+import { isFromOwnPage, pageSender } from "../lib/sender.ts";
+import { CURRENT_KEY, PAIRINGS_KEY, setState } from "../lib/state.ts";
+import { lockStorage } from "../lib/storage-access.ts";
 import {
   onUpdateAvailable,
   popupClosed,
@@ -38,6 +55,19 @@ async function handle(request: Request): Promise<unknown> {
       return view();
     case "fill":
       await startFill(request.want);
+      return view();
+    // These two do not answer with the view: their result is shown once, and
+    // the popup reads it itself.
+    case "use-password":
+      await usePassword(request.password);
+      return { ok: true };
+    case "save":
+      await startSave(request.id);
+      return { ok: true };
+    case "copy-password":
+      return pendingPassword(request.id);
+    case "discard":
+      await discard(request.id);
       return view();
     case "cancel":
       await cancel();
@@ -63,16 +93,28 @@ async function handle(request: Request): Promise<unknown> {
 }
 
 export default defineBackground(() => {
+  // First, before anything here touches storage.
+  void lockStorage();
   chrome.runtime.onMessage.addListener((request: Request, sender, respond) => {
-    // Only our own pages may talk to the service worker.
-    if (sender.id !== chrome.runtime.id) {
+    // A content script has its own few messages, checked on their own.
+    if (isPageMessageType(request)) {
+      const from = pageSender(sender);
+      const message = parsePageMessage(request);
+      if (!from || !message) {
+        return false;
+      }
+      handlePage(message, from).then(respond, () => respond(null));
+      return true;
+    }
+    // Apart from those, only our own pages may talk to the service worker.
+    if (!isFromOwnPage(sender)) {
       return false;
     }
     handle(request).then(respond, () => respond(null));
     return true;
   });
   chrome.runtime.onConnect.addListener((port) => {
-    if (port.sender?.id !== chrome.runtime.id || port.name !== "popup") {
+    if (!port.sender || !isFromOwnPage(port.sender) || port.name !== "popup") {
       return;
     }
     popupOpened();
@@ -82,6 +124,30 @@ export default defineBackground(() => {
   watchIdle();
   chrome.tabs.onRemoved.addListener((tabId) => {
     void tabClosed(tabId);
+    void offerTabClosed(tabId);
+  });
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "session" && changes.state) {
+      // A card's Save is off while another request waits.
+      void pushCards();
+    } else if (
+      area === "local" &&
+      (changes[PAIRINGS_KEY] || changes[CURRENT_KEY])
+    ) {
+      // A card lists the phones.
+      void pushCards();
+    } else if (area === "local" && changes[OFFER_KEY]) {
+      if (changes[OFFER_KEY].newValue === false) {
+        void dropOffers();
+      }
+      void syncRegistration();
+    }
+  });
+  chrome.permissions.onAdded.addListener(() => {
+    void syncRegistration();
+  });
+  chrome.permissions.onRemoved.addListener(() => {
+    void syncRegistration();
   });
   chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
     if (changeInfo.url !== undefined) {
@@ -89,14 +155,21 @@ export default defineBackground(() => {
     }
   });
   chrome.alarms.onAlarm.addListener((alarm) => {
-    void handleAlarm(alarm.name);
+    if (alarm.name === SWEEP_ALARM) {
+      void sweepOffers();
+    } else {
+      void handleAlarm(alarm.name);
+    }
   });
   chrome.runtime.onStartup.addListener(() => {
     void checkPairings();
+    void syncRegistration();
   });
   chrome.runtime.onInstalled.addListener(() => {
     void checkPairings();
+    void syncRegistration();
   });
   void ensureCheckAlarm();
-  void resume();
+  void resume().then(sweepOffers);
+  void syncRegistration();
 });
