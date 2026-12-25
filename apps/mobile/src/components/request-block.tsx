@@ -13,8 +13,8 @@ import { SiteTile } from "./site-tile";
 
 type RequestBlockProps = {
   site: string;
-  /** A one-time-code request shows "Code for <site>", a sign-up "New login for <site>". */
-  kind?: "login" | "code" | "signup";
+  /** A code request shows "Code for <site>", a sign-up "New login for <site>", a save "Save login for <site>". */
+  kind?: "login" | "code" | "signup" | "save";
   device: string;
   /** Seconds left; leave out once the request is finished. */
   seconds?: number | null;
@@ -48,7 +48,9 @@ export function RequestBlock({
             ? `Code for ${site}`
             : kind === "signup"
               ? `New login for ${site}`
-              : site}
+              : kind === "save"
+                ? `Save login for ${site}`
+                : site}
         </Text>
       </View>
       <View style={styles.row}>

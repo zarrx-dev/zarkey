@@ -2,8 +2,17 @@
 
 ## Unreleased
 
+### Changed
+
+- **extension**: Zarkey now asks for access to websites, which the offer to save logins needs. Chrome turns the extension off after the update until you accept it.
+- **extension**: "Generate password" replaces "Create login with phone" on sign-up pages, and also works on change-password pages. The password is made in the browser and filled into the page, then saved to the phone.
+- **extension**: After you tap the right number on the phone, the popup shows a picture and "Choose the login on your phone" instead of the number.
+- **mobile**: The notification for a request from a paired browser now says "Browser request".
+
 ### Fixed
 
+- **extension**: A pairing or a request that took longer than 30 seconds could be lost: the phone said "Paired" or "Sent" while the browser showed nothing. The browser now keeps waiting until the request ends.
+- **mobile**: A new request from the browser now replaces the finished screen of the one before it.
 - **mobile**: "Add a remote" in Settings no longer replaces the store on the phone. A repository that already holds another store, other files or different changes is refused and nothing is changed; when the phone's store is empty, the app offers to use the store from the remote.
 - **core**: Sync and setup now work with a repository that has no commits yet, so a new remote no longer leaves sync failing and new entries impossible to save.
 - **mobile**: Setup no longer replaces the phone's key without asking.
@@ -18,6 +27,11 @@
 
 ### Added
 
+- **extension**: Offer to save logins. After you sign in, sign up or change a password, a card on the page offers to save the login to the phone. It is on by default; turn it off in the popup settings, or for one site with "Never for this site".
+- **extension**: Password generator with characters or words, and a "Not saved yet" list for generated passwords that are not on the phone yet.
+- **mobile**: Save a login from the browser. A new login is saved with one tap; for one you already have, only the password is replaced, and notes, one-time codes and other fields stay. "Edit" on the Saved screen opens the entry.
+- **relay**: `POST /v1/progress` passes one encrypted message from the phone to the waiting browser while a request is still open. It is not stored.
+- **site**: Docs page "Save logins from the browser". The privacy policy and the security model describe what the extension reads and keeps.
 - **site**: Cookie-free visit counts with our own self-hosted analytics, served through the site's own domain, plus a count of clicks on the Google Play and Chrome Web Store badges. The privacy policy describes what the website records; the app, the extension and the relay still collect nothing.
 - **site**: The Get started, Pair a browser, Autofill on Android and Import from another app guides now show the app's screens.
 - **mobile**: Import from another app, in Settings and on an empty vault. A password file (CSV) from Chrome or Google Password Manager, Bitwarden, 1Password, LastPass, Apple Passwords, Firefox or Proton Pass is recognised from its header row and kept whole: password, username, URL, notes, one-time codes and extra fields. One-time codes come from a Google Authenticator export QR, an Aegis JSON or a 2FAS file; each code goes onto the matching login or a codes-only entry. Password-protected exports (Proton Pass, Aegis with encryption on, 2FAS with a password) open with their file password, which is used once in memory and never stored; Proton Pass zip exports keep every website and custom field. Entries already in the store are compared: identical ones are skipped, new fields are merged, and differences are listed to keep the current or use the imported version. Everything is encrypted on the phone and saved as one change, and the Done screen offers to delete the export file.

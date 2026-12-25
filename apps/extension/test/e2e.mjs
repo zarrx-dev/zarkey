@@ -16,6 +16,7 @@ import {
   phoneOpenOffer,
   phoneOpenRequest,
   sealAnswer,
+  sealProgress,
 } from "@zarkey/protocol";
 import { chromium } from "playwright-core";
 
@@ -125,8 +126,52 @@ const signupPage = `<!doctype html><title>Sign up</title>
   <input type="password" id="spw2" name="confirm">
   <button>Create account</button>
 </form>`;
+// Sign-ins that are really submitted, for the save card.
+const signInForm = (
+  action,
+  submit = "",
+) => `<!doctype html><title>Sign in</title>
+<form method="post" action="${action}"${submit}>
+  <input type="text" id="user" name="username" autocomplete="username">
+  <input type="password" id="pw" name="password">
+  <button>Sign in</button>
+</form>`;
+const savePages = {
+  "/signin": signInForm("/welcome"),
+  // A wrong password: the same form comes back.
+  "/signin-wrong": signInForm("/signin-wrong"),
+  "/signin-app": signInForm(
+    "/welcome",
+    ` onsubmit="event.preventDefault(); document.body.innerHTML = '<p>Welcome</p>'"`,
+  ),
+  "/signin-reveal": `<!doctype html><title>Sign in</title>
+<form method="post" action="/welcome">
+  <input type="text" id="user" name="username" autocomplete="username">
+  <input type="password" id="pw" name="password">
+  <button type="button" onclick="document.getElementById('pw').type = 'text'">Show password</button>
+  <button>Sign in</button>
+</form>`,
+  "/unlock": `<!doctype html><title>Unlock</title>
+<form method="post" action="/welcome">
+  <input type="password" id="pw" name="password">
+  <button>Unlock</button>
+</form>`,
+  "/join": `<!doctype html><title>Sign up</title>
+<form method="post" action="/welcome">
+  <input type="email" id="email" name="email" autocomplete="email">
+  <input type="password" id="spw" name="password" autocomplete="new-password">
+  <input type="password" id="spw2" name="confirm">
+  <button>Create account</button>
+</form>`,
+  "/welcome": "<!doctype html><title>Welcome</title><p>Welcome</p>",
+};
 const site = createServer((req, res) => {
+  req.resume();
   res.setHeader("content-type", "text/html");
+  if (Object.hasOwn(savePages, req.url)) {
+    res.end(savePages[req.url]);
+    return;
+  }
   res.end(
     req.url === "/plain"
       ? "<!doctype html><p>Hello</p>"
@@ -322,6 +367,17 @@ try {
   );
   const opened1 = phoneOpenRequest(phone, q, fetched.env);
   assert.equal(opened1.origin, siteOrigin);
+  // The right number was tapped: the number makes way for the guide.
+  await json(
+    relayBase,
+    "POST",
+    "/v1/progress",
+    sealProgress(phone, q, { status: "matched" }),
+  );
+  await popup.getByText("Choose the login on your phone").waitFor();
+  assert.equal(await popup.locator(".zk-popup__number").count(), 0);
+  await popup.locator(".zk-guide-art").waitFor();
+  await shot("4b-matched");
   await json(
     relayBase,
     "POST",
@@ -500,57 +556,465 @@ try {
   await login.goto(`${siteOrigin}/`);
   await popup.reload();
 
-  // 5g. Sign-up: the typed email goes to the phone, the answer fills both password fields
+  // 5g. Sign-up: generate a password, fill both fields, then save it to the phone
   await popup.evaluate(() => chrome.runtime.sendMessage({ type: "reset" }));
   await login.goto(`${siteOrigin}/signup`);
   await login.fill("#email", "typed@example.com");
   await popup.reload();
-  await popup.getByText("Create login with phone").waitFor();
+  await popup.getByText("Generate password").waitFor();
   await shot("5g-signup-page");
-  const sentSignup = pushed.length;
-  await popup.getByText("Create login with phone").click();
-  await popup
-    .getByText(`New login for 127.0.0.1:${new URL(siteOrigin).port}`)
-    .waitFor();
-  await shot("5h-waiting-signup");
-  const signupPush = await until(
-    () => (pushed.length > sentSignup ? pushed.at(-1) : null),
-    "the push for the sign-up request",
+  await popup.getByText("Generate password").click();
+  const sample = popup.locator(".zk-sample__text");
+  await sample.waitFor();
+  // The browser cuts a popup off at 600px; the generator keeps to 590.
+  const fits = async () => {
+    const { height } = await popup.locator("#app").boundingBox();
+    assert.ok(height <= 590, `the generator is ${height}px high`);
+  };
+  // The whole password is on show, without scrolling.
+  const whole = async () => {
+    const shown = await sample.evaluate(
+      (el) => el.scrollHeight <= el.clientHeight,
+    );
+    assert.ok(shown, "the password overflows its box");
+  };
+  // Long passwords differ in width, so several are measured.
+  const fitsLongest = async () => {
+    for (let i = 0; i < 5; i += 1) {
+      await popup.getByRole("button", { name: "Regenerate" }).click();
+      await fits();
+      await whole();
+    }
+  };
+  assert.equal((await sample.textContent()).length, 20);
+  await fits();
+  await shot("5h-generator-characters");
+  await popup.getByRole("button", { name: "Words" }).click();
+  await popup.getByRole("switch", { name: "Add a number" }).waitFor();
+  await fits();
+  await shot("5i-generator-words");
+  await popup.getByLabel("Number of words").press("End");
+  await fitsLongest();
+  await shot("5i-generator-8-words");
+  await popup.getByLabel("Number of words").fill("4");
+  await popup.getByRole("button", { name: "Characters" }).click();
+  await popup.getByLabel("Length").press("End");
+  assert.equal((await sample.textContent()).length, 64);
+  await fitsLongest();
+  await popup.getByLabel("Length").fill("20");
+  await popup.getByLabel("Length").press("ArrowRight");
+  assert.equal((await sample.textContent()).length, 21);
+  const generated = await sample.textContent();
+  await popup.getByRole("button", { name: "Use password" }).click();
+  await popup.getByText("Password filled").waitFor();
+  await shot("5j-password-filled");
+  assert.equal(await login.inputValue("#spw"), generated);
+  assert.equal(await login.inputValue("#spw2"), generated);
+  const stored = async (area) =>
+    JSON.stringify(
+      await popup.evaluate((name) => chrome.storage[name].get(null), area),
+    );
+  // In memory until saved, never on disk.
+  assert.ok((await stored("session")).includes(JSON.stringify(generated)));
+  assert.ok(!(await stored("local")).includes(JSON.stringify(generated)));
+  console.log("sign-up page filled");
+
+  await popup.reload();
+  const pendingRow = popup.locator('[data-action="pending"]');
+  await pendingRow.waitFor();
+  await shot("5k-not-saved-row");
+  await pendingRow.click();
+  await popup.getByRole("button", { name: "Discard" }).click();
+  await popup.getByText("Discard this password?").waitFor();
+  await shot("5l-discard");
+  await popup.getByRole("button", { name: "Keep" }).click();
+  await shot("5m-not-saved-list");
+  const sentSave = pushed.length;
+  await popup.getByRole("button", { name: "Save", exact: true }).click();
+  await popup.getByText("Confirm on Pixel of Alex").waitFor();
+  await shot("5n-waiting-save");
+  const savePush = await until(
+    () => (pushed.length > sentSave ? pushed.at(-1) : null),
+    "the push for the save request",
   );
-  const signupReq = phoneOpenRequest(
+  const saveReq = phoneOpenRequest(
     phone,
-    signupPush.data.q,
+    savePush.data.q,
     (
       await json(
         relayBase,
         "GET",
-        `/v1/requests/${signupPush.data.q}?rid=${phone.rid}&token=${phone.t}`,
+        `/v1/requests/${savePush.data.q}?rid=${phone.rid}&token=${phone.t}`,
       )
     ).env,
   );
-  assert.equal(signupReq.kind, "signup");
-  assert.equal(signupReq.username, "typed@example.com");
+  assert.equal(saveReq.kind, "save");
+  assert.equal(saveReq.origin, siteOrigin);
+  assert.equal(saveReq.username, "typed@example.com");
+  assert.equal(saveReq.password, generated);
   await json(
     relayBase,
     "POST",
     "/v1/answers",
-    sealAnswer(phone, signupPush.data.q, {
-      status: "created",
-      username: "typed@example.com",
+    sealAnswer(phone, savePush.data.q, { status: "saved" }),
+  );
+  await popup.getByText("Saved to Zarkey").waitFor();
+  await shot("5o-saved");
+  assert.ok(!(await stored("session")).includes(JSON.stringify(generated)));
+  console.log("password saved to the phone");
+  await popup.evaluate(() => chrome.runtime.sendMessage({ type: "reset" }));
+  await login.goto(`${siteOrigin}/`);
+  await popup.reload();
+
+  // 5p. The save card. It is in a closed shadow root, which only the debugger
+  // can look into; its buttons get real mouse clicks.
+  const readWholeCard = async (page) => {
+    const cdp = await context.newCDPSession(page);
+    try {
+      const { root } = await cdp.send("DOM.getDocument", {
+        depth: -1,
+        pierce: true,
+      });
+      const find = (node, test) => {
+        if (test(node)) {
+          return node;
+        }
+        for (const child of [
+          ...(node.children ?? []),
+          ...(node.shadowRoots ?? []),
+        ]) {
+          const found = find(child, test);
+          if (found) {
+            return found;
+          }
+        }
+        return null;
+      };
+      const attribute = (node, name) => {
+        const at = node.attributes?.indexOf(name) ?? -1;
+        return at < 0 ? undefined : node.attributes[at + 1];
+      };
+      const host = find(root, (n) => n.nodeName === "ZARKEY-SAVE-CARD");
+      const box =
+        host && find(host, (n) => attribute(n, "class") === "zk-save");
+      if (!box) {
+        return null;
+      }
+      const textOf = (node) =>
+        node.nodeName === "#text"
+          ? node.nodeValue
+          : (node.children ?? []).map(textOf).join(" ");
+      const buttons = [];
+      find(box, (node) => {
+        if (node.nodeName === "BUTTON") {
+          buttons.push({
+            label: attribute(node, "aria-label") ?? textOf(node),
+            id: node.backendNodeId,
+          });
+        }
+        return false;
+      });
+      const quad = async (backendNodeId) =>
+        (await cdp.send("DOM.getBoxModel", { backendNodeId })).model.border;
+      const corners = await quad(box.backendNodeId);
+      for (const button of buttons) {
+        const q = await quad(button.id);
+        button.x = (q[0] + q[4]) / 2;
+        button.y = (q[1] + q[5]) / 2;
+      }
+      return {
+        text: textOf(box),
+        buttons,
+        box: {
+          x: corners[0],
+          y: corners[1],
+          width: corners[4] - corners[0],
+          height: corners[5] - corners[1],
+        },
+        html: (
+          await cdp.send("DOM.getOuterHTML", {
+            backendNodeId: host.backendNodeId,
+            includeShadowDOM: true,
+          })
+        ).outerHTML,
+      };
+    } finally {
+      await cdp.detach();
+    }
+  };
+  // While a page loads or the card is redrawn, a node can be gone or not laid
+  // out yet. That read says nothing: undefined, never "no card" (null).
+  const NOT_READY =
+    /Could not compute box model|(Could not find|No) node|navigated/i;
+  const readCard = async (page) => {
+    try {
+      return await readWholeCard(page);
+    } catch (error) {
+      if (NOT_READY.test(error.message)) {
+        return undefined;
+      }
+      throw error;
+    }
+  };
+  /** The card on the page, read whole. */
+  const theCard = (page) => until(() => readCard(page), "the card");
+  const waitCard = (page, words) =>
+    until(async () => {
+      const card = await readCard(page);
+      return card?.text.includes(words) ? card : null;
+    }, `the card "${words}"`);
+  const noCard = async (page) => {
+    // Longer than the card waits for the password field to go.
+    await page.waitForTimeout(3000);
+    const { card } = await until(async () => {
+      const read = await readCard(page);
+      return read === undefined ? null : { card: read };
+    }, "a page that can be read");
+    assert.equal(card, null);
+  };
+  const cardGone = (page) =>
+    until(async () => (await readCard(page)) === null, "the card to close");
+  const press = async (page, label) => {
+    await page.bringToFront();
+    await page.waitForTimeout(300); // the card slides in
+    const card = await theCard(page);
+    const button = card.buttons.find((b) => b.label === label);
+    assert.ok(button, `no "${label}" button on the card`);
+    await page.mouse.click(button.x, button.y);
+  };
+  const cardShot = async (name) => {
+    await login.bringToFront();
+    await login.waitForTimeout(300);
+    const { box } = await theCard(login);
+    await login.screenshot({
+      path: join(SHOTS, `${name}.png`),
+      clip: {
+        x: box.x - 16,
+        y: box.y - 16,
+        width: box.width + 32,
+        height: box.height + 32,
+      },
+    });
+  };
+  // The password is in no DOM the card adds to, and never on disk.
+  const secret = async (password) => {
+    const card = await theCard(login);
+    assert.ok(!card.html.includes(password));
+    assert.ok(!(await login.content()).includes(password));
+    assert.ok(!(await stored("local")).includes(password));
+  };
+  const signIn = async (path, password, user = "card-user") => {
+    await login.bringToFront();
+    await login.goto(`${siteOrigin}${path}`);
+    if (user) {
+      await login.fill("#user", user);
+    }
+    await login.fill("#pw", password);
+    await login.locator("button").click();
+  };
+  const nextPush = async (after) => {
+    const push = await until(
+      () => (pushed.length > after ? pushed.at(-1) : null),
+      "the push for the card's save request",
+    );
+    const { q } = push.data;
+    const { env } = await json(
+      relayBase,
+      "GET",
+      `/v1/requests/${q}?rid=${phone.rid}&token=${phone.t}`,
+    );
+    return { q, request: phoneOpenRequest(phone, q, env) };
+  };
+  const answerSave = (q, status) =>
+    json(relayBase, "POST", "/v1/answers", sealAnswer(phone, q, { status }));
+  const siteHost = new URL(siteOrigin).host;
+
+  // Saved, with the card following over a page change.
+  const typed = "card secret one";
+  await signIn("/signin", typed);
+  const offer = await waitCard(login, "Save to Zarkey?");
+  assert.ok(offer.text.includes("card-user"));
+  assert.ok(offer.text.includes(siteHost));
+  await cardShot("c1-offer");
+  await secret(typed);
+  let sentCard = pushed.length;
+  await press(login, "Save");
+  await waitCard(login, "Confirm on Pixel of Alex");
+  await cardShot("c2-waiting");
+  const saved = await nextPush(sentCard);
+  assert.equal(saved.request.kind, "save");
+  assert.equal(saved.request.origin, siteOrigin);
+  assert.equal(saved.request.username, "card-user");
+  assert.equal(saved.request.password, typed);
+  await login.goto(`${siteOrigin}/plain`);
+  await waitCard(login, "Confirm on Pixel of Alex");
+  await secret(typed);
+  await answerSave(saved.q, "saved");
+  await waitCard(login, "Saved to Zarkey");
+  await cardShot("c3-saved");
+  await cardGone(login);
+  assert.ok(!(await stored("session")).includes(typed));
+  console.log("login saved from the card");
+
+  // Denied, on a single-page app.
+  sentCard = pushed.length;
+  await signIn("/signin-app", "card secret two");
+  await waitCard(login, "Save to Zarkey?");
+  await press(login, "Save");
+  await answerSave((await nextPush(sentCard)).q, "denied");
+  await waitCard(login, "Not saved");
+  await cardShot("c4-denied");
+  await press(login, "Close");
+  await cardGone(login);
+  assert.ok(!(await stored("session")).includes("card secret two"));
+
+  // No username, no answer (the real 60 seconds), Try again, Cancel.
+  sentCard = pushed.length;
+  await signIn("/unlock", "card secret three", "");
+  await waitCard(login, "New password");
+  await cardShot("c5-no-username");
+  await press(login, "Save");
+  await waitCard(login, "Confirm on");
+  console.log("waiting 61 s for the card's request to time out");
+  await until(
+    async () => (await readCard(login))?.text.includes("No answer"),
+    "No answer on the card",
+    70_000,
+  );
+  await cardShot("c6-no-answer");
+  await press(login, "Try again");
+  await waitCard(login, "Confirm on");
+  await press(login, "Cancel");
+  await cardGone(login);
+
+  // A wrong password leaves the field there: no card.
+  await signIn("/signin-wrong", "not the password");
+  await noCard(login);
+  console.log("no card after a wrong password");
+
+  // Signed in with the password shown as text.
+  const shown = "card secret shown";
+  await login.bringToFront();
+  await login.goto(`${siteOrigin}/signin-reveal`);
+  await login.fill("#user", "card-user");
+  await login.fill("#pw", shown);
+  await login.getByRole("button", { name: "Show password" }).click();
+  assert.equal(await login.getAttribute("#pw", "type"), "text");
+  await login.getByRole("button", { name: "Sign in" }).click();
+  const revealed = await waitCard(login, "Save to Zarkey?");
+  assert.ok(revealed.text.includes("card-user"));
+  await secret(shown);
+  await press(login, "Close");
+  await cardGone(login);
+  console.log("card after a sign-in with the password shown");
+
+  // The switch off, from Settings.
+  const openSettings = async () => {
+    await popup.bringToFront();
+    await popup.evaluate(() => chrome.runtime.sendMessage({ type: "reset" }));
+    await popup.reload();
+    await popup.getByLabel("Settings", { exact: true }).click();
+  };
+  const registrations = () =>
+    popup.evaluate(
+      async () => (await chrome.scripting.getRegisteredContentScripts()).length,
+    );
+  const offerSwitch = popup.getByRole("switch", {
+    name: "Offer to save logins",
+  });
+  await openSettings();
+  assert.equal(await offerSwitch.getAttribute("aria-checked"), "true");
+  await offerSwitch.click();
+  await until(async () => (await registrations()) === 0, "the script to go");
+  assert.equal(await offerSwitch.getAttribute("aria-checked"), "false");
+  await shot("c7-settings-switch-off");
+  await signIn("/signin", "card secret four");
+  await noCard(login);
+  assert.ok(!(await stored("session")).includes("card secret four"));
+  await popup.bringToFront();
+  await offerSwitch.click();
+  await until(async () => (await registrations()) === 1, "the script again");
+  console.log("no card with the switch off");
+
+  // Filled from the phone: nothing to offer.
+  await login.bringToFront();
+  await login.goto(`${siteOrigin}/signin`);
+  await popup.bringToFront();
+  await popup.reload();
+  const sentFill = pushed.length;
+  await popup.getByText("Fill from phone").click();
+  const fillPush = await until(
+    () => (pushed.length > sentFill ? pushed.at(-1) : null),
+    "the push for the fill before signing in",
+  );
+  await json(
+    relayBase,
+    "POST",
+    "/v1/answers",
+    sealAnswer(phone, fillPush.data.q, {
+      status: "approved",
+      username: USERNAME,
       password: PASSWORD,
     }),
   );
-  await popup.getByText("Login created").waitFor();
-  await shot("5i-login-created");
-  assert.equal(await login.inputValue("#email"), "typed@example.com");
-  assert.equal(await login.inputValue("#spw"), PASSWORD);
-  assert.equal(await login.inputValue("#spw2"), PASSWORD);
-  const signupDump = JSON.stringify([
-    await popup.evaluate(() => chrome.storage.session.get(null)),
-    await popup.evaluate(() => chrome.storage.local.get(null)),
-  ]);
-  assert.ok(!signupDump.includes(PASSWORD));
-  console.log("sign-up page filled");
+  await popup.getByText("Filled", { exact: true }).waitFor();
+  await login.bringToFront();
+  await login.locator("button").click();
+  await login.getByText("Welcome").waitFor();
+  await noCard(login);
+  console.log("no card after the phone filled the login");
+
+  // A generated password: only Save and Close.
+  await popup.bringToFront();
+  await popup.evaluate(() => chrome.runtime.sendMessage({ type: "reset" }));
+  await login.goto(`${siteOrigin}/join`);
+  await login.fill("#email", "made@example.com");
+  await popup.reload();
+  await popup.getByText("Generate password").click();
+  await sample.waitFor();
+  const made = await sample.textContent();
+  await popup.getByRole("button", { name: "Use password" }).click();
+  await popup.getByText("Password filled").waitFor();
+  await login.bringToFront();
+  await login.getByRole("button", { name: "Create account" }).click();
+  const generatedCard = await waitCard(login, "Save to Zarkey?");
+  assert.deepEqual(
+    generatedCard.buttons.map((b) => b.label),
+    ["Close", "Save"],
+  );
+  await cardShot("c8-generated");
+  await secret(made);
+  sentCard = pushed.length;
+  await press(login, "Save");
+  const madeSave = await nextPush(sentCard);
+  assert.equal(madeSave.request.password, made);
+  assert.equal(madeSave.request.username, "made@example.com");
+  await answerSave(madeSave.q, "saved");
+  await waitCard(login, "Saved to Zarkey");
+  await cardGone(login);
+  assert.ok(!(await stored("session")).includes(JSON.stringify(made)));
+  console.log("generated password saved from the card");
+
+  // Never for this site, then the list in Settings.
+  await signIn("/signin", "card secret five");
+  await waitCard(login, "Save to Zarkey?");
+  await press(login, "Never for this site");
+  await cardGone(login);
+  await signIn("/signin", "card secret six");
+  await noCard(login);
+  await openSettings();
+  const neverRow = popup.locator('[data-action="never"]');
+  await neverRow.waitFor();
+  assert.equal(await neverRow.locator(".zk-srow__trail").textContent(), "1");
+  await shot("c9-settings");
+  await neverRow.click();
+  await popup.getByText(siteHost, { exact: true }).waitFor();
+  await shot("c10-never-list");
+  await popup.getByLabel(`Remove ${siteHost}`).click();
+  await offerSwitch.waitFor();
+  assert.equal(await neverRow.count(), 0);
+  console.log("never for this site kept");
+
   await popup.evaluate(() => chrome.runtime.sendMessage({ type: "reset" }));
   await login.goto(`${siteOrigin}/`);
   await popup.reload();
@@ -646,7 +1110,13 @@ try {
   assert.equal((await localData()).currentPhoneId, phone2.rid);
   await popup.getByLabel("Unpair iQOO of Alex").click();
   await popup.getByText("Pair with your phone").waitFor();
-  assert.deepEqual(await localData(), {});
+  // Only the generator's options and the save switch stay, with no password.
+  const {
+    generatorOptions: _options,
+    offerSave: _offer,
+    ...left
+  } = await localData();
+  assert.deepEqual(left, {});
   console.log("e2e passed");
 } catch (error) {
   failed = true;

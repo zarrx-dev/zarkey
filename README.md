@@ -8,7 +8,7 @@ Website: https://zarkey.zarrx.com · Contact: zarkey@zarrx.com
 
 - Secrets stay in a `pass`-compatible, GPG-encrypted git repository that you own.
 - The phone app reads that repository, syncs it with git and decrypts entries only when needed.
-- The browser extension pairs with the phone by QR code. It never keeps a secret after filling a form.
+- The browser extension pairs with the phone by QR code. It can offer to save a login to the phone and generate a password. It never writes a login or password to disk.
 - A relay forwards encrypted messages between the browser and the phone. It cannot read them.
 - The phone also provides Android autofill for apps and browsers on the phone itself.
 

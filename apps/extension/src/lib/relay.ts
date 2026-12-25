@@ -91,6 +91,8 @@ export async function deleteJson(
 export type WaitMessage =
   | { type: "phone"; env: unknown }
   | { type: "answer"; env: unknown }
+  /** News about a request still waiting: the answer comes later on the same socket. */
+  | { type: "progress"; env: unknown }
   | { type: "timeout" }
   | { type: "error"; error: string };
 
@@ -100,7 +102,7 @@ function parseWaitMessage(data: unknown): WaitMessage | null {
   }
   try {
     const m = JSON.parse(data) as Record<string, unknown>;
-    if (m.type === "phone" || m.type === "answer") {
+    if (m.type === "phone" || m.type === "answer" || m.type === "progress") {
       return { type: m.type, env: m.env };
     }
     if (m.type === "timeout") {
@@ -119,9 +121,13 @@ export interface Wait {
   close(): void;
 }
 
+// The browser stops an idle service worker after 30 s, and a quiet WebSocket does not count as activity; an extension API call does.
+const KEEP_ALIVE_MS = 20_000;
+
 /**
- * Opens a relay WebSocket wait. `onMessage` gets the first valid message,
- * `onClose` fires if the socket ends without one (and not through close()).
+ * Opens a relay WebSocket wait. `onMessage` gets each progress message and then
+ * the first other valid message, which ends the wait. `onClose` fires if the
+ * socket ends without one (and not through close()).
  */
 export function openWait(
   base: string,
@@ -131,16 +137,25 @@ export function openWait(
 ): Wait {
   const socket = new WebSocket(join(base, path).replace(/^http/, "ws"));
   let done = false;
+  const keepAlive = setInterval(() => {
+    chrome.runtime.getPlatformInfo().catch(() => {});
+  }, KEEP_ALIVE_MS);
+  const finish = () => {
+    done = true;
+    clearInterval(keepAlive);
+  };
   socket.addEventListener("message", (event) => {
     const message = parseWaitMessage(event.data);
     if (message && !done) {
-      done = true;
+      if (message.type !== "progress") {
+        finish();
+      }
       onMessage(message);
     }
   });
   const ended = () => {
     if (!done) {
-      done = true;
+      finish();
       onClose();
     }
   };
@@ -148,7 +163,7 @@ export function openWait(
   socket.addEventListener("error", ended);
   return {
     close: () => {
-      done = true;
+      finish();
       socket.close();
     },
   };

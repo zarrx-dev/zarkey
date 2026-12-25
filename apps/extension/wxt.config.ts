@@ -1,6 +1,7 @@
 import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { defineConfig } from "wxt";
+import { SITE_MATCHES } from "./src/lib/site-matches.ts";
 
 const pkg = JSON.parse(
   readFileSync(new URL("./package.json", import.meta.url), "utf8"),
@@ -76,11 +77,8 @@ export default defineConfig({
       // Chrome shows version_name to users; WXT drops it for Firefox.
       version_name: versionName,
       permissions: ["storage", "activeTab", "scripting", "alarms"],
-      // The dev build only: lets the end-to-end test run the popup in a tab.
-      // A production build asks for no host permissions at all.
-      ...(dev
-        ? { host_permissions: ["http://127.0.0.1/*", "http://localhost/*"] }
-        : {}),
+      // For the offer to save logins, which watches sign-ins on these pages.
+      host_permissions: [...SITE_MATCHES],
       // Where Brave looks for updates after the first install. Without it Brave asks
       // the Chrome Web Store, which doesn't know this extension.
       // Store builds and Firefox builds never carry it: the stores update the extension.
@@ -94,10 +92,11 @@ export default defineConfig({
                 id: "zarkey@zarrx.com",
                 // 140 is the first desktop release with built-in data consent.
                 strict_min_version: "140.0",
-                // The site address goes to the user's own phone through the
-                // relay, end-to-end encrypted. Nothing readable reaches us.
+                // The site address, and a login being saved, go to the user's
+                // own phone through the relay, end-to-end encrypted. Nothing
+                // readable reaches us.
                 data_collection_permissions: {
-                  required: ["browsingActivity"],
+                  required: ["browsingActivity", "authenticationInfo"],
                 },
               },
               // Needed for data_collection_permissions on Android (built-in consent).

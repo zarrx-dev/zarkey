@@ -141,6 +141,11 @@ export function createApp(relay: Relay, logger: Logger): Hono {
     return c.json({ ok: true }, 201);
   });
 
+  app.post("/v1/progress", async (c) => {
+    await relay.postProgress(await readJson(c.req.raw));
+    return c.json({ ok: true });
+  });
+
   app.notFound((c) => c.json({ error: "not_found" }, 404));
 
   app.onError((error, c) => {

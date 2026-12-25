@@ -1,0 +1,141 @@
+import type { EntryView, Field } from "@zarkey/native";
+import { generatedPath, leafOfUsername } from "../autofill/generated-entry";
+import { matchDomain, matchesDomain } from "./entry-match";
+import { looksLikeSite, normalizeEntryPath, siteIndex } from "./entry-path";
+
+/** What a save request opens with: one entry to update, a list to pick from, or a new login. */
+export type SaveView =
+  | { view: "update"; path: string }
+  | { view: "list"; paths: string[]; tagged: string | null }
+  | { view: "new" };
+
+function leafOf(path: string): string {
+  return path.split("/").at(-1) ?? path;
+}
+
+/**
+ * The username to write inside a new entry at `path`, or null to leave it out. An entry named for
+ * its username already tells it: filling falls back to the file name.
+ */
+export function writtenLogin(path: string, username: string): string | null {
+  const login = username.trim();
+  return login && login !== leafOf(path) ? login : null;
+}
+
+/**
+ * Whether a path segment is the host as a new login's path writes it, ignoring case. This finds
+ * hosts that do not look like a website (192.168.1.10, localhost, [::1]), with no subdomains.
+ */
+function isHost(host: string, segment: string): boolean {
+  return segment.toLowerCase() === normalizeEntryPath(host).toLowerCase();
+}
+
+/** Whether the entry's own name is the site, so nothing tells whose login it is. */
+function namedForSite(host: string, path: string): boolean {
+  const leaf = leafOf(path);
+  return (
+    isHost(host, leaf) || (looksLikeSite(leaf) && matchesDomain(host, leaf))
+  );
+}
+
+/** The entries of the site, including those with the site only as their own name (web/site.com). */
+export function siteEntries(host: string, paths: string[]): string[] {
+  const inFolder = new Set(matchDomain(host, paths));
+  return paths
+    .filter((path) => {
+      const parts = path.split("/");
+      return (
+        inFolder.has(path) ||
+        parts.slice(0, -1).some((folder) => isHost(host, folder)) ||
+        (siteIndex(parts) < 0 && namedForSite(host, path))
+      );
+    })
+    .sort();
+}
+
+/** A new login, or an update when an entry already has the path the new login would get. */
+function newOrUpdate(
+  host: string,
+  username: string | undefined,
+  paths: string[],
+): SaveView {
+  const next = generatedPath(host, username, new Date()).toLowerCase();
+  const taken = paths.find((path) => path.toLowerCase() === next);
+  return taken ? { view: "update", path: taken } : { view: "new" };
+}
+
+/** Which view a save request opens with. `lastUsed` is the entry last sent to the site. */
+export function chooseSaveView(
+  host: string,
+  username: string | undefined,
+  paths: string[],
+  lastUsed: string | null,
+): SaveView {
+  const entries = siteEntries(host, paths);
+  const tagged = lastUsed && entries.includes(lastUsed) ? lastUsed : null;
+  const ordered = tagged
+    ? [tagged, ...entries.filter((path) => path !== tagged)]
+    : entries;
+  const wanted = leafOfUsername(username).toLowerCase();
+  if (wanted) {
+    const same = ordered.find((path) => leafOf(path).toLowerCase() === wanted);
+    if (same) return { view: "update", path: same };
+    if (!entries.some((path) => namedForSite(host, path))) {
+      return newOrUpdate(host, username, paths);
+    }
+  }
+  return entries.length > 0
+    ? { view: "list", paths: ordered, tagged }
+    : newOrUpdate(host, username, paths);
+}
+
+function isPlainField(line: string): boolean {
+  return !line.startsWith("otpauth://") && line.indexOf(": ") > 0;
+}
+
+/**
+ * The entry with only its password replaced, or null when it already has that password.
+ *
+ * The core writes `fields`, then `otpUri`, then `notes`. So the leading `key: value` lines of the
+ * stored text go back as fields and every line after them as a note, which keeps each line as it
+ * was and in its place. The `app:` line stays in `fields` for the autofill index.
+ */
+export function withNewPassword(
+  entry: EntryView,
+  password: string,
+): EntryView | null {
+  if (entry.password === password) return null;
+  const lines = entry.raw.replace(/\n$/, "").split("\n").slice(1);
+  const end = lines.findIndex((line) => !isPlainField(line));
+  const count = end < 0 ? lines.length : end;
+  const fields: Field[] = lines.slice(0, count).map((line) => {
+    const at = line.indexOf(": ");
+    return { key: line.slice(0, at), value: line.slice(at + 2) };
+  });
+  const notes = lines.slice(count);
+  // An app line below a note or a one-time code moves up, so the index still finds it.
+  const isApp = (key: string) => key.trim().toLowerCase() === "app";
+  if (!fields.some((field) => isApp(field.key))) {
+    const at = notes.findIndex(
+      (line) => isPlainField(line) && isApp(line.slice(0, line.indexOf(": "))),
+    );
+    const line = notes[at];
+    if (line !== undefined) {
+      const split = line.indexOf(": ");
+      fields.push({
+        key: line.slice(0, split),
+        value: line.slice(split + 2),
+      });
+      notes.splice(at, 1);
+    }
+  }
+  return {
+    password,
+    login: undefined,
+    url: undefined,
+    otpUri: undefined,
+    fields,
+    notes,
+    raw: "",
+  };
+}
