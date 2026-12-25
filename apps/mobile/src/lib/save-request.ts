@@ -78,8 +78,16 @@ export function chooseSaveView(
     : entries;
   const wanted = leafOfUsername(username).toLowerCase();
   if (wanted) {
-    const same = ordered.find((path) => leafOf(path).toLowerCase() === wanted);
-    if (same) return { view: "update", path: same };
+    const same = ordered.filter(
+      (path) => leafOf(path).toLowerCase() === wanted,
+    );
+    const [only] = same;
+    if (only && same.length === 1) return { view: "update", path: only };
+    // Two entries with that username (a login and its one-time code): the owner picks.
+    if (same.length > 1) {
+      const others = ordered.filter((path) => !same.includes(path));
+      return { view: "list", paths: [...same, ...others], tagged };
+    }
     if (!entries.some((path) => namedForSite(host, path))) {
       return newOrUpdate(host, username, paths);
     }
@@ -99,14 +107,20 @@ function isPlainField(line: string): boolean {
  * The core writes `fields`, then `otpUri`, then `notes`. So the leading `key: value` lines of the
  * stored text go back as fields and every line after them as a note, which keeps each line as it
  * was and in its place. The `app:` line stays in `fields` for the autofill index.
+ *
+ * A first line that is an `otpauth://` link (pass-otp makes such entries) is not a password: it is
+ * kept, and the new password goes above it.
  */
 export function withNewPassword(
   entry: EntryView,
   password: string,
 ): EntryView | null {
   if (entry.password === password) return null;
-  const lines = entry.raw.replace(/\n$/, "").split("\n").slice(1);
-  const end = lines.findIndex((line) => !isPlainField(line));
+  const all = entry.raw.replace(/\n$/, "").split("\n");
+  const otpFirst = /^\s*otpauth:\/\//i.test(all[0] ?? "");
+  const lines = otpFirst ? all : all.slice(1);
+  // After a kept one-time code every line is a note: fields would be written above it.
+  const end = otpFirst ? 0 : lines.findIndex((line) => !isPlainField(line));
   const count = end < 0 ? lines.length : end;
   const fields: Field[] = lines.slice(0, count).map((line) => {
     const at = line.indexOf(": ");

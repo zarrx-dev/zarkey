@@ -29,16 +29,21 @@ async function failure(response: Response): Promise<RelayHttpError> {
   return new RelayHttpError(response.status, code);
 }
 
-/** POSTs JSON to the relay. Throws RelayHttpError on any non-2xx answer. */
+const POST_TIMEOUT_MS = 10_000;
+
+/** POSTs JSON to the relay. Gives up after a while or when `signal` aborts; throws RelayHttpError on any non-2xx answer. */
 export async function postJson(
   base: string,
   path: string,
   body: unknown,
+  signal?: AbortSignal,
 ): Promise<void> {
+  const timeout = AbortSignal.timeout(POST_TIMEOUT_MS);
   const response = await fetch(join(base, path), {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
   if (!response.ok) {
     throw await failure(response);

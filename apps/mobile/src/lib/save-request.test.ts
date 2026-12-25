@@ -45,8 +45,44 @@ describe("chooseSaveView", () => {
   it("prefers the last used of two entries with that username", () => {
     const paths = ["a/github.com/zk", "b/github.com/zk"];
     expect(chooseSaveView(HOST, "zk", paths, "b/github.com/zk")).toEqual({
-      view: "update",
-      path: "b/github.com/zk",
+      view: "list",
+      paths: ["b/github.com/zk", "a/github.com/zk"],
+      tagged: "b/github.com/zk",
+    });
+  });
+
+  it("does not choose between a login and its one-time code entry", () => {
+    const paths = [
+      "web/github.com/bob",
+      "web/github.com/Alice",
+      "otp/github.com/alice",
+    ];
+    expect(chooseSaveView(HOST, "alice", paths, null)).toEqual({
+      view: "list",
+      paths: [
+        "otp/github.com/alice",
+        "web/github.com/Alice",
+        "web/github.com/bob",
+      ],
+      tagged: null,
+    });
+  });
+
+  it("puts the entries with that username above another last used one", () => {
+    const paths = ["a/github.com/zk", "b/github.com/zk", "c/github.com/other"];
+    expect(chooseSaveView(HOST, "zk", paths, "c/github.com/other")).toEqual({
+      view: "list",
+      paths: ["a/github.com/zk", "b/github.com/zk", "c/github.com/other"],
+      tagged: "c/github.com/other",
+    });
+  });
+
+  it("does not choose between paths that differ only in letter case", () => {
+    const paths = ["GitHub.com/zk", "github.com/zk"];
+    expect(chooseSaveView(HOST, "zk", paths, null)).toEqual({
+      view: "list",
+      paths,
+      tagged: null,
     });
   });
 
@@ -216,5 +252,45 @@ describe("withNewPassword", () => {
 
   it("writes nothing when the password is the same", () => {
     expect(withNewPassword(entry("old\n"), "old")).toBeNull();
+  });
+});
+
+describe("withNewPassword on an entry that starts with a one-time code", () => {
+  const otp = "otpauth://totp/x?secret=AAAA";
+
+  /** As the core reads it: the first line is the password. */
+  const otpEntry = (raw: string) => entry(raw, raw.split("\n")[0]);
+
+  it.each([
+    ["only that line", otp],
+    ["a trailing newline", `${otp}\n`],
+    ["other capitals and leading spaces", "  OTPAuth://totp/x?secret=AAAA\n"],
+  ])("keeps it below the new password with %s", (_, raw) => {
+    const next = withNewPassword(otpEntry(raw), "new");
+    expect(next && written(next)).toBe(`new\n${raw.replace(/\n$/, "")}`);
+  });
+
+  it("keeps every later line in place", () => {
+    const body = [otp, "login: alice", "url: https://github.com", "", "a note"];
+    const next = withNewPassword(otpEntry(`${body.join("\n")}\n`), "new");
+    expect(next && written(next)).toBe(["new", ...body].join("\n"));
+    expect(next?.fields).toEqual([]);
+  });
+
+  it("moves the app line up into the fields", () => {
+    const next = withNewPassword(
+      otpEntry(`${otp}\nlogin: alice\napp: com.example.app\nsome note\n`),
+      "new",
+    );
+    expect(next?.fields).toEqual([{ key: "app", value: "com.example.app" }]);
+    expect(next && written(next)).toBe(
+      `new\napp: com.example.app\n${otp}\nlogin: alice\nsome note`,
+    );
+  });
+
+  it("writes nothing the second time", () => {
+    const next = withNewPassword(otpEntry(`${otp}\n`), "new");
+    const stored = next ? `${written(next)}\n` : "";
+    expect(withNewPassword(entry(stored, "new"), "new")).toBeNull();
   });
 });

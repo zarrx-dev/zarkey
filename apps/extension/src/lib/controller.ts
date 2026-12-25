@@ -67,11 +67,56 @@ let active: { close(): void } | null = null;
 let generation = 0;
 let pairingQr: string | null = null;
 
+/** A request still being sent: what it is for. */
+let posting: { tabId?: number; itemId?: string } | null = null;
+
 function stop(): void {
   generation += 1;
   active?.close();
   active = null;
+  posting = null;
   pairingQr = null;
+}
+
+/** The pending login whose save request is still being sent. */
+export function sendingSave(): string | undefined {
+  return posting?.itemId;
+}
+
+/** Makes stop() abort the request about to be sent. */
+function beginSend(owner: { tabId?: number; itemId?: string }): AbortSignal {
+  const abort = new AbortController();
+  active = { close: () => abort.abort() };
+  posting = owner;
+  return abort.signal;
+}
+
+/** POSTs a new request; returns the failure, if it failed. */
+async function sendRequest(
+  mine: number,
+  pairing: StoredPairing,
+  waiting: Waiting,
+  body: unknown,
+  signal: AbortSignal,
+): Promise<{ error: unknown } | undefined> {
+  let failure: { error: unknown } | undefined;
+  try {
+    await postJson(pairing.relayUrl, "/v1/requests", body, signal);
+  } catch (error) {
+    failure = { error };
+  }
+  // Stopped, or no reply: it may still have reached the relay. An earlier
+  // withdraw can have overtaken it, so this one comes after it has settled.
+  if (
+    mine !== generation ||
+    (failure && !(failure.error instanceof RelayHttpError))
+  ) {
+    void withdrawRequest(pairing, waiting);
+  }
+  if (mine === generation) {
+    posting = null;
+  }
+  return failure;
 }
 
 /**
@@ -439,7 +484,7 @@ export async function tabClosed(tabId: number): Promise<void> {
     dropHeld();
   }
   const state = await getState();
-  if ("tabId" in state && state.tabId === tabId) {
+  if (posting?.tabId === tabId || ("tabId" in state && state.tabId === tabId)) {
     await cancel();
   }
 }
@@ -569,16 +614,10 @@ export async function startFill(
     kind: want,
     client: detectClientInfo(),
   });
-  try {
-    await postJson(pairing.relayUrl, "/v1/requests", body);
-  } catch (error) {
-    await fail(mine, await relayFailure(pairing, error), { tabId: tab.id });
-    return;
-  }
   if (mine !== generation) {
     return;
   }
-  const waiting: Extract<PopupState, { kind: "waiting" }> = {
+  const request: Waiting = {
     kind: "waiting",
     q,
     tabId: tab.id,
@@ -587,10 +626,29 @@ export async function startFill(
     phoneId: pairing.id,
     phoneName: displayName(pairing),
     want,
-    deadline: Date.now() + REQUEST_LIFETIME_MS,
+    deadline: 0,
   };
+  const failure = await sendRequest(
+    mine,
+    pairing,
+    request,
+    body,
+    beginSend({ tabId: tab.id }),
+  );
+  if (failure) {
+    await fail(mine, await relayFailure(pairing, failure.error), {
+      tabId: tab.id,
+    });
+    return;
+  }
+  if (mine !== generation) {
+    return;
+  }
+  const waiting = { ...request, deadline: Date.now() + REQUEST_LIFETIME_MS };
   await setState(waiting);
-  listen(mine, pairing, waiting);
+  if (mine === generation) {
+    listen(mine, pairing, waiting);
+  }
 }
 
 /**
@@ -604,11 +662,17 @@ export async function startSave(id: string): Promise<void> {
   }
   stop();
   const mine = generation;
+  const signal = beginSend({ itemId: id });
   const [{ current: pairing }, item] = await Promise.all([
     getBook(),
     getPending(id),
   ]);
+  if (mine !== generation) {
+    // Cancelled, or a second click took over.
+    return;
+  }
   if (!item) {
+    stop();
     await setState({ kind: "idle" });
     return;
   }
@@ -623,27 +687,7 @@ export async function startSave(id: string): Promise<void> {
     client: detectClientInfo(),
     ...(item.username ? { username: item.username } : {}),
   });
-  const deadline = Date.now() + REQUEST_LIFETIME_MS;
-  await saveHook({
-    kind: "started",
-    itemId: id,
-    phoneName: displayName(pairing),
-    deadline,
-  });
-  const notSent = () =>
-    saveHook({ kind: "ended", itemId: id, outcome: "noanswer" });
-  try {
-    await postJson(pairing.relayUrl, "/v1/requests", body);
-  } catch (error) {
-    await notSent();
-    await fail(mine, await relayFailure(pairing, error), { itemId: id });
-    return;
-  }
-  if (mine !== generation) {
-    await notSent();
-    return;
-  }
-  const waiting: Waiting = {
+  const request: Waiting = {
     kind: "waiting",
     q,
     origin: item.origin,
@@ -653,10 +697,61 @@ export async function startSave(id: string): Promise<void> {
     want: "save",
     itemId: id,
     username: item.username,
-    deadline,
+    deadline: Date.now() + REQUEST_LIFETIME_MS,
   };
-  await setState(waiting);
-  listen(mine, pairing, waiting);
+  // Shown before the relay replies, so that Cancel works meanwhile.
+  const show = (waiting: Waiting) =>
+    Promise.all([
+      setState(waiting),
+      saveHook({
+        kind: "started",
+        itemId: id,
+        phoneName: waiting.phoneName,
+        deadline: waiting.deadline,
+      }),
+    ]);
+  await show(request);
+  const failure =
+    mine === generation
+      ? await sendRequest(mine, pairing, request, body, signal)
+      : undefined;
+  if (mine !== generation) {
+    // Whatever stopped it ends the save; the caller must not see it waiting.
+    await cancelling;
+    return;
+  }
+  if (failure) {
+    await saveNotSent(id, pairing, failure.error);
+    return;
+  }
+  // The phone's time starts when the request arrives.
+  const waiting = { ...request, deadline: Date.now() + REQUEST_LIFETIME_MS };
+  await show(waiting);
+  if (mine === generation) {
+    listen(mine, pairing, waiting);
+  }
+}
+
+async function saveNotSent(
+  itemId: string,
+  pairing: StoredPairing,
+  error: unknown,
+): Promise<void> {
+  stop();
+  const mine = generation;
+  const state: PopupState = {
+    kind: "error",
+    message: describe(error),
+    itemId,
+  };
+  // Out of "waiting" first: forgetting a gone pairing would cancel a waiting save.
+  await setState(state);
+  await saveHook({ kind: "ended", itemId, outcome: "noanswer" });
+  await relayFailure(pairing, error);
+  // Forgetting the last phone resets the state.
+  if (isGone(error) && mine === generation) {
+    await setState(state);
+  }
 }
 
 type Waiting = Extract<PopupState, { kind: "waiting" }>;
@@ -923,11 +1018,21 @@ function withdrawRequest(
   });
 }
 
-export async function cancel(): Promise<void> {
+/** Settles once a Cancel has reported the end of its request. */
+let cancelling: Promise<unknown> = Promise.resolve();
+
+export function cancel(): Promise<void> {
+  const done = endRequest();
+  cancelling = done.catch(() => {});
+  return done;
+}
+
+async function endRequest(): Promise<void> {
+  // First, so that nothing being sent writes after the state is read.
+  stop();
   const state = await getState();
   const pairing =
     state.kind === "waiting" ? await getPairing(state.phoneId) : null;
-  stop();
   await saveEnded(state, "cancelled");
   await setState({ kind: "idle" });
   void withdrawRequest(pairing, state);
@@ -957,8 +1062,9 @@ async function removeLocal(id: string): Promise<{
   waitingForIt: boolean;
   state: PopupState;
 } | null> {
-  const state = await getState();
   const pairing = await removePairing(id);
+  // Read after, so a save that had already picked this phone is seen.
+  const state = await getState();
   if (!pairing) {
     return null;
   }

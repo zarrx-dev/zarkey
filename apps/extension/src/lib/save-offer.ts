@@ -2,7 +2,7 @@
 // happens to the typed login behind it. Everything is in session storage, and a
 // password only in the pending logins.
 
-import { cancel, setSaveHook, startSave } from "./controller.ts";
+import { cancel, sendingSave, setSaveHook, startSave } from "./controller.ts";
 import { forgetFilled, wasFilled } from "./filled-logins.ts";
 import {
   addPending,
@@ -52,8 +52,11 @@ interface Offer {
 }
 
 type Offers = Record<string, Offer>;
-/** The username of a two-page login, between its pages. */
-type Usernames = Record<string, { username: string; expires: number }>;
+/** The username of a two-page login, between its pages, for its site only. */
+type Usernames = Record<
+  string,
+  { username: string; origin: string; expires: number }
+>;
 
 let chain: Promise<unknown> = Promise.resolve();
 function serial<T>(fn: () => Promise<T>): Promise<T> {
@@ -175,15 +178,20 @@ async function submit(
   const quietSite = async () =>
     !(await getBook()).current || (await neverList()).includes(host);
 
+  const usernames = await readUsernames();
+  // Another site: the kept one is not for it, and does not wait for a way back.
+  if (usernames[tabId] && usernames[tabId].origin !== origin) {
+    delete usernames[tabId];
+    await write(USERNAMES_KEY, usernames);
+  }
   if (!password) {
     if (username && !(await quietSite())) {
-      const usernames = await readUsernames();
-      usernames[tabId] = { username, expires };
+      usernames[tabId] = { username, origin, expires };
       await write(USERNAMES_KEY, usernames);
     }
     return cardOf(tabId);
   }
-  username ||= (await readUsernames())[tabId]?.username ?? "";
+  username ||= usernames[tabId]?.username ?? "";
 
   const pending = await listPending();
   const generated = pending.find(
@@ -261,25 +269,42 @@ async function submit(
 let starting = false;
 
 async function save(tabId: number, id: string): Promise<void> {
-  const offer = (await readOffers())[tabId];
-  if (
-    starting ||
-    offer?.id !== id ||
-    (offer.status !== "offer" && offer.status !== "noanswer") ||
-    (await getState()).kind === "waiting"
-  ) {
-    return;
-  }
-  if (!(await getPending(offer.itemId))) {
-    // Discarded or saved meanwhile.
-    await serial(() => forget(tabId));
+  if (starting) {
     return;
   }
   starting = true;
   try {
+    const offer = (await readOffers())[tabId];
+    if (
+      offer?.id !== id ||
+      (offer.status !== "offer" && offer.status !== "noanswer") ||
+      (await getState()).kind === "waiting"
+    ) {
+      return;
+    }
+    if (!(await getPending(offer.itemId))) {
+      // Discarded or saved meanwhile.
+      await serial(() => forget(tabId));
+      return;
+    }
     await startSave(offer.itemId);
   } finally {
     starting = false;
+  }
+}
+
+/** Cancels a save still being sent, when a card it belongs to goes away. */
+async function cancelSending(goes: (offer: Offer) => boolean): Promise<void> {
+  const itemId = sendingSave();
+  if (itemId === undefined) {
+    return;
+  }
+  const offers = Object.values(await readOffers());
+  if (
+    offers.some((o) => o.itemId === itemId && goes(o)) &&
+    sendingSave() === itemId
+  ) {
+    await cancel();
   }
 }
 
@@ -295,7 +320,8 @@ export async function handlePage(
   }
   if (message.type === "card:save") {
     await save(tabId, message.id);
-    return { card: await cardOf(tabId) };
+    // After any end of the save still being written.
+    return { card: await serial(() => cardOf(tabId)) };
   }
   if (message.type === "card:cancel") {
     const offer = (await readOffers())[tabId];
@@ -303,6 +329,10 @@ export async function handlePage(
       await cancel();
     }
     return { card: await cardOf(tabId) };
+  }
+  if (message.type === "card:close") {
+    // Outside the queue: cancel() reports back through it.
+    await cancelSending((o) => o.tabId === tabId && o.id === message.id);
   }
   return serial(async () => {
     switch (message.type) {
@@ -396,7 +426,8 @@ setSaveHook((event) =>
   }),
 );
 
-export function offerTabClosed(tabId: number): Promise<void> {
+export async function offerTabClosed(tabId: number): Promise<void> {
+  await cancelSending((o) => o.tabId === tabId);
   return serial(async () => {
     await forget(tabId);
     await forgetFilled(tabId);
@@ -405,7 +436,8 @@ export function offerTabClosed(tabId: number): Promise<void> {
 }
 
 /** The switch went off: nothing typed stays, and open cards go away. */
-export function dropOffers(): Promise<void> {
+export async function dropOffers(): Promise<void> {
+  await cancelSending(() => true);
   return serial(async () => {
     const offers = await readOffers();
     await write(OFFERS_KEY, {});

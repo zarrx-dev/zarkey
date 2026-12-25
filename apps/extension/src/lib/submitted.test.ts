@@ -218,6 +218,126 @@ describe("a revealed password", () => {
   });
 });
 
+describe("card and PIN fields", () => {
+  const fill = (value: string) => {
+    for (const input of document.querySelectorAll("input")) {
+      input.value = value;
+    }
+  };
+
+  it.each([
+    `autocomplete="cc-csc"`,
+    `autocomplete="section-pay cc-number"`,
+    `name="cvv"`,
+    `name="cvv2"`,
+    `id="cardCvc"`,
+    `name="csc"`,
+    `placeholder="CVN"`,
+    `aria-label="Security code"`,
+    `name="pin"`,
+    `id="pinCode"`,
+    `name="pin_code"`,
+    `name="pin-code"`,
+    `placeholder="Card code"`,
+    `name="cardNumber"`,
+    `name="card_number"`,
+    `name="ccnum"`,
+    `placeholder="Card no."`,
+    `name="cardExpiry"`,
+    `autocomplete="off" name="cvc2"`,
+  ])("is never a password or a username (%s)", (hint) => {
+    page(`<form><input name="username" id="u">
+      <input type="password" ${hint} id="x"></form>`);
+    fill("123");
+    expect(read()?.password ?? "").toBe("");
+    expect(passwordOnShow(null)).toBe(false);
+    expect(submittedByEnter(el("input[type=password]"))).toBe(false);
+    reveal("input[type=password]");
+    expect(read()?.password ?? "").toBe("");
+
+    page(`<form><input ${hint}><button>Next</button></form>`);
+    fill("123");
+    expect(read()).toBeNull();
+  });
+
+  it.each([
+    `<label for="x">PIN</label><input type="password" id="x">`,
+    `<label>PIN <input type="password"></label>`,
+  ])("is known by its label: %s", (field) => {
+    page(`<form>${field}</form>`);
+    fill("1234");
+    expect(read()).toBeNull();
+    expect(passwordOnShow(null)).toBe(false);
+  });
+
+  it.each([
+    "shipping",
+    "spinner",
+    "pinterest",
+    "discard",
+    "scorecard",
+    "username",
+    "account",
+    "passport",
+    "discardNumber",
+    "shippingCode",
+  ])("does not mistake %s for one", (name) => {
+    page(`<form><input name="username" id="u">
+      <input type="password" name="${name}" aria-label="${name}" id="p"></form>`);
+    type({ "#u": "alex", "#p": "pw" });
+    expect(read()).toEqual({ username: "alex", password: "pw" });
+  });
+
+  it.each(["current-password", "new-password", "username"])(
+    "trusts autocomplete=%s over the name",
+    (hint) => {
+      page(`<form><input type="password" name="pin" autocomplete="${hint}">
+        </form>`);
+      fill("pw");
+      expect(passwordOnShow(null)).toBe(true);
+    },
+  );
+
+  it("never trusts it over cc-", () => {
+    page(`<form><input type="password" autocomplete="cc-csc current-password">
+      </form>`);
+    fill("123");
+    expect(read()).toBeNull();
+  });
+
+  it("is not a login: a checkout with email, card number and CVV", () => {
+    page(`<form><input type="email" name="email" id="u">
+      <input name="cardnumber" id="n"><input type="password" name="cvv" id="c">
+      <button id="go">Pay</button></form>`);
+    type({ "#u": "a@example.com", "#n": "4111111111111111", "#c": "123" });
+    expect(read()).toBeNull();
+    reveal("#c");
+    expect(read()).toBeNull();
+  });
+
+  it("is not a login: the same outside a form", () => {
+    page(`<input type="email" name="email" id="u">
+      <input autocomplete="cc-number" id="n">
+      <input type="password" id="c"><button>Pay</button>`);
+    type({ "#u": "a@example.com", "#n": "4111111111111111", "#c": "123" });
+    expect(readSubmitted(null)).toBeNull();
+  });
+
+  it("leaves a login in another form alone", () => {
+    page(`<form><input name="username" id="u"><input type="password" id="p">
+      </form><input autocomplete="cc-number">`);
+    type({ "#u": "alex", "#p": "pw" });
+    expect(read()).toEqual({ username: "alex", password: "pw" });
+  });
+
+  it("takes the password of a login that also has a PIN", () => {
+    page(`<form><input name="username" id="u"><input type="password" id="p">
+      <input type="password" name="pin" id="pin"></form>`);
+    type({ "#u": "alex", "#p": "pw", "#pin": "1234" });
+    expect(read()).toEqual({ username: "alex", password: "pw" });
+  });
+});
+
 describe("whether a password field is left", () => {
   it("counts a visible one, and the submitted one shown as text", () => {
     page(`<div id="box"><input type="password" id="p"></div>`);

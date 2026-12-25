@@ -90,6 +90,31 @@ describe("on a page", () => {
     expect(watched.card.root).toBeNull();
   });
 
+  it("sends nothing of a submitted payment form", async () => {
+    document.body.innerHTML = `<form><input type="email" name="email" id="u">
+      <input autocomplete="cc-number" id="n">
+      <input type="password" name="cvv" id="c"><button>Pay</button></form>`;
+    watched = watchPage(() => true);
+    const set = (id: string, value: string) => {
+      (document.querySelector(id) as HTMLInputElement).value = value;
+    };
+    set("#u", "a@example.com");
+    set("#n", "4111111111111111");
+    set("#c", "987");
+    document.querySelector("button")?.click();
+    document
+      .querySelector("#c")
+      ?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
+    document
+      .querySelector("form")
+      ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await wait(0);
+    expect(types()).toEqual(["card:ready"]);
+    expect(JSON.stringify(sent)).not.toMatch(/4111|987/);
+  });
+
   it("reads a revealed password, and a wrong one still gives no card", async () => {
     watched = watchPage(() => true);
     const field = document.querySelector("#p") as HTMLInputElement;

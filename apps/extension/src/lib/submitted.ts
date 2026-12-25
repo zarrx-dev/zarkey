@@ -54,10 +54,53 @@ export function rememberPasswords(): void {
   }
 }
 
+/** Lower case, with camelCase split into words. */
+function wordsOf(text: string): string {
+  return text.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+}
+
+function autocompleteTokens(el: HTMLInputElement): string[] {
+  return (el.getAttribute("autocomplete") ?? "").toLowerCase().split(/\s+/);
+}
+
+const CARD_NUMBER =
+  /(?<![a-z])(?:(?:(?:credit|debit)[ _-]?)?card[ _-]?(?:number|num|no)|cc[ _-]?num(?:ber)?)(?![a-z])/;
+const PAYMENT =
+  /(?<![a-z])(?:cvv2?|cvc2?|csc|cvn|pin(?:[ _-]?code)?|(?:security|card)[ _-]?code|(?:card|cc)[ _-]?exp(?:iry|iration)?(?:[ _-]?(?:date|month|year))?)(?![a-z])/;
+
+/** Whether the field's name or label has the words. Its value is not read. */
+function isCalled(el: HTMLInputElement, pattern: RegExp): boolean {
+  // These say it is a login field, whatever it is called.
+  if (
+    autocompleteTokens(el).some((t) =>
+      ["current-password", "new-password", "username"].includes(t),
+    )
+  ) {
+    return false;
+  }
+  return [
+    el.name,
+    el.id,
+    el.getAttribute("placeholder"),
+    el.getAttribute("aria-label"),
+    ...Array.from(el.labels ?? [], (label) => label.textContent),
+  ].some((text) => pattern.test(wordsOf(text ?? "")));
+}
+
+function isCardNumber(el: HTMLInputElement): boolean {
+  return (
+    autocompleteTokens(el).some((t) => t.startsWith("cc-")) ||
+    isCalled(el, CARD_NUMBER)
+  );
+}
+
+/** A card or PIN field, which is never part of a login. */
+function isPayment(el: HTMLInputElement): boolean {
+  return isCardNumber(el) || isCalled(el, PAYMENT);
+}
+
 function isOneTimeCode(el: HTMLInputElement): boolean {
-  const words = `${el.name} ${el.id}`
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .toLowerCase();
+  const words = wordsOf(`${el.name} ${el.id}`);
   return (
     /one-time-code/i.test(el.getAttribute("autocomplete") ?? "") ||
     el.maxLength === 1 ||
@@ -69,15 +112,11 @@ function isOneTimeCode(el: HTMLInputElement): boolean {
 
 /** A password field, or a revealed one now showing as text. */
 function isPassword(el: HTMLInputElement): boolean {
-  if (isOneTimeCode(el)) {
-    return false;
-  }
-  if (el.type === "password") {
-    return true;
-  }
   // The autocomplete attribute alone does not count: sites put "new-password"
   // on ordinary text boxes to stop autofill.
-  return el.type === "text" && wasPassword.has(el);
+  const masked =
+    el.type === "password" || (el.type === "text" && wasPassword.has(el));
+  return masked && !isOneTimeCode(el) && !isPayment(el);
 }
 
 /** A password field is on show, or the one submitted is, even as plain text. */
@@ -112,6 +151,7 @@ function identifierIn(
     (el) =>
       el.form === form &&
       ["text", "email", "tel"].includes(el.type) &&
+      !isPayment(el) &&
       (el.type === "email" || namesAccount(el)),
   );
 }
@@ -122,6 +162,10 @@ function identifierIn(
  */
 export function readSubmitted(form: HTMLFormElement | null): Submitted | null {
   const all = inputs();
+  // A payment, not a login.
+  if (all.some((el) => el.form === form && isCardNumber(el))) {
+    return null;
+  }
   const passwords = all.filter(isPassword);
   const fields = passwords.filter((el) => el.form === form);
   if (!fields.some((el) => el.value)) {
@@ -163,6 +207,7 @@ export function readSubmitted(form: HTMLFormElement | null): Submitted | null {
       el.form === form &&
       ["text", "email", "tel"].includes(el.type) &&
       !isPassword(el) &&
+      !isPayment(el) &&
       Boolean(
         first.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING,
       ),

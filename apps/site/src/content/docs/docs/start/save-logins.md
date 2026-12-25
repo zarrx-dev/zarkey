@@ -42,6 +42,7 @@ An unsaved password is kept in memory only. It is gone when the browser closes, 
 
 - The tab was open before the extension was installed or updated. Reload the page.
 - Zarkey filled the password itself, so it is already on the phone.
+- The form is a payment form, or its only password field is a PIN or a card security code. These are never offered.
 - The site is on the **Never save on** list, or the offer is off.
 - The browser does not give Zarkey access to the site. Check the extension's site access in the browser's extension settings.
 - The sign-in box belongs to another site and is embedded in the page, or the page is `http`. These are not supported.

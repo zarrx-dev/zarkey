@@ -228,6 +228,36 @@ describe("offering to save", () => {
     });
   });
 
+  it("does not carry that username to another site", async () => {
+    await paired();
+    await submit("", "a@example.com");
+    const other = { tabId: 4, origin: "https://other.test" };
+    expect(await submit(PASSWORD, "", other)).toMatchObject({ username: "" });
+    expect(session.data.saveUsernames).toBeUndefined();
+    expect(await submit(`${PASSWORD}2`, "")).toMatchObject({ username: "" });
+  });
+
+  it("keeps each tab's username apart", async () => {
+    await paired();
+    const five = { tabId: 5, origin: ORIGIN };
+    await submit("", "a@example.com");
+    await submit("", "five@example.com", five);
+    await submit(PASSWORD, "", { tabId: 4, origin: "https://other.test" });
+    expect(await submit(PASSWORD, "", five)).toMatchObject({
+      username: "five@example.com",
+    });
+  });
+
+  it("does not use a username kept without its site", async () => {
+    await paired();
+    await session.set({
+      saveUsernames: {
+        4: { username: "old@example.com", expires: Date.now() + 60_000 },
+      },
+    });
+    expect(await submit(PASSWORD, "")).toMatchObject({ username: "" });
+  });
+
   it("replaces an older typed login and keeps one for the same login", async () => {
     await paired();
     const first = await submit();
