@@ -30,6 +30,7 @@ import {
   discard,
   startPairing,
   startSave,
+  unpair,
   view,
 } from "./controller.ts";
 import { rememberFilled } from "./filled-logins.ts";
@@ -40,6 +41,7 @@ import {
   dropOffers,
   handlePage,
   offerTabClosed,
+  pushCards,
   SWEEP_ALARM,
   sweepOffers,
   TYPED_LIFETIME_MS,
@@ -505,6 +507,153 @@ describe("saving from the card", () => {
     const [item] = await listPending();
     await startSave(item.id);
     expect(await ready()).toMatchObject({ state: "waiting" });
+  });
+});
+
+describe("choosing the phone on the card", () => {
+  /** Two phones; the second one is current. */
+  async function twoPhones() {
+    const first = makePairing("Pixel", 1);
+    const second = makePairing("iQOO", 2);
+    await addPairing(first);
+    await addPairing(second);
+    await submit();
+    const id = (await show())?.id ?? "";
+    return { first, second, id };
+  }
+
+  const choose = async (id: string, phoneId: string) =>
+    (await handlePage({ type: "card:phone", id, phoneId }, TAB)).card;
+  const saveNow = async (id: string) =>
+    (await handlePage({ type: "card:save", id }, TAB)).card;
+  /** Throws unless the last request was made for this phone. */
+  const sentTo = (pairing: Awaited<ReturnType<typeof paired>>) => {
+    const { q, env } = posts.at(-1) as (typeof posts)[number];
+    return phoneOpenRequest(pairing.record, q, env);
+  };
+
+  it("takes only its own fields", () => {
+    expect(
+      parsePageMessage({ type: "card:phone", id: "o", phoneId: "p", x: 1 }),
+    ).toEqual({ type: "card:phone", id: "o", phoneId: "p" });
+    for (const bad of [
+      { id: "o" },
+      { phoneId: "p" },
+      { id: "o", phoneId: 2 },
+      { id: "o", phoneId: "p".repeat(4097) },
+    ]) {
+      expect(parsePageMessage({ type: "card:phone", ...bad })).toBeNull();
+    }
+  });
+
+  it("names no phones when there is only one", async () => {
+    await paired();
+    await submit();
+    expect(await show()).toMatchObject({ phones: [], phoneId: "" });
+  });
+
+  it("lists them only where Save is offered", async () => {
+    const { first, second } = await twoPhones();
+    expect(await ready()).toMatchObject({
+      phones: [
+        { id: first.id, name: "Pixel" },
+        { id: second.id, name: "iQOO" },
+      ],
+      phoneId: second.id,
+    });
+    const { answer } = await pressSave(second);
+    expect(await ready()).toMatchObject({ phones: [], phoneId: "" });
+    await answer("saved");
+    expect(await ready()).toMatchObject({ phones: [], phoneId: "" });
+  });
+
+  it("saves with the chosen phone and keeps the current one", async () => {
+    const { first, second, id } = await twoPhones();
+    // Not waited for: Save right after the choice uses it.
+    const chosen = choose(id, first.id);
+    await saveNow(id);
+    expect((await chosen)?.phoneId).toBe(first.id);
+    expect(sentTo(first)).toMatchObject({ password: PASSWORD });
+    expect((await view()).currentPhoneId).toBe(second.id);
+    expect(await ready()).toMatchObject({ phoneName: "Pixel" });
+  });
+
+  it("asks the same phone on Try again, unless another is picked", async () => {
+    const { first, second, id } = await twoPhones();
+    await choose(id, first.id);
+    const noAnswer = async () => {
+      onMessage({ type: "timeout" });
+      await vi.waitFor(async () => {
+        expect((await ready())?.state).toBe("noanswer");
+      });
+    };
+    await saveNow(id);
+    await noAnswer();
+    await saveNow(id);
+    expect(posts).toHaveLength(2);
+    sentTo(first);
+    await noAnswer();
+    await choose(id, second.id);
+    await saveNow(id);
+    expect(posts).toHaveLength(3);
+    sentTo(second);
+  });
+
+  it("remembers the phone a popup save asked", async () => {
+    const { second } = await twoPhones();
+    const [item] = await listPending();
+    await startSave(item.id);
+    sentTo(second);
+    onMessage({ type: "timeout" });
+    await vi.waitFor(async () => {
+      expect((await ready())?.phoneId).toBe(second.id);
+    });
+  });
+
+  it("accepts only a paired phone, for the tab's own offer", async () => {
+    const { second, first, id } = await twoPhones();
+    expect((await choose(id, "nobody"))?.phoneId).toBe(second.id);
+    expect((await choose("other-offer", first.id))?.phoneId).toBe(second.id);
+    await handlePage(
+      { type: "card:phone", id, phoneId: first.id },
+      { tabId: 5, origin: ORIGIN },
+    );
+    expect((await ready())?.phoneId).toBe(second.id);
+  });
+
+  it("sends nothing when the chosen phone was unpaired", async () => {
+    const { first, second, id } = await twoPhones();
+    await addPairing(makePairing("Third", 3));
+    await choose(id, first.id);
+    await unpair(first.id);
+    const card = await saveNow(id);
+    expect(posts).toHaveLength(0);
+    expect(card).toMatchObject({ state: "offer" });
+    expect(card?.phones).toHaveLength(2);
+    expect(card?.phoneId).not.toBe(first.id);
+    // Now that the card shows another phone, Save asks it.
+    await saveNow(id);
+    expect(posts).toHaveLength(1);
+    expect((await view()).currentPhoneId).not.toBe(second.id);
+  });
+
+  it("goes back to the current phone when the cards are refreshed", async () => {
+    const { first, second, id } = await twoPhones();
+    await choose(id, first.id);
+    await unpair(first.id);
+    await pushCards();
+    expect(updates.at(-1)?.card).toMatchObject({ phones: [], phoneId: "" });
+    await saveNow(id);
+    expect(posts).toHaveLength(1);
+    sentTo(second);
+  });
+
+  it("does not send a save meant for a phone that is gone", async () => {
+    await twoPhones();
+    const [item] = await listPending();
+    await startSave(item.id, "gone");
+    expect(posts).toHaveLength(0);
+    expect((await getState()).kind).toBe("idle");
   });
 });
 

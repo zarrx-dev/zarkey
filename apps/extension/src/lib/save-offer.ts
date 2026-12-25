@@ -23,7 +23,7 @@ import type {
   PageMessage,
 } from "./save-messages.ts";
 import { addNever, neverList, offerOn } from "./save-settings.ts";
-import { getBook, getState } from "./state.ts";
+import { displayName, getBook, getPairing, getState } from "./state.ts";
 
 /** How long a typed login is kept after it is submitted, or after "No answer". */
 export const TYPED_LIFETIME_MS = 120_000;
@@ -46,6 +46,8 @@ interface Offer {
   generated: boolean;
   shown: boolean;
   status: CardState;
+  /** The phone chosen on the card, then the one asked; absent = the current one. */
+  phoneId?: string;
   phoneName: string;
   deadline: number;
   expires: number;
@@ -113,14 +115,39 @@ async function scheduleSweep(): Promise<void> {
   }
 }
 
+/** The card has a Save or Try again. */
+function offersSave({ status }: Offer): boolean {
+  return status === "offer" || status === "noanswer";
+}
+
+/** A choice of a phone that is no longer paired is forgotten. */
+async function dropGoneChoices(): Promise<Offers> {
+  const offers = await readOffers();
+  const { list } = await getBook();
+  const gone = Object.values(offers).filter(
+    (o) => offersSave(o) && o.phoneId && !list.some((p) => p.id === o.phoneId),
+  );
+  if (gone.length) {
+    for (const offer of gone) {
+      delete offer.phoneId;
+    }
+    await write(OFFERS_KEY, offers);
+  }
+  return offers;
+}
+
 async function view(offer: Offer | undefined): Promise<CardView | null> {
   if (!offer || !(await offerOn())) {
     return null;
   }
-  if (offer.status === "offer" && !(await getBook()).current) {
+  const book = await getBook();
+  if (offer.status === "offer" && !book.current) {
     return null;
   }
   const current = await getState();
+  // The page learns of the phones only where there is a choice to make.
+  const choice = book.list.length > 1 && offersSave(offer);
+  const chosen = book.list.find((p) => p.id === offer.phoneId) ?? book.current;
   return {
     id: offer.id,
     state: offer.status,
@@ -128,6 +155,10 @@ async function view(offer: Offer | undefined): Promise<CardView | null> {
     username: offer.username,
     generated: offer.generated,
     phoneName: offer.phoneName,
+    phones: choice
+      ? book.list.map((p) => ({ id: p.id, name: displayName(p) }))
+      : [],
+    phoneId: (choice && chosen?.id) || "",
     deadline: offer.deadline,
     expires: offer.expires,
     shown: offer.shown,
@@ -152,7 +183,7 @@ async function send(tabId: number, card: CardView | null): Promise<void> {
 
 /** Tells every page with a card what it shows now. */
 export async function pushCards(): Promise<void> {
-  for (const offer of Object.values(await readOffers())) {
+  for (const offer of Object.values(await serial(dropGoneChoices))) {
     await send(offer.tabId, await view(offer));
   }
 }
@@ -276,10 +307,11 @@ async function save(tabId: number, id: string): Promise<void> {
   }
   starting = true;
   try {
-    const offer = (await readOffers())[tabId];
+    // Queued, so a phone chosen just before is in it.
+    const offer = await serial(async () => (await readOffers())[tabId]);
     if (
       offer?.id !== id ||
-      (offer.status !== "offer" && offer.status !== "noanswer") ||
+      !offersSave(offer) ||
       (await getState()).kind === "waiting"
     ) {
       return;
@@ -289,7 +321,12 @@ async function save(tabId: number, id: string): Promise<void> {
       await serial(() => forget(tabId));
       return;
     }
-    await startSave(offer.itemId);
+    if (offer.phoneId && !(await getPairing(offer.phoneId))) {
+      // Unpaired since the card showed it: no other phone is asked unseen.
+      await serial(dropGoneChoices);
+      return;
+    }
+    await startSave(offer.itemId, offer.phoneId);
   } finally {
     starting = false;
   }
@@ -359,6 +396,19 @@ export async function handlePage(
         }
         return { card: await view(offers[tabId]) };
       }
+      case "card:phone": {
+        const offers = await readOffers();
+        const offer = offers[tabId];
+        if (
+          offer?.id === message.id &&
+          offersSave(offer) &&
+          (await getPairing(message.phoneId))
+        ) {
+          offers[tabId] = { ...offer, phoneId: message.phoneId };
+          await write(OFFERS_KEY, offers);
+        }
+        return { card: await view(offers[tabId]) };
+      }
       default: {
         const offer = (await readOffers())[tabId];
         if (offer?.id !== message.id || offer.status === "waiting") {
@@ -392,6 +442,7 @@ setSaveHook((event) =>
         offers[offer.tabId] = {
           ...offer,
           status: "waiting",
+          phoneId: event.phoneId,
           phoneName: event.phoneName,
           deadline: event.deadline,
           expires,

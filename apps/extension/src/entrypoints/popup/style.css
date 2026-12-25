@@ -153,6 +153,7 @@ button {
   font: 400 16px / 1.3 var(--zk-font-sans);
 }
 .zk-popup__head {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -162,6 +163,39 @@ button {
   font-size: 18px;
   font-weight: 600;
   font-family: var(--zk-font-label);
+  /* The title never shrinks or wraps; a long phone name gives way. */
+  white-space: nowrap;
+}
+/* The phone and Settings, at the right of the head. */
+.zk-popup__end {
+  margin-left: auto;
+  margin-right: -8px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.zk-popup__phone {
+  min-width: 0;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: var(--zk-r-sm);
+  font-family: var(--zk-font-sans);
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--zk-on-surface-variant);
+}
+.zk-popup__phone > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The arrow's space while it is hidden. */
+.zk-popup__slot {
+  flex: none;
+  width: 16px;
 }
 .zk-popup__body {
   flex: 1;
@@ -189,29 +223,20 @@ button {
   letter-spacing: -0.02em;
   color: var(--zk-primary);
 }
-.zk-popup__foot {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 52px;
-  padding: 2px 4px 2px 16px;
+/* Waiting: the number and the guide share one space, so the popup keeps its size. */
+.zk-popup__stage {
   flex: none;
-  border-top: 1px solid var(--zk-outline-variant);
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--zk-on-surface-variant);
+  height: 112px;
+  display: grid;
+  place-items: center;
 }
-.zk-popup__foot .zk-i {
-  width: 20px;
-  height: 20px;
+.zk-popup__stage svg {
+  width: auto;
+  height: 112px;
 }
-.zk-popup__foot span {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* A site too long is cut at its start, never its end. */
+.zk-popup__site > span {
+  direction: rtl;
 }
 
 .zk-icon-btn {
@@ -223,9 +248,9 @@ button {
   color: var(--zk-on-surface-variant);
   flex: none;
 }
-.zk-popup__foot .zk-icon-btn {
-  width: 44px;
-  height: 44px;
+.zk-popup__head .zk-icon-btn {
+  width: 40px;
+  height: 40px;
 }
 .zk-icon-btn:hover {
   background: var(--zk-surface-container);
@@ -244,35 +269,19 @@ button:focus-visible,
   outline-offset: -2px;
 }
 
-/* Phone picker in the foot (several phones paired). */
-.zk-foot-pick {
-  flex: 1;
-  min-width: 0;
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  border-radius: var(--zk-r-sm);
-  padding: 0 8px 0 0;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--zk-on-surface-variant);
-}
-.zk-foot-pick > span {
-  flex: 0 1 auto;
-}
-.zk-foot-pick .zk-foot-pick__caret {
-  width: 18px;
-  height: 18px;
-  transform: rotate(90deg);
-}
+/* The phone menu under the head (several phones paired). */
 .zk-menu {
   position: absolute;
-  left: 8px;
-  bottom: 52px;
+  right: 8px;
+  top: 50px;
   min-width: 200px;
   max-width: calc(100% - 16px);
+  /* Ends inside the shortest popup that has it; more phones scroll. */
+  max-height: 230px;
+  overflow-y: auto;
   padding: 4px;
+  font-family: var(--zk-font-sans);
+  white-space: normal;
   border-radius: var(--zk-r-md);
   background: var(--zk-surface-high);
   box-shadow: var(--zk-shadow-dialog);
@@ -301,6 +310,7 @@ button:focus-visible,
 .zk-menu__item span {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .zk-menu__item .zk-menu__check {
   color: var(--zk-primary);
@@ -1108,4 +1118,19 @@ button:focus-visible,
 .zk-popup__head .zk-site-tile .zk-i {
   width: 18px;
   height: 18px;
+}
+.zk-popup__end .zk-icon-btn .zk-i {
+  width: 20px;
+  height: 20px;
+}
+.zk-popup__end .zk-popup__phone .zk-i {
+  width: 18px;
+  height: 18px;
+  color: var(--zk-primary);
+}
+.zk-popup__end .zk-popup__phone .zk-popup__caret {
+  width: 16px;
+  height: 16px;
+  color: var(--zk-on-surface-variant);
+  transform: rotate(90deg);
 }

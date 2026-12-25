@@ -43,7 +43,7 @@ let current: View = {
 /** The one-shot result this popup already showed: kept until the user acts, since the background resets it to idle. */
 let shownResult: View | null = null;
 let page: PageProbe | null = null;
-/** The phone picker in the foot. */
+/** The phone menu in the head. */
 let menuOpen = false;
 let screen: "home" | "settings" | "never" | "relay" | "generator" | "pending" =
   "home";
@@ -129,15 +129,20 @@ function result(
   return `<div class="zk-result" data-state="${state}"><span class="zk-result__icon">${icon(icons[state])}</span><div><h2 class="zk-result__title">${esc(title)}</h2>${text ? `<p class="zk-result__text">${esc(text)}</p>` : ""}</div></div>`;
 }
 
-function footHtml(): string {
+/** A picker where the phone can be changed, else plain text: `asked` is the phone a request went to. */
+function headPhone(asked?: string): string {
   const { phones, currentPhoneId } = current;
   const chosen = phones.find((p) => p.id === currentPhoneId) ?? phones[0];
   if (!chosen) {
     return "";
   }
-  const settings = `<button class="zk-icon-btn" data-action="settings" aria-label="Settings">${icon("settings")}</button>`;
-  if (phones.length < 2) {
-    return `<div class="zk-popup__foot">${icon("phone")}<span>${esc(chosen.name)}</span>${settings}</div>`;
+  const several = phones.length > 1;
+  if (asked !== undefined || !several) {
+    // With several phones the hidden arrow keeps its space, so nothing moves.
+    const slot = several
+      ? '<i class="zk-popup__slot" aria-hidden="true"></i>'
+      : "";
+    return `<div class="zk-popup__phone">${icon("phone")}<span>${esc(asked ?? chosen.name)}</span>${slot}</div>`;
   }
   const items = phones
     .map((p) => {
@@ -145,11 +150,20 @@ function footHtml(): string {
       return `<button class="zk-menu__item${on ? " is-on" : ""}" role="menuitemradio" aria-checked="${on}" data-action="select" data-id="${esc(p.id)}">${icon("phone")}<span>${esc(p.name)}</span>${on ? icon("check").replace('class="zk-i"', 'class="zk-i zk-menu__check"') : ""}</button>`;
     })
     .join("");
-  return `<div class="zk-popup__foot"><button class="zk-foot-pick" data-action="menu" aria-label="Choose phone" aria-haspopup="menu" aria-expanded="${menuOpen}">${icon("phone")}<span>${esc(chosen.name)}</span>${icon("chevron").replace('class="zk-i"', 'class="zk-i zk-foot-pick__caret"')}</button>${settings}${menuOpen ? `<div class="zk-menu" role="menu" aria-label="Phones">${items}</div>` : ""}</div>`;
+  return `<button class="zk-popup__phone" data-action="menu" aria-label="Choose phone" aria-haspopup="menu" aria-expanded="${menuOpen}">${icon("phone")}<span>${esc(chosen.name)}</span>${icon("chevron").replace('class="zk-i"', 'class="zk-i zk-popup__caret"')}</button>${menuOpen ? `<div class="zk-menu" role="menu" aria-label="Phones">${items}</div>` : ""}`;
 }
 
-function shell(body: string, foot: boolean): string {
-  return `<div class="zk-popup__head"><span class="zk-site-tile">${icon("key")}</span>Zarkey</div><div class="zk-popup__body">${body}</div>${foot ? footHtml() : ""}`;
+/** The right end of the head: the phone, then Settings, which is off while a request waits. */
+function headEnd(asked?: string): string {
+  const phone = headPhone(asked);
+  return (
+    phone &&
+    `<div class="zk-popup__end">${phone}<button class="zk-icon-btn" data-action="settings" aria-label="Settings"${asked === undefined ? "" : " disabled"}>${icon("settings")}</button></div>`
+  );
+}
+
+function shell(body: string, end = ""): string {
+  return `<div class="zk-popup__head"><span class="zk-site-tile">${icon("key")}</span>Zarkey${end}</div><div class="zk-popup__body">${body}</div>`;
 }
 
 function settingsRow(p: { id: string; name: string }): string {
@@ -220,19 +234,28 @@ function chip(name: string, label: string): string {
   return `<span class="zk-chip">${icon(name)}<span>${esc(label)}</span></span>`;
 }
 
+/** A site too long is cut at its start; the inner box keeps host:port and IPs in order. */
+function siteChip(name: string, label: string): string {
+  return `<span class="zk-chip zk-popup__site">${icon(name)}<span><bdi dir="ltr">${esc(label)}</bdi></span></span>`;
+}
+
 function waitingBody(state: Extract<PopupState, { kind: "waiting" }>): string {
   const site = host(state.origin);
-  const phone = chip("phone", state.phoneName);
   const expiry = `<div class="zk-expiry">${icon("clock")}<span>Expires in</span><span class="zk-expiry__track"><i id="bar"></i></span><b id="time"></b></div>${button("cancel", "Cancel", "outlined")}`;
   if (state.want === "save") {
     return `<span class="zk-site-tile zk-site-tile--xl">${icon("phone")}</span><h2 class="zk-popup__title">${esc(`Confirm on ${state.phoneName}`)}</h2>${chip("download", `Save login for ${site}`)}${expiry}`;
   }
   const code = state.want === "code";
-  const asked = code ? chip("key", `Code for ${site}`) : chip("globe", site);
-  const top = state.matched
-    ? `${guideArt()}<h2 class="zk-popup__title">Choose the ${code ? "code" : "login"} on your phone</h2>`
-    : `<div class="zk-popup__number">${state.number}</div><h2 class="zk-popup__title">Tap ${state.number} on your phone</h2>`;
-  return `${top}${phone}${asked}${expiry}`;
+  const asked = code
+    ? siteChip("key", `Code for ${site}`)
+    : siteChip("globe", site);
+  const stage = state.matched
+    ? guideArt()
+    : `<div class="zk-popup__number">${state.number}</div>`;
+  const title = state.matched
+    ? `Choose the ${code ? "code" : "login"} on your phone`
+    : `Tap ${state.number} on your phone`;
+  return `<div class="zk-popup__stage">${stage}</div><h2 class="zk-popup__title">${title}</h2>${asked}${expiry}`;
 }
 
 /** The "Not saved yet" row on the home screens. */
@@ -275,12 +298,12 @@ function pendingItem(item: PendingSummary): string {
   return `<div class="zk-pending"><div class="zk-row--card"><span class="zk-site-tile zk-site-tile--letters">${tile}</span><span class="zk-row__text"><span class="zk-row__title">${esc(title)}</span><span class="zk-row__sub">${esc(host(item.origin))}</span></span></div>${acts}</div>`;
 }
 
-function backHead(title: string): string {
-  return `<div class="zk-popup__head zk-popup__head--back"><button class="zk-icon-btn" data-action="back" aria-label="Back">${icon("back")}</button>${title}</div>`;
+function backHead(title: string, end = ""): string {
+  return `<div class="zk-popup__head zk-popup__head--back"><button class="zk-icon-btn" data-action="back" aria-label="Back">${icon("back")}</button>${title}${end}</div>`;
 }
 
 function pendingView(): string {
-  return `${backHead("Not saved yet")}<div class="zk-popup__body zk-popup__body--list zk-popup__body--pending">${current.pending.map(pendingItem).join("")}</div>`;
+  return `${backHead("Not saved yet", headEnd())}<div class="zk-popup__body zk-popup__body--list zk-popup__body--pending">${current.pending.map(pendingItem).join("")}</div>`;
 }
 
 /** Draws the generator once; after that it updates itself. */
@@ -353,7 +376,7 @@ function render(): void {
   window.clearInterval(ticker);
   const paired = current.phones.length > 0;
   let html: string;
-  let foot = paired;
+  const end = headEnd();
   const inSettings =
     (screen === "settings" || screen === "never") &&
     paired &&
@@ -361,15 +384,12 @@ function render(): void {
 
   switch (state.kind) {
     case "pairing":
-      foot = false;
       html = shell(
         `<div class="zk-qr" id="qr"></div><h2 class="zk-popup__title">Scan with Zarkey on your phone</h2><div class="zk-short-code zk-short-code--sm">${esc(state.code)}</div>${button("cancel", "Cancel", "outlined")}`,
-        false,
       );
       break;
     case "waiting":
-      foot = false;
-      html = shell(waitingBody(state), false);
+      html = shell(waitingBody(state), headEnd(state.phoneName));
       break;
     case "filled":
       html = shell(
@@ -386,7 +406,7 @@ function render(): void {
                     : "Filled",
                 `${host(state.origin)}, ${state.username}`,
               ),
-        foot,
+        end,
       );
       break;
     case "saved":
@@ -398,13 +418,13 @@ function render(): void {
             ? `${host(state.origin)}, ${state.username}`
             : host(state.origin),
         ),
-        foot,
+        end,
       );
       break;
     case "denied":
       html = shell(
         `${result("denied", "Denied on the phone", host(state.origin))}${button("reset", "Close", "tonal")}`,
-        foot,
+        end,
       );
       break;
     case "timeout": {
@@ -421,14 +441,14 @@ function render(): void {
           );
       html = shell(
         `${result("expired", "Timed out", host(state.origin))}${again}`,
-        foot,
+        end,
       );
       break;
     }
     case "error":
       html = shell(
         `${result("failed", "Something went wrong", state.message)}${button("reset", "Close", "tonal")}`,
-        foot,
+        end,
       );
       break;
     default: {
@@ -436,32 +456,31 @@ function render(): void {
       if (!paired) {
         html = shell(
           `${row}<span class="zk-site-tile zk-site-tile--xl">${icon("phone")}</span>${button("pair", "Pair with your phone", "filled", { large: true })}${relayLine()}`,
-          false,
         );
       } else if (page?.status === "login" || page?.status === "identifier") {
         html = shell(
           `${row}<span class="zk-site-tile zk-site-tile--xl">${icon("globe")}</span><h2 class="zk-popup__title">${esc(host(page.origin))}</h2>${button("fill", "Fill from phone", "filled", { icon: "phone", large: true, disabled: current.busy })}`,
-          true,
+          end,
         );
       } else if (page?.status === "signup") {
         html = shell(
           `${row}<span class="zk-site-tile zk-site-tile--xl">${icon("globe")}</span><h2 class="zk-popup__title">${esc(host(page.origin))}</h2>${button("generate", "Generate password", "filled", { icon: "dice", large: true, disabled: current.busy })}`,
-          true,
+          end,
         );
       } else if (page?.status === "code") {
         html = shell(
           `${row}<span class="zk-site-tile zk-site-tile--xl">${icon("globe")}</span><h2 class="zk-popup__title">${esc(host(page.origin))}</h2>${button("fill-code", "Fill code from phone", "filled", { icon: "phone", large: true, disabled: current.busy })}`,
-          true,
+          end,
         );
       } else if (page?.status === "unrecognised-box") {
         html = shell(
           `${row}<span class="zk-site-tile zk-site-tile--xl">${icon("globe")}</span><h2 class="zk-popup__title">${esc(host(page.origin))}</h2>${button("fill", "Fill login", "tonal", { icon: "phone", large: true, disabled: current.busy })}${button("fill-code", "Fill code", "tonal", { icon: "key", large: true, disabled: current.busy })}`,
-          true,
+          end,
         );
       } else {
         html = shell(
           `${row}${page ? result("info", "No login form on this page") : ""}`,
-          true,
+          end,
         );
       }
     }
@@ -597,14 +616,13 @@ async function act(action: string, id?: string): Promise<void> {
       return;
     case "select":
       menuOpen = false;
-      pendingFocus = ".zk-foot-pick";
+      pendingFocus = ".zk-popup__phone";
       if (id) {
         current = await send<View>({ type: "select-phone", id });
       }
       await refresh();
       return;
     case "settings":
-      menuOpen = false;
       screen = "settings";
       editingId = null;
       pendingFocus = '[data-action="back"]';
@@ -756,7 +774,6 @@ async function act(action: string, id?: string): Promise<void> {
       return;
     }
   }
-  menuOpen = false;
   shownResult = null;
   switch (action) {
     case "use-password": {
@@ -812,11 +829,14 @@ document.addEventListener("click", (event) => {
   const target = (event.target as HTMLElement).closest<HTMLElement>(
     "[data-action]",
   );
-  if (target?.dataset.action) {
-    void act(target.dataset.action, target.dataset.id);
-  } else if (menuOpen) {
+  const action = target?.dataset.action;
+  // Anything but the menu's own buttons closes it, also a move to another screen.
+  if (menuOpen && action !== "menu" && action !== "select") {
     menuOpen = false;
     render();
+  }
+  if (action) {
+    void act(action, target?.dataset.id);
   }
 });
 
@@ -847,7 +867,7 @@ document.addEventListener("keydown", (event) => {
     } else if (menuOpen) {
       event.preventDefault();
       menuOpen = false;
-      pendingFocus = ".zk-foot-pick";
+      pendingFocus = ".zk-popup__phone";
       render();
     }
   } else if (event.key === "Enter" && field.id === "rename") {

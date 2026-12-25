@@ -339,7 +339,7 @@ try {
   await target(siteOrigin);
   await popup.getByText("Fill from phone").waitFor();
   assert.equal(
-    (await popup.locator(".zk-popup__foot span").textContent()).trim(),
+    (await popup.locator(".zk-popup__phone span").textContent()).trim(),
     "Pixel of Alex",
   );
   assert.equal(
@@ -708,7 +708,7 @@ try {
       find(box, (node) => {
         if (node.nodeName === "BUTTON") {
           buttons.push({
-            label: attribute(node, "aria-label") ?? textOf(node),
+            label: (attribute(node, "aria-label") ?? textOf(node)).trim(),
             id: node.backendNodeId,
           });
         }
@@ -1068,7 +1068,7 @@ try {
   const phone2 = await phonePairs("iQOO of Alex", "11-pairing-another");
   await popup.getByLabel("Choose phone").waitFor();
   assert.equal(
-    (await popup.locator(".zk-foot-pick span").textContent()).trim(),
+    (await popup.locator(".zk-popup__phone span").textContent()).trim(),
     "iQOO of Alex",
   );
 
@@ -1102,6 +1102,35 @@ try {
     matchNumber(phone.pairKey, asked.data.q),
   );
   await popup.getByText("Cancel", { exact: true }).click();
+
+  // 11b. The card asks the phone chosen on it; the current phone stays
+  sentCard = pushed.length;
+  await signIn("/signin", "card secret seven");
+  await waitCard(login, "Save to Zarkey?");
+  await press(login, "Choose phone");
+  await cardShot("c11-phone-menu");
+  await press(login, "iQOO of Alex");
+  await waitCard(login, "iQOO of Alex");
+  await press(login, "Save");
+  await waitCard(login, "Confirm on iQOO of Alex");
+  const other = await until(
+    () => (pushed.length > sentCard ? pushed.at(-1) : null),
+    "the push for the phone chosen on the card",
+  );
+  const { env: otherEnv } = await json(
+    relayBase,
+    "GET",
+    `/v1/requests/${other.data.q}?rid=${phone2.rid}&token=${phone2.t}`,
+  );
+  assert.equal(
+    phoneOpenRequest(phone2, other.data.q, otherEnv).password,
+    "card secret seven",
+  );
+  assert.equal((await localData()).currentPhoneId, phone.rid);
+  await press(login, "Cancel");
+  await cardGone(login);
+  await popup.bringToFront();
+  await popup.reload();
 
   // 12. Unpair both: the current one first, then the last
   await popup.getByLabel("Settings", { exact: true }).click();

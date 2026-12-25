@@ -51,6 +51,7 @@ import {
   addPairing,
   displayName,
   getBook,
+  getCurrentPairing,
   getPairing,
   getState,
   isOneShot,
@@ -168,7 +169,13 @@ export function hasHeldPassword(): boolean {
 
 /** A save request began or ended; the card on a page follows it. */
 export type SaveEvent =
-  | { kind: "started"; itemId: string; phoneName: string; deadline: number }
+  | {
+      kind: "started";
+      itemId: string;
+      phoneId: string;
+      phoneName: string;
+      deadline: number;
+    }
   | {
       kind: "ended";
       itemId: string;
@@ -660,10 +667,10 @@ export async function startFill(
 }
 
 /**
- * Sends a pending login to the current phone to be saved. It needs no page: the
- * request belongs to no tab and shows on all of them.
+ * Sends a pending login to be saved, to `phoneId` or else the current phone.
+ * It needs no page: the request belongs to no tab and shows on all of them.
  */
-export async function startSave(id: string): Promise<void> {
+export async function startSave(id: string, phoneId?: string): Promise<void> {
   const { kind } = await getState();
   // One request at a time, and an open pairing wins.
   if (kind === "waiting" || kind === "pairing" || pairingStarting) {
@@ -672,15 +679,16 @@ export async function startSave(id: string): Promise<void> {
   stop();
   const mine = generation;
   const signal = beginSend({ itemId: id });
-  const [{ current: pairing }, item] = await Promise.all([
-    getBook(),
+  const [pairing, item] = await Promise.all([
+    phoneId ? getPairing(phoneId) : getCurrentPairing(),
     getPending(id),
   ]);
   if (mine !== generation) {
     // Cancelled, or a second click took over.
     return;
   }
-  if (!item) {
+  // A chosen phone that is gone: nothing goes to another one instead.
+  if (!item || (phoneId && !pairing)) {
     stop();
     await setState({ kind: "idle" });
     return;
@@ -715,6 +723,7 @@ export async function startSave(id: string): Promise<void> {
       saveHook({
         kind: "started",
         itemId: id,
+        phoneId: waiting.phoneId,
         phoneName: waiting.phoneName,
         deadline: waiting.deadline,
       }),

@@ -8,6 +8,7 @@
 - **extension**: "Generate password" replaces "Create login with phone" on sign-up pages, and also works on change-password pages. The password is made in the browser and filled into the page, then saved to the phone.
 - **extension**: After you tap the right number on the phone, the popup shows a picture and "Choose the login on your phone" instead of the number.
 - **mobile**: The notification for a request from a paired browser now says "Browser request".
+- **extension**: The popup shows the phone at the top right on every screen, with an arrow to switch when several are paired. Settings moved there too, and the bar at the bottom is gone.
 
 ### Fixed
 
@@ -28,7 +29,7 @@
 
 ### Added
 
-- **extension**: Offer to save logins. After you sign in, sign up or change a password, a card on the page offers to save the login to the phone. It is on by default; turn it off in the popup settings, or for one site with "Never for this site".
+- **extension**: Offer to save logins. After you sign in, sign up or change a password, a card on the page offers to save the login to the phone. It is on by default; turn it off in the popup settings, or for one site with "Never for this site". With several phones paired, choose the phone on the card.
 - **extension**: Password generator with characters or words, and a "Not saved yet" list for generated passwords that are not on the phone yet.
 - **mobile**: Save a login from the browser. A new login is saved with one tap; for one you already have, only the password is replaced, and notes, one-time codes and other fields stay. "Edit" on the Saved screen opens the entry.
 - **relay**: `POST /v1/progress` passes one encrypted message from the phone to the waiting browser while a request is still open. It is not stored.

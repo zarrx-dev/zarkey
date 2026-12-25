@@ -16,6 +16,8 @@ const offer = (more: Partial<CardView> = {}): CardView => ({
   username: "zk-test-alpha",
   generated: false,
   phoneName: "",
+  phones: [],
+  phoneId: "",
   deadline: 0,
   expires: Date.now() + 120_000,
   shown: false,

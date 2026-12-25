@@ -35,7 +35,7 @@ import {
 } from "../lib/save-offer.ts";
 import { OFFER_KEY } from "../lib/save-settings.ts";
 import { isFromOwnPage, pageSender } from "../lib/sender.ts";
-import { setState } from "../lib/state.ts";
+import { CURRENT_KEY, PAIRINGS_KEY, setState } from "../lib/state.ts";
 import { lockStorage } from "../lib/storage-access.ts";
 import {
   onUpdateAvailable,
@@ -129,6 +129,12 @@ export default defineBackground(() => {
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "session" && changes.state) {
       // A card's Save is off while another request waits.
+      void pushCards();
+    } else if (
+      area === "local" &&
+      (changes[PAIRINGS_KEY] || changes[CURRENT_KEY])
+    ) {
+      // A card lists the phones.
       void pushCards();
     } else if (area === "local" && changes[OFFER_KEY]) {
       if (changes[OFFER_KEY].newValue === false) {

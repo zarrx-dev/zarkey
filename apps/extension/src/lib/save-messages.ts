@@ -1,6 +1,8 @@
 // The messages between the content script on a web page and the background.
 // They are apart from the popup's, with their own check of the sender.
 
+import type { PhoneInfo } from "./messages.ts";
+
 export type CardState = "offer" | "waiting" | "saved" | "denied" | "noanswer";
 
 /** What the card on a page shows. Never holds a password. */
@@ -15,6 +17,10 @@ export interface CardView {
   generated: boolean;
   /** The phone asked, once a request was made. */
   phoneName: string;
+  /** The phones to choose from: only with two or more, and only where Save is offered. */
+  phones: PhoneInfo[];
+  /** The phone Save asks; empty when there is no choice. */
+  phoneId: string;
   /** Epoch milliseconds: when the waiting request expires. */
   deadline: number;
   /** Epoch milliseconds: when the card goes away by itself. */
@@ -35,7 +41,12 @@ export type PageMessage =
   | {
       type: "card:save" | "card:close" | "card:never" | "card:cancel";
       id: string;
-    };
+    }
+  /** The phone chosen for this save only. */
+  | { type: "card:phone"; id: string; phoneId: string };
+
+/** What the card itself sends: each names its offer. */
+export type CardMessage = Extract<PageMessage, { id: string }>;
 
 export interface CardReply {
   card: CardView | null;
@@ -75,6 +86,10 @@ export function parsePageMessage(message: unknown): PageMessage | null {
     case "card:never":
     case "card:cancel":
       return text(raw.id) ? { type: raw.type, id: raw.id } : null;
+    case "card:phone":
+      return text(raw.id) && text(raw.phoneId)
+        ? { type: raw.type, id: raw.id, phoneId: raw.phoneId }
+        : null;
     default:
       return null;
   }

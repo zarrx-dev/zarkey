@@ -25,8 +25,8 @@ export function watchPage(
   let expiry: ReturnType<typeof setTimeout> | undefined;
   let goneSince: number | null = null;
 
-  const card = createCard((action, id) => {
-    void ask({ type: `card:${action}`, id });
+  const card = createCard((message) => {
+    void ask(message);
   }, trusted);
 
   async function ask(message: PageMessage): Promise<void> {

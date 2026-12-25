@@ -91,8 +91,8 @@ export function cleanName(raw: string): string | null {
 }
 
 const STATE_KEY = "state";
-const PAIRINGS_KEY = "pairings";
-const CURRENT_KEY = "currentPhoneId";
+export const PAIRINGS_KEY = "pairings";
+export const CURRENT_KEY = "currentPhoneId";
 /** The single pairing of earlier versions. */
 const LEGACY_KEY = "pairing";
 
