@@ -15,6 +15,8 @@ The browser extension can save a login to your phone. You need a [paired browser
 
 If you have several logins for the site, the phone asks **Update which login?** Tap one, or **Save as new**.
 
+With several phones paired, choose the phone on the card before you click **Save**. The choice is for that login only.
+
 After saving, tap **Edit** on the phone to add a note or change the entry.
 
 If nobody answers in time, the card shows **No answer** with **Try again**. If you do not use the card, the login is dropped from the browser after 2 minutes.
