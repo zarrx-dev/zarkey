@@ -27,7 +27,7 @@ The QR code works for 5 minutes.
 
 To use your own relay, set it before you pair. See [Run the relay](/docs/self-host/run-the-relay).
 
-A browser can pair with more than one phone. In the popup, open the settings button at the bottom and tap **Pair another phone**. Pick the phone to ask from the bottom of the popup.
+A browser can pair with more than one phone. In the popup, click the settings button at the top right, then **Pair another phone**. The popup shows the phone it asks next to that button. With several phones paired, click the name to choose another one.
 
 ## How long a pairing lasts
 
@@ -58,14 +58,14 @@ Either side tells the relay. If the relay cannot be reached, the phone says so, 
 
 1. Open a page with a login form and click the Zarkey button in the toolbar. The popup shows the site and **Fill from phone**. Click it.
 2. The popup shows a two-digit number, for example **Tap 42 on your phone**. A bar counts down the 60 seconds the request lasts.
-3. The phone shows a **Sign-in request** notification with **Open** and **Deny**. Open it. The screen shows the site, the browser's name and a countdown.
-4. Tap the same number on the phone. It shows three. A wrong number denies the request. **Deny** also denies it.
+3. The phone shows a **Browser request** notification with **Open** and **Deny**. Open it. The screen shows the site, the browser's name and a countdown.
+4. Tap the same number on the phone. It shows three. A wrong number denies the request. **Deny** also denies it. After the right number, the popup shows **Choose the login on your phone**.
 5. Under **Send which account?**, tap the login. Logins for the site come first, the last used one at the top. **Search** finds any other entry.
 6. Confirm with your fingerprint, or your passphrase if the phone asks. If the app is already unlocked, it does not ask again.
 7. The phone shows **Sent to** the browser. The popup fills the page and shows **Filled**.
 
 <div class="doc-shots">
-  <Picture class="doc-popup" src={popupNumber} alt="The extension popup showing the number 54, Tap 54 on your phone, the site github.com and the time left" formats={["avif", "webp"]} fallbackFormat="webp" widths={[300, 360]} sizes="300px" loading="lazy" />
+  <Picture class="doc-popup" src={popupNumber} alt="The extension popup showing the phone's name at the top right, the number 54, Tap 54 on your phone, the site github.com and the time left" formats={["avif", "webp"]} fallbackFormat="webp" widths={[300, 360]} sizes="300px" loading="lazy" />
   <Phone class="doc-shot" src={approval} alt="The sign-in request on the phone with the numbers 54, 10 and 41 to tap" sizes="230px" />
 </div>
 
@@ -73,7 +73,7 @@ If nobody answers in 60 seconds, the popup shows **Timed out** with **Try again*
 
 ### Other pages
 
-- **Sign-up page:** click **Create login with phone**. After the number, the phone shows **Save this new login**: the **Username**, where it is **Saved as**, and a generated password with **Options** and **Regenerate**. Tap **Save and send**. The phone saves the entry, then sends it. The popup shows **Login created**.
+- **Sign-up or change-password page:** click **Generate password**. See [Save logins from the browser](/docs/start/save-logins).
 - **Code page:** click **Fill code from phone**. The phone asks **Send which code?**. Entries without a one-time code show **No code**. The popup shows **Code filled**.
 - **Username first:** some sites ask for the username or email on one page and the password on the next. The popup fills the first and keeps the password in memory, for up to 2 minutes, for the next page of the same site.
 
