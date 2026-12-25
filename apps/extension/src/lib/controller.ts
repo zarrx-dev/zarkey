@@ -4,6 +4,7 @@ import {
   type ExtensionPairingState,
   extensionCompletePairing,
   extensionOpenAnswer,
+  extensionOpenProgress,
   matchNumber,
   newRequest,
 } from "@zarkey/protocol";
@@ -20,6 +21,7 @@ import {
   scanLoginForm,
   scanSignupForm,
 } from "./fill.ts";
+import { rememberFilled } from "./filled-logins.ts";
 import type { PageProbe, View } from "./messages.ts";
 import {
   clearEndAlarm,
@@ -29,6 +31,14 @@ import {
   setForgetHook,
 } from "./pairing-life.ts";
 import {
+  addPending,
+  getPending,
+  listPending,
+  refreshBadge,
+  removePending,
+  setPendingUsername,
+} from "./pending.ts";
+import {
   deleteJson,
   openWait,
   postJson,
@@ -36,12 +46,15 @@ import {
   type Wait,
 } from "./relay.ts";
 import { getRelayUrl } from "./relay-setting.ts";
+import { neverList, offerOn } from "./save-settings.ts";
 import {
   addPairing,
   displayName,
   getBook,
+  getCurrentPairing,
   getPairing,
   getState,
+  isOneShot,
   type PopupState,
   removePairing,
   renamePairing,
@@ -54,12 +67,60 @@ import {
 let active: { close(): void } | null = null;
 let generation = 0;
 let pairingQr: string | null = null;
+/** A pairing being started, before the state is "pairing". */
+let pairingStarting = false;
+
+/** A request still being sent: what it is for. */
+let posting: { tabId?: number; itemId?: string } | null = null;
 
 function stop(): void {
   generation += 1;
   active?.close();
   active = null;
+  posting = null;
   pairingQr = null;
+  pairingStarting = false;
+}
+
+/** The pending login whose save request is still being sent. */
+export function sendingSave(): string | undefined {
+  return posting?.itemId;
+}
+
+/** Makes stop() abort the request about to be sent. */
+function beginSend(owner: { tabId?: number; itemId?: string }): AbortSignal {
+  const abort = new AbortController();
+  active = { close: () => abort.abort() };
+  posting = owner;
+  return abort.signal;
+}
+
+/** POSTs a new request; returns the failure, if it failed. */
+async function sendRequest(
+  mine: number,
+  pairing: StoredPairing,
+  waiting: Waiting,
+  body: unknown,
+  signal: AbortSignal,
+): Promise<{ error: unknown } | undefined> {
+  let failure: { error: unknown } | undefined;
+  try {
+    await postJson(pairing.relayUrl, "/v1/requests", body, signal);
+  } catch (error) {
+    failure = { error };
+  }
+  // Stopped, or no reply: it may still have reached the relay. An earlier
+  // withdraw can have overtaken it, so this one comes after it has settled.
+  if (
+    mine !== generation ||
+    (failure && !(failure.error instanceof RelayHttpError))
+  ) {
+    void withdrawRequest(pairing, waiting);
+  }
+  if (mine === generation) {
+    posting = null;
+  }
+  return failure;
 }
 
 /**
@@ -106,6 +167,37 @@ export function hasHeldPassword(): boolean {
   return held !== null;
 }
 
+/** A save request began or ended; the card on a page follows it. */
+export type SaveEvent =
+  | {
+      kind: "started";
+      itemId: string;
+      phoneId: string;
+      phoneName: string;
+      deadline: number;
+    }
+  | {
+      kind: "ended";
+      itemId: string;
+      outcome: "saved" | "denied" | "noanswer" | "cancelled";
+    };
+
+let saveHook: (event: SaveEvent) => Promise<void> = async () => {};
+
+export function setSaveHook(hook: (event: SaveEvent) => Promise<void>): void {
+  saveHook = hook;
+}
+
+/** Reports the end of a waiting request, when it is a save. */
+async function saveEnded(
+  state: PopupState,
+  outcome: Extract<SaveEvent, { kind: "ended" }>["outcome"],
+): Promise<void> {
+  if (state.kind === "waiting" && state.itemId !== undefined) {
+    await saveHook({ kind: "ended", itemId: state.itemId, outcome });
+  }
+}
+
 /** Fills the held password into the password field of this tab, once. */
 async function fillHeld(tabId: number, origin: string): Promise<boolean> {
   if (!held) {
@@ -119,6 +211,8 @@ async function fillHeld(tabId: number, origin: string): Promise<boolean> {
     return false;
   }
   const { username, password } = held;
+  // Before filling, since a page may submit as soon as it is filled.
+  await rememberFilled(tabId, origin, password);
   const [result] = await chrome.scripting.executeScript({
     target: { tabId },
     func: scanLoginForm,
@@ -204,6 +298,7 @@ export async function probe(): Promise<PageProbe> {
       args: [null],
     });
     if (signupResult?.result?.isSignup) {
+      await trackUsername(tab.id, origin);
       return { status: "signup", origin };
     }
     const [result] = await chrome.scripting.executeScript({
@@ -246,11 +341,114 @@ export async function probe(): Promise<PageProbe> {
   }
 }
 
+/** The generated passwords waiting from this tab and site. */
+async function generatedOn(tabId: number, origin: string) {
+  return (await listPending()).filter(
+    (p) => p.source === "generated" && p.tabId === tabId && p.origin === origin,
+  );
+}
+
+/** While the sign-up form still holds a generated password, its username follows what is typed. */
+async function trackUsername(tabId: number, origin: string): Promise<void> {
+  const items = await generatedOn(tabId, origin);
+  if (items.length === 0) {
+    return;
+  }
+  const [scan] = await chrome.scripting.executeScript({
+    target: { tabId },
+    func: scanSignupForm,
+    args: [null, items.map((p) => p.password)],
+  });
+  const item = items[scan?.result?.held ?? -1];
+  if (item && scan?.result?.username) {
+    await setPendingUsername(item.id, scan.result.username);
+  }
+}
+
+/**
+ * Keeps a generated password in "Not saved yet", then fills it into the sign-up
+ * or new-password page. The one the field held before is replaced; any other
+ * stays, since it may already have been submitted.
+ */
+export async function usePassword(password: string): Promise<void> {
+  const tab = await targetTab();
+  if (!password || (await getState()).kind === "waiting") {
+    return;
+  }
+  const origin = httpOrigin(tab?.url);
+  if (tab?.id === undefined || !origin) {
+    await setState({ kind: "error", message: "No page to fill." });
+    return;
+  }
+  const tabId = tab.id;
+  const failed: PopupState = {
+    kind: "error",
+    message: "No new-password field on this page.",
+    tabId,
+  };
+  const earlier = await generatedOn(tabId, origin);
+  let username: string;
+  let replaced: string | undefined;
+  try {
+    const [scan] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: scanSignupForm,
+      args: [null, earlier.map((p) => p.password)],
+    });
+    username = scan?.result?.username ?? "";
+    replaced = earlier[scan?.result?.held ?? -1]?.id;
+  } catch {
+    await setState(failed);
+    return;
+  }
+  const item = await addPending({
+    tabId,
+    origin,
+    username,
+    password,
+    source: "generated",
+  });
+  let filled = false;
+  try {
+    const [result] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: scanSignupForm,
+      args: [{ username: "", password }],
+    });
+    filled = result?.result?.passwordFilled === true;
+  } catch {
+    filled = false;
+  }
+  if (!filled) {
+    await removePending(item.id);
+    await setState(failed);
+    return;
+  }
+  if (replaced) {
+    await removePending(replaced);
+  }
+  await setState({ kind: "filled", origin, generated: true, tabId });
+}
+
+/** The password of a pending login, for the popup's Copy. */
+export async function pendingPassword(
+  id: string,
+): Promise<{ password: string } | null> {
+  const item = await getPending(id);
+  // A typed login is never in the popup's list, so it is never copied.
+  return item?.source === "generated" ? { password: item.password } : null;
+}
+
+export async function discard(id: string): Promise<void> {
+  await removePending(id);
+}
+
 export async function view(): Promise<View> {
-  const [state, book, tab] = await Promise.all([
+  const [state, book, tab, pending] = await Promise.all([
     getState(),
     getBook(),
     targetTab(),
+    listPending(),
   ]);
   let shown: PopupState = state;
   let busy = false;
@@ -262,8 +460,8 @@ export async function view(): Promise<View> {
     // A request or result that belongs to another tab: this tab shows its own home.
     shown = { kind: "idle" };
     busy = state.kind === "waiting";
-  } else if (state.kind === "filled") {
-    // "Filled" is a one-shot result: shown once, then the stored state is idle.
+  } else if (isOneShot(state)) {
+    // A one-shot result: shown once, then the stored state is idle.
     await setState({ kind: "idle" });
   }
   if (shown.kind === "waiting") {
@@ -282,6 +480,11 @@ export async function view(): Promise<View> {
     currentPhoneId: book.current?.id ?? null,
     qr: shown.kind === "pairing" ? pairingQr : null,
     busy,
+    pending: pending
+      .filter((p) => p.source === "generated")
+      .map(({ id, origin, username }) => ({ id, origin, username })),
+    offerSave: await offerOn(),
+    neverSave: await neverList(),
   };
 }
 
@@ -291,7 +494,7 @@ export async function tabClosed(tabId: number): Promise<void> {
     dropHeld();
   }
   const state = await getState();
-  if ("tabId" in state && state.tabId === tabId) {
+  if (posting?.tabId === tabId || ("tabId" in state && state.tabId === tabId)) {
     await cancel();
   }
 }
@@ -320,7 +523,9 @@ export async function tabNavigated(
 
 export async function startPairing(): Promise<void> {
   stop();
+  pairingStarting = true;
   const mine = generation;
+  await saveEnded(await getState(), "cancelled");
   try {
     const relayUrl = await getRelayUrl();
     const offer = createPairingOffer({
@@ -337,6 +542,10 @@ export async function startPairing(): Promise<void> {
     }
     pairingQr = offer.qr;
     await setState({ kind: "pairing", code: offer.code });
+    if (mine === generation) {
+      // A later pairing keeps its own marker.
+      pairingStarting = false;
+    }
     active = openWait(
       offer.state.relayUrl,
       `/v1/pair/${offer.state.c}/wait`,
@@ -357,7 +566,7 @@ async function finishPairing(
   state: ExtensionPairingState,
   message: Parameters<Parameters<typeof openWait>[2]>[0],
 ): Promise<void> {
-  if (mine !== generation) {
+  if (mine !== generation || message.type === "progress") {
     return;
   }
   if (message.type !== "phone") {
@@ -384,21 +593,17 @@ async function finishPairing(
 async function fail(
   mine: number,
   message: string,
-  tabId?: number,
+  owner: { tabId?: number; itemId?: string } = {},
 ): Promise<void> {
   if (mine !== generation) {
     return;
   }
   stop();
-  await setState(
-    tabId === undefined
-      ? { kind: "error", message }
-      : { kind: "error", message, tabId },
-  );
+  await setState({ kind: "error", message, ...owner });
 }
 
 export async function startFill(
-  want: "login" | "code" | "signup" = "login",
+  want: "login" | "code" = "login",
 ): Promise<void> {
   const tab = await targetTab();
   const current = await getState();
@@ -419,36 +624,15 @@ export async function startFill(
     await setState({ kind: "error", message: "No page to fill." });
     return;
   }
-  // The username or email already typed on a sign-up page goes to the phone.
-  let typed = "";
-  if (want === "signup") {
-    try {
-      const [scan] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        func: scanSignupForm,
-        args: [null],
-      });
-      typed = scan?.result?.username ?? "";
-    } catch {
-      typed = "";
-    }
-  }
   const { q, body } = newRequest(pairing.record, {
     origin,
     kind: want,
     client: detectClientInfo(),
-    ...(typed ? { username: typed.slice(0, 256) } : {}),
   });
-  try {
-    await postJson(pairing.relayUrl, "/v1/requests", body);
-  } catch (error) {
-    await fail(mine, await relayFailure(pairing, error), tab.id);
-    return;
-  }
   if (mine !== generation) {
     return;
   }
-  const waiting: Extract<PopupState, { kind: "waiting" }> = {
+  const request: Waiting = {
     kind: "waiting",
     q,
     tabId: tab.id,
@@ -457,21 +641,181 @@ export async function startFill(
     phoneId: pairing.id,
     phoneName: displayName(pairing),
     want,
-    deadline: Date.now() + REQUEST_LIFETIME_MS,
+    deadline: 0,
   };
+  const failure = await sendRequest(
+    mine,
+    pairing,
+    request,
+    body,
+    beginSend({ tabId: tab.id }),
+  );
+  if (failure) {
+    await fail(mine, await relayFailure(pairing, failure.error), {
+      tabId: tab.id,
+    });
+    return;
+  }
+  if (mine !== generation) {
+    return;
+  }
+  const waiting = { ...request, deadline: Date.now() + REQUEST_LIFETIME_MS };
   await setState(waiting);
-  listen(mine, pairing, waiting);
+  if (mine === generation) {
+    listen(mine, pairing, waiting);
+  }
 }
 
-function listen(
+/**
+ * Sends a pending login to be saved, to `phoneId` or else the current phone.
+ * It needs no page: the request belongs to no tab and shows on all of them.
+ */
+export async function startSave(id: string, phoneId?: string): Promise<void> {
+  const { kind } = await getState();
+  // One request at a time, and an open pairing wins.
+  if (kind === "waiting" || kind === "pairing" || pairingStarting) {
+    return;
+  }
+  stop();
+  const mine = generation;
+  const signal = beginSend({ itemId: id });
+  const [pairing, item] = await Promise.all([
+    phoneId ? getPairing(phoneId) : getCurrentPairing(),
+    getPending(id),
+  ]);
+  if (mine !== generation) {
+    // Cancelled, or a second click took over.
+    return;
+  }
+  // A chosen phone that is gone: nothing goes to another one instead.
+  if (!item || (phoneId && !pairing)) {
+    stop();
+    await setState({ kind: "idle" });
+    return;
+  }
+  if (!pairing) {
+    await fail(mine, "Pair with your phone first.", { itemId: id });
+    return;
+  }
+  const { q, body } = newRequest(pairing.record, {
+    origin: item.origin,
+    kind: "save",
+    password: item.password,
+    client: detectClientInfo(),
+    ...(item.username ? { username: item.username } : {}),
+  });
+  const request: Waiting = {
+    kind: "waiting",
+    q,
+    origin: item.origin,
+    number: matchNumber(pairing.record.pairKey, q),
+    phoneId: pairing.id,
+    phoneName: displayName(pairing),
+    want: "save",
+    itemId: id,
+    username: item.username,
+    deadline: Date.now() + REQUEST_LIFETIME_MS,
+  };
+  // Shown before the relay replies, so that Cancel works meanwhile.
+  const show = (waiting: Waiting) =>
+    Promise.all([
+      setState(waiting),
+      saveHook({
+        kind: "started",
+        itemId: id,
+        phoneId: waiting.phoneId,
+        phoneName: waiting.phoneName,
+        deadline: waiting.deadline,
+      }),
+    ]);
+  await show(request);
+  const failure =
+    mine === generation
+      ? await sendRequest(mine, pairing, request, body, signal)
+      : undefined;
+  if (mine !== generation) {
+    // Whatever stopped it ends the save; the caller must not see it waiting.
+    await cancelling;
+    return;
+  }
+  if (failure) {
+    await saveNotSent(id, pairing, failure.error);
+    return;
+  }
+  // The phone's time starts when the request arrives.
+  const waiting = { ...request, deadline: Date.now() + REQUEST_LIFETIME_MS };
+  await show(waiting);
+  if (mine === generation) {
+    listen(mine, pairing, waiting);
+  }
+}
+
+async function saveNotSent(
+  itemId: string,
+  pairing: StoredPairing,
+  error: unknown,
+): Promise<void> {
+  stop();
+  const mine = generation;
+  const state: PopupState = {
+    kind: "error",
+    message: describe(error),
+    itemId,
+  };
+  // Out of "waiting" first: forgetting a gone pairing would cancel a waiting save.
+  await setState(state);
+  await saveHook({ kind: "ended", itemId, outcome: "noanswer" });
+  await relayFailure(pairing, error);
+  // Forgetting the last phone resets the state.
+  if (isGone(error) && mine === generation) {
+    await setState(state);
+  }
+}
+
+type Waiting = Extract<PopupState, { kind: "waiting" }>;
+
+/** What a waiting request's result belongs to: a fill to its tab, a save to its item. */
+function ownerOf({
+  tabId,
+  itemId,
+}: Waiting): { tabId?: number } | { itemId: string } {
+  return itemId === undefined ? { tabId } : { itemId };
+}
+
+function timedOut(waiting: Waiting): PopupState {
+  const { origin, want } = waiting;
+  return { kind: "timeout", origin, want, ...ownerOf(waiting) };
+}
+
+function failed(waiting: Waiting, message: string): PopupState {
+  return { kind: "error", message, ...ownerOf(waiting) };
+}
+
+/** The phone says the right number was tapped. It only changes what the popup shows. */
+async function handleProgress(
   mine: number,
   pairing: StoredPairing,
-  waiting: Extract<PopupState, { kind: "waiting" }>,
-): void {
-  const { q, origin, deadline, tabId, want } = waiting;
+  q: string,
+  env: Envelope,
+): Promise<void> {
+  try {
+    extensionOpenProgress(pairing.record, q, env);
+  } catch {
+    return;
+  }
+  const state = await getState();
+  // Checked right before the write, so a result that came meanwhile is kept.
+  if (mine !== generation || state.kind !== "waiting" || state.q !== q) {
+    return;
+  }
+  await setState({ ...state, matched: true });
+}
+
+function listen(mine: number, pairing: StoredPairing, waiting: Waiting): void {
+  const { q, deadline } = waiting;
   const timer = setTimeout(
     () => {
-      void finish(mine, { kind: "timeout", origin, tabId, want });
+      void finish(mine, timedOut(waiting));
     },
     Math.max(0, deadline - Date.now()),
   );
@@ -481,24 +825,21 @@ function listen(
     pairing.relayUrl,
     `/v1/requests/${q}/wait?rid=${rid}&token=${token}`,
     (message) => {
-      if (message.type === "answer") {
+      if (message.type === "progress") {
+        void handleProgress(mine, pairing, q, message.env as Envelope);
+      } else if (message.type === "answer") {
         void handleAnswer(mine, pairing, waiting, message.env as Envelope);
       } else if (message.type === "timeout") {
-        void finish(mine, { kind: "timeout", origin, tabId, want });
+        void finish(mine, timedOut(waiting));
       } else {
-        void finish(mine, {
-          kind: "error",
-          message: "The request was refused.",
-          tabId,
-        });
+        void finish(mine, failed(waiting, "The request was refused."));
       }
     },
     () => {
-      void finish(mine, {
-        kind: "error",
-        message: "The connection to the relay was lost.",
-        tabId,
-      });
+      void finish(
+        mine,
+        failed(waiting, "The connection to the relay was lost."),
+      );
     },
   );
   active = {
@@ -515,6 +856,10 @@ async function finish(mine: number, next: PopupState): Promise<void> {
   }
   const previous = await getState();
   stop();
+  await saveEnded(
+    previous,
+    next.kind === "saved" || next.kind === "denied" ? next.kind : "noanswer",
+  );
   await setState(next);
   if (previous.kind === "waiting") {
     // The request is over: ask the relay if the phone changed the end time.
@@ -525,16 +870,35 @@ async function finish(mine: number, next: PopupState): Promise<void> {
 async function handleAnswer(
   mine: number,
   pairing: StoredPairing,
-  waiting: Extract<PopupState, { kind: "waiting" }>,
+  waiting: Waiting,
   env: Envelope,
 ): Promise<void> {
-  const { q, origin, tabId } = waiting;
+  const { q, origin, tabId, itemId } = waiting;
+  const unusable = failed(waiting, "The answer could not be used.");
   // The password exists only in this variable, only until the page is filled.
   let answer: ReturnType<typeof extensionOpenAnswer> | undefined;
   try {
     answer = extensionOpenAnswer(pairing.record, q, env);
     if (answer.status === "denied") {
-      await finish(mine, { kind: "denied", origin, tabId });
+      await finish(mine, { kind: "denied", origin, ...ownerOf(waiting) });
+      return;
+    }
+    if (itemId !== undefined) {
+      // A save: no page is needed, and nothing is ever filled.
+      if (answer.status !== "saved") {
+        await finish(mine, unusable);
+        return;
+      }
+      await removePending(itemId);
+      await finish(mine, {
+        kind: "saved",
+        origin,
+        username: waiting.username ?? "",
+      });
+      return;
+    }
+    if (tabId === undefined) {
+      await finish(mine, unusable);
       return;
     }
     const tab = await chrome.tabs.get(tabId);
@@ -546,36 +910,8 @@ async function handleAnswer(
       });
       return;
     }
-    if (answer.status === "created") {
-      if (waiting.want !== "signup") {
-        await finish(mine, {
-          kind: "error",
-          message: "The answer could not be used.",
-          tabId,
-        });
-        return;
-      }
-      const created = answer.username;
-      const [signup] = await chrome.scripting.executeScript({
-        target: { tabId },
-        func: scanSignupForm,
-        args: [{ username: created, password: answer.password }],
-      });
-      if (signup?.result?.passwordFilled) {
-        await finish(mine, {
-          kind: "filled",
-          origin,
-          username: created,
-          created: true,
-          tabId,
-        });
-      } else {
-        await finish(mine, {
-          kind: "error",
-          message: "No sign-up form on this page.",
-          tabId,
-        });
-      }
+    if (answer.status === "saved" || answer.status === "created") {
+      await finish(mine, unusable);
       return;
     }
     if (answer.status === "code") {
@@ -625,6 +961,7 @@ async function handleAnswer(
       return;
     }
     const username = answer.username;
+    await rememberFilled(tabId, origin, answer.password);
     const [result] = await chrome.scripting.executeScript({
       target: { tabId },
       func: scanLoginForm,
@@ -676,11 +1013,7 @@ async function handleAnswer(
       });
     }
   } catch {
-    await finish(mine, {
-      kind: "error",
-      message: "The answer could not be used.",
-      tabId,
-    });
+    await finish(mine, unusable);
   } finally {
     answer = undefined;
   }
@@ -703,11 +1036,22 @@ function withdrawRequest(
   });
 }
 
-export async function cancel(): Promise<void> {
+/** Settles once a Cancel has reported the end of its request. */
+let cancelling: Promise<unknown> = Promise.resolve();
+
+export function cancel(): Promise<void> {
+  const done = endRequest();
+  cancelling = done.catch(() => {});
+  return done;
+}
+
+async function endRequest(): Promise<void> {
+  // First, so that nothing being sent writes after the state is read.
+  stop();
   const state = await getState();
   const pairing =
     state.kind === "waiting" ? await getPairing(state.phoneId) : null;
-  stop();
+  await saveEnded(state, "cancelled");
   await setState({ kind: "idle" });
   void withdrawRequest(pairing, state);
 }
@@ -736,8 +1080,9 @@ async function removeLocal(id: string): Promise<{
   waitingForIt: boolean;
   state: PopupState;
 } | null> {
-  const state = await getState();
   const pairing = await removePairing(id);
+  // Read after, so a save that had already picked this phone is seen.
+  const state = await getState();
   if (!pairing) {
     return null;
   }
@@ -746,6 +1091,7 @@ async function removeLocal(id: string): Promise<{
   const waitingForIt = state.kind === "waiting" && state.phoneId === id;
   if (waitingForIt) {
     stop();
+    await saveEnded(state, "cancelled");
   }
   if (waitingForIt || (await getBook()).list.length === 0) {
     await setState({ kind: "idle" });
@@ -773,6 +1119,7 @@ export async function renamePhone(id: string, name: string): Promise<boolean> {
 /** Called each time the service worker starts: picks an open request back up. */
 export async function resume(): Promise<void> {
   await getBook(); // converts a pairing saved by an earlier version
+  await refreshBadge();
   const state = await getState();
   const pairing =
     state.kind === "waiting" ? await getPairing(state.phoneId) : null;
@@ -780,12 +1127,8 @@ export async function resume(): Promise<void> {
     await setState({ kind: "idle" });
   } else if (state.kind === "waiting" && !active) {
     if (!pairing || Date.now() >= state.deadline) {
-      await setState({
-        kind: "timeout",
-        origin: state.origin,
-        tabId: state.tabId,
-        want: state.want,
-      });
+      await saveEnded(state, "noanswer");
+      await setState(timedOut(state));
     } else {
       listen(generation, pairing, state);
     }

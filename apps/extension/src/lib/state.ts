@@ -7,7 +7,8 @@ export type PopupState =
   | {
       kind: "waiting";
       q: string;
-      tabId: number;
+      /** The tab a fill was asked from. A save belongs to no tab. */
+      tabId?: number;
       origin: string;
       number: number;
       /** The phone that was asked, kept even if the current phone changes meanwhile. */
@@ -15,7 +16,12 @@ export type PopupState =
       /** Its display name when asked; the view shows the live name. */
       phoneName: string;
       /** What was asked for; a state saved before codes existed has none and means a login. */
-      want?: "login" | "code" | "signup";
+      want?: "login" | "code" | "save";
+      /** The right number was tapped on the phone. For display only. */
+      matched?: boolean;
+      /** A save: the pending login being saved, and the username sent with it. */
+      itemId?: string;
+      username?: string;
       /** Epoch milliseconds when the request expires. */
       deadline: number;
     }
@@ -25,21 +31,35 @@ export type PopupState =
       origin: string;
       username?: string;
       code?: boolean;
-      /** A new login was created from a sign-up page; `username` is the new login's username. */
-      created?: boolean;
+      /** A generated password was filled into a sign-up or new-password page. */
+      generated?: boolean;
       /** Only the username or email was filled; the password waits for the next page. */
       identifier?: "email" | "username";
       tabId: number;
     }
-  | { kind: "denied"; origin: string; tabId: number }
+  /** The phone saved a pending login; `username` may be empty. */
+  | { kind: "saved"; origin: string; username: string }
+  /** `itemId` is set on how a save ended; a fill's result has `tabId` instead. */
+  | { kind: "denied"; origin: string; tabId?: number; itemId?: string }
   | {
       kind: "timeout";
       origin: string;
-      tabId: number;
-      want?: "login" | "code" | "signup";
+      tabId?: number;
+      itemId?: string;
+      want?: "login" | "code" | "save";
     }
   /** tabId is set when the error belongs to the tab a request was made from. */
-  | { kind: "error"; message: string; tabId?: number };
+  | { kind: "error"; message: string; tabId?: number; itemId?: string };
+
+/** A result shown once, after which the stored state is idle: a fill, or the end of a save. */
+export function isOneShot(state: PopupState): boolean {
+  if (state.kind === "filled" || state.kind === "saved") {
+    return true;
+  }
+  return (
+    state.kind !== "waiting" && "itemId" in state && state.itemId !== undefined
+  );
+}
 
 /** One paired phone. Holds the pairing secrets, so it never leaves chrome.storage.local. */
 export interface StoredPairing {
@@ -71,8 +91,8 @@ export function cleanName(raw: string): string | null {
 }
 
 const STATE_KEY = "state";
-const PAIRINGS_KEY = "pairings";
-const CURRENT_KEY = "currentPhoneId";
+export const PAIRINGS_KEY = "pairings";
+export const CURRENT_KEY = "currentPhoneId";
 /** The single pairing of earlier versions. */
 const LEGACY_KEY = "pairing";
 

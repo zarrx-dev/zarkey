@@ -1,4 +1,5 @@
 import { hasHeldPassword, setHeldChangeHook } from "./controller.ts";
+import { listPending } from "./pending.ts";
 import { getState } from "./state.ts";
 
 /** An update was downloaded and waits for a safe moment to apply. */
@@ -6,9 +7,13 @@ let pending = false;
 /** Popup ports that are open right now. */
 let openPopups = 0;
 
-/** Safe means: no request waiting or pairing, no held password, no popup open. */
+/** Safe means: no request waiting or pairing, no held or unsaved password, no popup open. */
 export async function isSafeToReload(): Promise<boolean> {
   if (openPopups > 0 || hasHeldPassword()) {
+    return false;
+  }
+  // A reload clears session storage, and with it every unsaved password.
+  if ((await listPending()).length > 0) {
     return false;
   }
   const state = await getState();

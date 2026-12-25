@@ -8,6 +8,7 @@ import {
   PairingHelloPost,
   PairingPhonePost,
   type PairingStatus,
+  ProgressPost,
   RegisterPush,
   RemovePairing,
   RequestPost,
@@ -24,6 +25,7 @@ import {
   RATE_WINDOW_MS,
   REQUEST_TTL_MS,
   RelayError,
+  type RequestRow,
   SEEN_TTL_MS,
   type Store,
   type WaitMessage,
@@ -94,6 +96,11 @@ export class Relay {
   private readonly waitUntil: (promise: Promise<unknown>) => void;
   private readonly waiters = new Map<string, Set<Waiter>>();
   private readonly expiryTimers = new Map<
+    string,
+    ReturnType<typeof setTimeout>
+  >();
+  /** Requests that have had their one progress message, each with the timer that forgets it. */
+  private readonly progressed = new Map<
     string,
     ReturnType<typeof setTimeout>
   >();
@@ -284,19 +291,7 @@ export class Relay {
     const body = parse(AnswerPost, input);
     await this.authenticate(body.rid, body.token);
     const now = this.now();
-    const row = await this.store.getRequest(body.q);
-    if (!row || row.rid !== body.rid) {
-      if (!row && (await this.store.isSeen(body.q, now))) {
-        throw new RelayError(410, "expired");
-      }
-      throw new RelayError(404, "not_found");
-    }
-    if (row.answer) {
-      throw new RelayError(409, "exists");
-    }
-    if (row.expiresAt <= now) {
-      throw new RelayError(410, "expired");
-    }
+    await this.openRequest(body.q, body.rid, now);
     const stored = await this.store.setAnswer(
       body.q,
       body.env,
@@ -306,11 +301,41 @@ export class Relay {
       throw new RelayError(409, "exists");
     }
     this.cancelExpiry(body.q);
+    this.forgetProgress(body.q);
     await this.finish(body.q);
     const waiting = this.waiters.get(`ans:${body.q}`);
     if (waiting && waiting.size > 0) {
       await this.store.deleteRequest(body.q);
       this.flush(`ans:${body.q}`, { type: "answer", env: body.env });
+    }
+  }
+
+  /**
+   * Passes one progress message to the waiting browser. Nothing is stored and the
+   * request stays as it was; with no one waiting the message is dropped.
+   */
+  async postProgress(input: unknown): Promise<void> {
+    const body = parse(ProgressPost, input);
+    await this.authenticate(body.rid, body.token);
+    const now = this.now();
+    const row = await this.openRequest(body.q, body.rid, now);
+    // No await between the check and the set, so two posts cannot both pass.
+    if (this.progressed.has(body.q)) {
+      throw new RelayError(409, "exists");
+    }
+    const timer = setTimeout(() => {
+      this.progressed.delete(body.q);
+    }, row.expiresAt - now);
+    if (typeof timer === "object" && "unref" in timer) {
+      timer.unref();
+    }
+    this.progressed.set(body.q, timer);
+    for (const { sink } of this.waiters.get(`ans:${body.q}`) ?? []) {
+      try {
+        sink.send({ type: "progress", env: body.env });
+      } catch {
+        // The connection is gone; nothing to do.
+      }
     }
   }
 
@@ -333,6 +358,7 @@ export class Relay {
     this.cancelExpiry(body.q);
     await this.finish(body.q);
     await this.store.deleteRequest(body.q);
+    this.forgetProgress(body.q);
     this.flush(`ans:${body.q}`, { type: "error", error: "cancelled" });
   }
 
@@ -389,6 +415,10 @@ export class Relay {
       clearTimeout(timer);
     }
     this.expiryTimers.clear();
+    for (const timer of this.progressed.values()) {
+      clearTimeout(timer);
+    }
+    this.progressed.clear();
     for (const set of this.waiters.values()) {
       for (const waiter of set) {
         clearTimeout(waiter.timer);
@@ -409,6 +439,28 @@ export class Relay {
       throw new RelayError(404, "expired");
     }
     return channel;
+  }
+
+  /** The pairing's request that still awaits its answer, or the error the phone gets. */
+  private async openRequest(
+    q: string,
+    rid: string,
+    now: number,
+  ): Promise<RequestRow> {
+    const row = await this.store.getRequest(q);
+    if (!row || row.rid !== rid) {
+      if (!row && (await this.store.isSeen(q, now))) {
+        throw new RelayError(410, "expired");
+      }
+      throw new RelayError(404, "not_found");
+    }
+    if (row.answer) {
+      throw new RelayError(409, "exists");
+    }
+    if (row.expiresAt <= now) {
+      throw new RelayError(410, "expired");
+    }
+    return row;
   }
 
   /** Checks SHA-256(token) against the stored hash in constant time. */
@@ -488,6 +540,11 @@ export class Relay {
     }
   }
 
+  private forgetProgress(q: string): void {
+    clearTimeout(this.progressed.get(q));
+    this.progressed.delete(q);
+  }
+
   /** Sends the done push once per request (the store hands the claim out once). */
   private async finish(q: string): Promise<void> {
     const rid = await this.store.claimDone(q);
@@ -547,7 +604,7 @@ export class Relay {
             }
           : {
               to: pushToken,
-              title: "Sign-in request",
+              title: "Browser request",
               body: "Open Zarkey to review it",
               data: { q, rid },
               priority: "high",

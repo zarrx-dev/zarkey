@@ -15,11 +15,13 @@ export {
 export {
   decoyNumbers,
   extensionOpenAnswer,
+  extensionOpenProgress,
   matchNumber,
   newRequest,
   type PairingKeys,
   phoneOpenRequest,
   REQUEST_MAX_AGE_MS,
   sealAnswer,
+  sealProgress,
 } from "./request.ts";
 export * from "./schemas.ts";

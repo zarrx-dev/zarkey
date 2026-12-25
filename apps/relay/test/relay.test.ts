@@ -7,6 +7,7 @@ import {
   createPairingOffer,
   type Envelope,
   extensionOpenAnswer,
+  extensionOpenProgress,
   newRequest,
   phoneAcceptPairing,
   phoneOpenOffer,
@@ -15,6 +16,7 @@ import {
   RELAY_PROTOCOL,
   RelayInfo,
   sealAnswer,
+  sealProgress,
 } from "@zarkey/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import pkg from "../package.json" with { type: "json" };
@@ -90,7 +92,7 @@ describe("full flow", () => {
     expect(h.push.sent).toEqual([
       {
         to: pair.pushToken,
-        title: "Sign-in request",
+        title: "Browser request",
         body: "Open Zarkey to review it",
         data: { q, rid: pair.ext.rid },
         priority: "high",
@@ -322,7 +324,7 @@ describe("self-presenting pairings", () => {
     const first = newRequest(pair.ext, { origin: "https://example.com" });
     await call(h, "POST", "/v1/requests", first.body);
     await expect.poll(() => h.push.sent.length).toBe(1);
-    expect(h.push.sent[0]).toHaveProperty("title", "Sign-in request");
+    expect(h.push.sent[0]).toHaveProperty("title", "Browser request");
 
     expect((await update({ selfPresent: true })).status).toBe(200);
     const second = newRequest(pair.ext, { origin: "https://example.com" });
@@ -1000,6 +1002,181 @@ describe("pairing end time", () => {
   });
 });
 
+describe("progress", () => {
+  async function ask(pair: PairedPair): Promise<string> {
+    const { q, body } = newRequest(pair.ext, { origin: "https://example.com" });
+    expect((await call(h, "POST", "/v1/requests", body)).status).toBe(202);
+    return q;
+  }
+
+  /** Opens the browser's wait and returns once the relay holds it. */
+  async function listen(pair: PairedPair, q: string) {
+    const wait = openWait(h, `/v1/requests/${q}/wait?${query(pair)}`);
+    await vi.waitFor(() =>
+      expect(h.running.relay["waiters"].get(`ans:${q}`)?.size).toBe(1),
+    );
+    return wait;
+  }
+
+  const matched = (pair: PairedPair, q: string) =>
+    sealProgress(pair.phone, q, { status: "matched" });
+
+  const post = (body: unknown) => call(h, "POST", "/v1/progress", body);
+
+  const remembered = () => h.running.relay["progressed"].size;
+
+  it("passes progress and then the answer to the same socket", async () => {
+    const pair = await pairOverRelay(h, undefined, true);
+    const q = await ask(pair);
+    const wait = await listen(pair, q);
+    const pushes = h.push.sent.length;
+
+    expect(await post(matched(pair, q))).toEqual({
+      status: 200,
+      json: { ok: true },
+    });
+    const progress = await wait.first;
+    expect(progress.type).toBe("progress");
+    expect(
+      extensionOpenProgress(pair.ext, q, progress.env as Envelope),
+    ).toEqual({ status: "matched" });
+    expect(wait.socket.readyState).toBe(WebSocket.OPEN);
+    expect(h.push.sent).toHaveLength(pushes);
+    expect(remembered()).toBe(1);
+
+    await call(
+      h,
+      "POST",
+      "/v1/answers",
+      sealAnswer(pair.phone, q, { status: "saved" }),
+    );
+    await wait.closed;
+    expect(wait.messages.map((m) => m.type)).toEqual(["progress", "answer"]);
+    expect(
+      extensionOpenAnswer(pair.ext, q, wait.messages[1]?.env as Envelope),
+    ).toEqual({ status: "saved" });
+    expect(remembered()).toBe(0);
+  });
+
+  it("still times out after progress", async () => {
+    const pair = await pairOverRelay(h);
+    const q = await ask(pair);
+    h.clock.t += 59_000;
+    const wait = await listen(pair, q);
+    expect((await post(matched(pair, q))).status).toBe(200);
+    await wait.closed;
+    expect(wait.messages.map((m) => m.type)).toEqual(["progress", "timeout"]);
+    await vi.waitFor(() => expect(remembered()).toBe(0));
+  });
+
+  it("still delivers a cancel after progress", async () => {
+    const pair = await pairOverRelay(h);
+    const q = await ask(pair);
+    const wait = await listen(pair, q);
+    await post(matched(pair, q));
+    await call(h, "DELETE", "/v1/requests", {
+      rid: pair.ext.rid,
+      token: pair.ext.t,
+      q,
+    });
+    await wait.closed;
+    expect(wait.messages.map((m) => m.type)).toEqual(["progress", "error"]);
+    expect(wait.messages[1]).toHaveProperty("error", "cancelled");
+    expect(remembered()).toBe(0);
+  });
+
+  it("refuses a second progress", async () => {
+    const pair = await pairOverRelay(h);
+    const q = await ask(pair);
+    const wait = await listen(pair, q);
+    expect((await post(matched(pair, q))).status).toBe(200);
+    expect(await post(matched(pair, q))).toEqual({
+      status: 409,
+      json: { error: "exists" },
+    });
+    await call(
+      h,
+      "POST",
+      "/v1/answers",
+      sealAnswer(pair.phone, q, { status: "denied" }),
+    );
+    await wait.closed;
+    expect(wait.messages.map((m) => m.type)).toEqual(["progress", "answer"]);
+  });
+
+  it("succeeds with no one waiting and stores nothing", async () => {
+    const pair = await pairOverRelay(h);
+    const q = await ask(pair);
+    expect((await post(matched(pair, q))).status).toBe(200);
+    const wait = await listen(pair, q);
+    await call(
+      h,
+      "POST",
+      "/v1/answers",
+      sealAnswer(pair.phone, q, { status: "denied" }),
+    );
+    await wait.closed;
+    expect(wait.messages.map((m) => m.type)).toEqual(["answer"]);
+  });
+
+  it("refuses a wrong token and another pairing", async () => {
+    const pair = await pairOverRelay(h);
+    const other = await pairOverRelay(h, "ExponentPushToken[test-token-2]");
+    const q = await ask(pair);
+    const body = matched(pair, q);
+    expect((await post({ ...body, token: other.phone.t })).status).toBe(401);
+    expect(await post(matched(other, q))).toEqual({
+      status: 404,
+      json: { error: "not_found" },
+    });
+    expect((await post({ rid: body.rid, q })).status).toBe(400);
+    expect(remembered()).toBe(0);
+    expect((await post(body)).status).toBe(200);
+  });
+
+  it("refuses an unknown, answered or expired request", async () => {
+    const pair = await pairOverRelay(h);
+    const unknown = newRequest(pair.ext, { origin: "https://example.com" });
+    expect((await post(matched(pair, unknown.q))).status).toBe(404);
+
+    const answered = await ask(pair);
+    await call(
+      h,
+      "POST",
+      "/v1/answers",
+      sealAnswer(pair.phone, answered, { status: "denied" }),
+    );
+    expect(await post(matched(pair, answered))).toEqual({
+      status: 409,
+      json: { error: "exists" },
+    });
+
+    const expired = await ask(pair);
+    h.clock.t += 61_000;
+    expect(await post(matched(pair, expired))).toEqual({
+      status: 410,
+      json: { error: "expired" },
+    });
+    await h.running.relay.sweep();
+    expect((await post(matched(pair, expired))).status).toBe(410);
+    expect(remembered()).toBe(0);
+  });
+
+  it("forgets the request when it expires with no one waiting", async () => {
+    const pair = await pairOverRelay(h);
+    const q = await ask(pair);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await h.running.relay.postProgress(matched(pair, q));
+      expect(remembered()).toBe(1);
+      await vi.advanceTimersByTimeAsync(60_000);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(remembered()).toBe(0);
+  });
+});
+
 describe("logging", () => {
   it("never logs tokens, push tokens, ids or envelopes", async () => {
     const pair = await pairOverRelay(h, "ExponentPushToken[secret-push]");
@@ -1008,6 +1185,8 @@ describe("logging", () => {
     await call(h, "POST", "/v1/requests", { ...body, token: "A".repeat(43) });
     const wait = openWait(h, `/v1/requests/${q}/wait?${query(pair)}`);
     await call(h, "GET", `/v1/requests/${q}?${query(pair)}`);
+    const progress = sealProgress(pair.phone, q, { status: "matched" });
+    await call(h, "POST", "/v1/progress", progress);
     const answer = sealAnswer(pair.phone, q, {
       status: "approved",
       username: "someone",
@@ -1034,6 +1213,8 @@ describe("logging", () => {
       body.env.n,
       answer.env.c,
       answer.env.n,
+      progress.env.c,
+      progress.env.n,
       "hunter2-secret",
       "A".repeat(43),
       pair.phone.pairKey,

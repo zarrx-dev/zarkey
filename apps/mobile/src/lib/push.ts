@@ -146,7 +146,7 @@ async function presentSignIn(request: {
     // The request id, so the notification can be dismissed when the request ends.
     identifier: request.q,
     content: {
-      title: "Sign-in request",
+      title: "Browser request",
       body: "Open Zarkey to review it",
       data: { q: request.q, rid: request.rid },
       categoryIdentifier: SIGN_IN_CATEGORY,

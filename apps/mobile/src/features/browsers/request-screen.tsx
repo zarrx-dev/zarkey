@@ -5,22 +5,15 @@ import {
   phoneOpenRequest,
   type RequestKind,
   sealAnswer,
+  sealProgress,
 } from "@zarkey/protocol";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  ScrollView,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { moveTaskToBack } from "../../../modules/zarkey-keystore";
 import { currentCode } from "../../autofill/fill-values";
 import { Button } from "../../components/button";
-import { Group } from "../../components/group";
-import { ListRow } from "../../components/list-row";
 import { NumberChips } from "../../components/number-chips";
 import { RequestBlock } from "../../components/request-block";
 import { Result } from "../../components/result";
@@ -35,7 +28,7 @@ import {
   setBrowserClient,
 } from "../../lib/browsers";
 import { hostOfOrigin, matchDomain } from "../../lib/entry-match";
-import { describeEntry } from "../../lib/entry-path";
+import { markRequestFinished } from "../../lib/finished-request";
 import {
   lastUsedFor,
   noteLoginSent,
@@ -47,16 +40,22 @@ import { dismissSignIn } from "../../lib/push";
 import {
   fetchRequest,
   postAnswer,
+  postProgress,
   RelayRequestError,
 } from "../../lib/relay-client";
+import { chooseSaveView, type SaveView } from "../../lib/save-request";
 import { useVault } from "../../lib/vault";
 import { sans, type Theme, useStyles } from "../../theme";
 import { UnlockGate } from "../vault/unlock-gate";
 import { VaultSearch } from "../vault/vault-list";
+import { AccountRows, nameOf } from "./account-rows";
+import { type SaveDone, SaveStep, Updater } from "./save-step";
 import { type SignupDone, SignupStep } from "./signup-step";
 
 const REQUEST_SECONDS = 60;
 const CLOSE_AFTER_SENT_MS = 1500;
+/** Longer after a save, so there is time to tap Edit. */
+const CLOSE_AFTER_SAVED_MS = 4000;
 const EXPIRED_REQUEST = "request expired";
 const SEARCH_RESULTS = 20;
 
@@ -67,7 +66,8 @@ type Loaded = {
   expiresAt?: number | null;
   relayUrl: string;
   kind: RequestKind;
-  /** The username or email typed on the page; sign-up only. */
+  origin: string;
+  /** The username or email typed on the page; sign-up and save only. */
   username?: string;
   /** Request time in milliseconds, from the browser's clock. */
   time: number;
@@ -79,11 +79,18 @@ type Loaded = {
 type Outcome =
   | { kind: "approved" }
   | { kind: "created"; path: string; sent: boolean }
+  | Extract<SaveDone, { kind: "saved" }>
   | { kind: "denied"; wrong: number | null }
   | { kind: "expired" }
   | { kind: "failed"; text: string };
 
 class NoCodeError extends Error {}
+
+const SAVED_TITLES = {
+  new: "Saved",
+  updated: "Password updated",
+  current: "Already up to date",
+} as const;
 
 const NOT_PAIRED = "This browser is not paired";
 
@@ -99,10 +106,6 @@ function isGone(error: unknown): boolean {
       error.status === 410 ||
       error.code === "expired")
   );
-}
-
-function nameOf(path: string): string {
-  return path.split("/").at(-1) ?? path;
 }
 
 /** Decrypts the chosen entry and sends the login or the code sealed. Rendered only while unlocked. */
@@ -148,54 +151,6 @@ function Sender({
   return null;
 }
 
-type AccountRowsProps = {
-  paths: string[];
-  tagged: string | null;
-  faded?: Set<string>;
-  highlight?: string;
-  onPick: (path: string) => void;
-};
-
-function AccountRows({
-  paths,
-  tagged,
-  faded,
-  highlight,
-  onPick,
-}: AccountRowsProps) {
-  const { height } = useWindowDimensions();
-  const styles = useStyles(makeStyles);
-  if (paths.length === 0) return null;
-  return (
-    <ScrollView
-      style={[styles.list, { maxHeight: height * 0.4 }]}
-      keyboardShouldPersistTaps="handled"
-    >
-      <Group>
-        {paths.map((path) => {
-          const shown = describeEntry(path);
-          const dim = faded?.has(path) ?? false;
-          return (
-            <ListRow
-              key={path}
-              title={nameOf(path)}
-              sub={path}
-              kind={shown.kind}
-              letters={shown.letters}
-              icon={{ path }}
-              highlight={highlight}
-              tag={path === tagged ? "Last used" : undefined}
-              note={dim ? "No code" : undefined}
-              faded={dim}
-              onPress={dim ? undefined : () => onPick(path)}
-            />
-          );
-        })}
-      </Group>
-    </ScrollView>
-  );
-}
-
 /** The sign-in request from a paired browser: number match, then the account to send. */
 export function RequestScreen() {
   const router = useRouter();
@@ -215,7 +170,11 @@ export function RequestScreen() {
   const [query, setQuery] = useState("");
   const [noCode, setNoCode] = useState<Set<string>>(() => new Set());
   const [now, setNow] = useState(() => Date.now());
-  const [signupBusy, setSignupBusy] = useState(false);
+  /** A sign-up or a new login is being saved: the request must not expire under it. */
+  const [writing, setWriting] = useState(false);
+  const [saveView, setSaveView] = useState<SaveView | null>(null);
+  /** The password of a save request, held only until the request ends. */
+  const secret = useRef("");
   const chosenRef = useRef<string | null>(null);
   chosenRef.current = chosen;
 
@@ -259,12 +218,14 @@ export function RequestScreen() {
         if (!active) return;
         setBrowserClient(browser.rid, request.client);
         const correct = matchNumber(pairing.pairKey, q);
+        secret.current = request.password ?? "";
         setLoaded({
           host: hostOfOrigin(request.origin) ?? request.origin,
           browserName: browser.browserName,
           expiresAt: browser.expiresAt,
           relayUrl: browser.relayUrl,
           kind: request.kind,
+          origin: request.origin,
           username: request.username,
           time: request.time,
           pairing,
@@ -298,7 +259,7 @@ export function RequestScreen() {
   }, [q, rid]);
 
   const active = loaded !== null && outcome === null;
-  const waiting = active && chosen === null && !signupBusy;
+  const waiting = active && chosen === null && !writing;
 
   useEffect(() => {
     if (!active) return;
@@ -323,17 +284,53 @@ export function RequestScreen() {
   // Once the request has ended (answered, denied, expired or gone), its notification goes too.
   const ended = outcome !== null;
   useEffect(() => {
-    if (ended && q) void dismissSignIn(q);
+    if (!ended) return;
+    secret.current = "";
+    if (q) void dismissSignIn(q);
   }, [ended, q]);
 
+  // While this finished request is in front, a new one replaces it.
+  useFocusEffect(
+    useCallback(() => {
+      if (ended && q) return markRequestFinished(q);
+    }, [ended, q]),
+  );
+
+  // Decided once: saving changes the entries, which must not change the view under the owner.
+  useEffect(() => {
+    if (loaded?.kind !== "save" || saveView) return;
+    setSaveView(
+      chooseSaveView(
+        loaded.host,
+        loaded.username,
+        entries.map((e) => e.path),
+        lastUsedFor(loaded.host),
+      ),
+    );
+  }, [loaded, saveView, entries]);
+
+  const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
     const sentOk =
       outcome?.kind === "approved" ||
-      (outcome?.kind === "created" && outcome.sent);
+      (outcome?.kind === "created" && outcome.sent) ||
+      (outcome?.kind === "saved" && outcome.sent);
     if (!sentOk) return;
-    const timer = setTimeout(close, CLOSE_AFTER_SENT_MS);
-    return () => clearTimeout(timer);
+    closeTimer.current = setTimeout(
+      close,
+      outcome.kind === "saved" ? CLOSE_AFTER_SAVED_MS : CLOSE_AFTER_SENT_MS,
+    );
+    return () => clearTimeout(closeTimer.current);
   }, [outcome, close]);
+
+  /** The edit form takes this screen's place, so nothing returns to the finished request. */
+  const edit = (path: string) => {
+    clearTimeout(closeTimer.current);
+    router.replace({
+      pathname: "/entry/edit",
+      params: { path, from: "request" },
+    });
+  };
 
   // The accounts offered after the right number, the last used one first.
   const list = useMemo(() => {
@@ -384,6 +381,17 @@ export function RequestScreen() {
       return;
     }
     setMatched(true);
+    if (q && (loaded.kind === "login" || loaded.kind === "code")) {
+      // Only so the browser can stop showing the number; nothing waits for it.
+      try {
+        void postProgress(
+          loaded.relayUrl,
+          sealProgress(loaded.pairing, q, { status: "matched" }),
+        ).catch(() => undefined);
+      } catch {
+        // The browser keeps showing the number.
+      }
+    }
   };
 
   const onSent = useCallback(() => {
@@ -443,7 +451,7 @@ export function RequestScreen() {
 
   const onSignupDone = useCallback(
     (result: SignupDone) => {
-      setSignupBusy(false);
+      setWriting(false);
       if (result.kind === "failed") {
         setOutcome({ kind: "failed", text: result.text });
         return;
@@ -454,8 +462,36 @@ export function RequestScreen() {
     [loaded],
   );
 
+  const sendSaved = useCallback(async () => {
+    if (!loaded || !q) throw new Error("no request");
+    try {
+      await postAnswer(
+        loaded.relayUrl,
+        sealAnswer(loaded.pairing, q, { status: "saved" }),
+      );
+    } catch (error) {
+      if (isPairingEnded(error)) endBrowser(loaded.pairing.rid, "time");
+      throw error;
+    }
+    markBrowserUsed(loaded.pairing.rid, Date.now(), loaded.host);
+  }, [loaded, q]);
+
+  const onSaveDone = useCallback(
+    (result: SaveDone) => {
+      setWriting(false);
+      setChosen(null);
+      if (result.kind === "failed") {
+        setOutcome({ kind: "failed", text: result.text });
+        return;
+      }
+      if (loaded) setLastUsed(loaded.host, result.path);
+      setOutcome(result);
+    },
+    [loaded],
+  );
+
   const nothingText = loaded
-    ? loaded.kind === "signup"
+    ? loaded.kind === "signup" || loaded.kind === "save"
       ? "Nothing was saved."
       : `Nothing was sent to ${loaded.host}.`
     : undefined;
@@ -485,6 +521,33 @@ export function RequestScreen() {
           )}
         </>
       );
+    } else if (outcome?.kind === "saved") {
+      // Nothing was written for "current", so a lost answer leaves nothing to report as saved.
+      const lost = !outcome.sent && outcome.how !== "current";
+      zone = (
+        <>
+          <Result
+            state={lost ? "failed" : "approved"}
+            title={
+              lost
+                ? `Saved, but ${loaded?.browserName ?? "the browser"} did not get it`
+                : SAVED_TITLES[outcome.how]
+            }
+            text={outcome.path}
+            monoText
+          />
+          <Button
+            variant="tonal"
+            label="Edit"
+            large
+            full
+            onPress={() => edit(outcome.path)}
+          />
+          {outcome.sent ? null : (
+            <Button variant="tonal" label="Close" large full onPress={close} />
+          )}
+        </>
+      );
     } else if (outcome?.kind === "approved" || (sending && outcome === null)) {
       zone =
         outcome?.kind === "approved" ? (
@@ -493,7 +556,10 @@ export function RequestScreen() {
             title={`Sent to ${loaded?.browserName ?? "the browser"}`}
           />
         ) : (
-          <Result state="working" title="Sending" />
+          <Result
+            state="working"
+            title={loaded?.kind === "save" ? "Saving" : "Sending"}
+          />
         );
     } else if (outcome) {
       const result =
@@ -518,7 +584,23 @@ export function RequestScreen() {
           <Button variant="tonal" label="Close" large full onPress={close} />
         </>
       );
-    } else if (loaded && !matched) {
+    } else if (loaded?.kind === "save" && saveView) {
+      zone = (
+        <SaveStep
+          view={saveView}
+          host={loaded.host}
+          origin={loaded.origin}
+          initialUsername={loaded.username}
+          password={secret.current}
+          send={sendSaved}
+          onBusy={setWriting}
+          onDone={onSaveDone}
+          onPick={setChosen}
+          onSearch={() => setSearching(true)}
+          onSaveNew={() => setSaveView({ view: "new" })}
+        />
+      );
+    } else if (loaded && loaded.kind !== "save" && !matched) {
       zone = (
         <>
           <Text style={styles.question}>
@@ -535,11 +617,11 @@ export function RequestScreen() {
           host={loaded.host}
           initialUsername={loaded.username}
           send={sendSignup}
-          onBusy={setSignupBusy}
+          onBusy={setWriting}
           onDone={onSignupDone}
         />
       );
-    } else if (loaded) {
+    } else if (loaded && loaded.kind !== "save") {
       const faded = loaded.kind === "code" ? noCode : undefined;
       zone =
         list.paths.length > 0 ? (
@@ -592,9 +674,19 @@ export function RequestScreen() {
       <Screen>
         <TopBar
           title={
-            loaded?.kind === "signup" ? "Sign-up request" : "Sign-in request"
+            loaded?.kind === "save"
+              ? "Save request"
+              : loaded?.kind === "signup"
+                ? "Sign-up request"
+                : "Sign-in request"
           }
-          icon={loaded?.kind === "signup" ? "user" : "shield"}
+          icon={
+            loaded?.kind === "save"
+              ? "download"
+              : loaded?.kind === "signup"
+                ? "user"
+                : "shield"
+          }
         >
           {waiting ? (
             <Button
@@ -651,13 +743,23 @@ export function RequestScreen() {
   if (chosen !== null && outcome === null && loaded && q) {
     return (
       <UnlockGate onBack={() => setChosen(null)} waiting={renderLayout(false)}>
-        <Sender
-          path={chosen}
-          loaded={loaded}
-          q={q}
-          onSent={onSent}
-          onFailed={onFailed}
-        />
+        {loaded.kind === "save" ? (
+          <Updater
+            path={chosen}
+            password={secret.current}
+            send={sendSaved}
+            onDone={onSaveDone}
+            onFailed={onFailed}
+          />
+        ) : (
+          <Sender
+            path={chosen}
+            loaded={loaded}
+            q={q}
+            onSent={onSent}
+            onFailed={onFailed}
+          />
+        )}
         {renderLayout(true)}
       </UnlockGate>
     );
@@ -690,5 +792,4 @@ const makeStyles = ({ colors, radii }: Theme) =>
     },
     afterQuestion: { marginTop: 18 },
     search: { marginTop: 14, marginHorizontal: -16, marginBottom: 10 },
-    list: { marginTop: 14, flexGrow: 0 },
   });

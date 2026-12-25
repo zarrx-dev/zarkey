@@ -79,13 +79,26 @@ export const PhonePlaintext = z.object({
   t: B64Token,
 });
 
-export const RequestPlaintext = z.object({
-  origin: z.string().min(1).max(2048),
-  time: z.number().int().nonnegative(),
-  kind: z.enum(["login", "code", "signup"]).default("login"),
-  username: z.string().max(256).optional(),
-  client: OptionalClient,
-});
+export const RequestPlaintext = z
+  .object({
+    origin: z.string().min(1).max(2048),
+    time: z.number().int().nonnegative(),
+    kind: z.enum(["login", "code", "signup", "save"]).default("login"),
+    username: z.string().max(256).optional(),
+    /** The password to save. Only a save request carries one. */
+    // One line only: the phone writes it as line 1 of a text entry, so a break would add hidden lines.
+    password: z
+      .string()
+      .min(1)
+      .max(1024)
+      .regex(/^[^\r\n]*$/)
+      .optional(),
+    client: OptionalClient,
+  })
+  .refine((r) => (r.kind === "save") === (r.password !== undefined), {
+    message: "a password belongs to a save request and only to it",
+    path: ["password"],
+  });
 export type RequestKind = RequestPlaintext["kind"];
 export type RequestPlaintext = z.infer<typeof RequestPlaintext>;
 
@@ -104,9 +117,14 @@ export const AnswerPlaintext = z.discriminatedUnion("status", [
     username: z.string().min(1).max(256),
     password: z.string().min(1).max(4096),
   }),
+  z.object({ status: z.literal("saved") }),
   z.object({ status: z.literal("denied") }),
 ]);
 export type Answer = z.infer<typeof AnswerPlaintext>;
+
+/** News about a request that is still open. For display only: it approves nothing. */
+export const ProgressPlaintext = z.object({ status: z.literal("matched") });
+export type Progress = z.infer<typeof ProgressPlaintext>;
 
 export const PairingHelloPost = z.object({ c: B64Id, env: EnvelopeSchema });
 export const PairingPhonePost = z.object({ c: B64Id, env: EnvelopeSchema });
@@ -154,6 +172,12 @@ export const AnswerPost = z.object({
   q: B64Id,
   env: EnvelopeSchema,
 });
+export const ProgressPost = z.object({
+  rid: B64Id,
+  token: B64Token,
+  q: B64Id,
+  env: EnvelopeSchema,
+});
 
 export type PairingHelloPost = z.infer<typeof PairingHelloPost>;
 export type PairingPhonePost = z.infer<typeof PairingPhonePost>;
@@ -165,6 +189,7 @@ export type PairingStatus = z.infer<typeof PairingStatus>;
 export type RequestPost = z.infer<typeof RequestPost>;
 export type CancelRequest = z.infer<typeof CancelRequest>;
 export type AnswerPost = z.infer<typeof AnswerPost>;
+export type ProgressPost = z.infer<typeof ProgressPost>;
 
 export const PhonePairingRecord = z.object({
   pairKey: B64Key,
