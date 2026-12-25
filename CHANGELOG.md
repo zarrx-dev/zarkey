@@ -6,6 +6,10 @@
 
 - **site**: The privacy policy and the security model describe what the extension reads, sends and keeps when it offers to save a login.
 
+### Added
+
+- **site**: Docs page "Save logins from the browser". The pairing guide describes the new steps.
+
 ## 0.2.0 - 2026-12-25
 
 ### Changed
@@ -41,7 +45,6 @@
 - **mobile**: Save a login from the browser. A new login is saved with one tap; for one you already have, only the password is replaced, and notes, one-time codes and other fields stay. "Edit" on the Saved screen opens the entry.
 - **relay**: `POST /v1/progress` passes one encrypted message from the phone to the waiting browser while a request is still open. It is not stored.
 - **site**: Cookie-free visit counts with our own self-hosted analytics, served through the site's own domain, plus a count of clicks on the Google Play and Chrome Web Store badges. The privacy policy describes what the website records; the app, the extension and the relay still collect nothing.
-- **site**: Docs page "Save logins from the browser". The pairing guide describes the new steps.
 - **site**: The Get started, Pair a browser, Autofill on Android and Import from another app guides now show the app's screens.
 - **mobile**: Import from another app, in Settings and on an empty vault. A password file (CSV) from Chrome or Google Password Manager, Bitwarden, 1Password, LastPass, Apple Passwords, Firefox or Proton Pass is recognised from its header row and kept whole: password, username, URL, notes, one-time codes and extra fields. One-time codes come from a Google Authenticator export QR, an Aegis JSON or a 2FAS file; each code goes onto the matching login or a codes-only entry. Password-protected exports (Proton Pass, Aegis with encryption on, 2FAS with a password) open with their file password, which is used once in memory and never stored; Proton Pass zip exports keep every website and custom field. Entries already in the store are compared: identical ones are skipped, new fields are merged, and differences are listed to keep the current or use the imported version. Everything is encrypted on the phone and saved as one change, and the Done screen offers to delete the export file.
 - **core**: Import readers for the password CSVs and authenticator exports above, with duplicate matching, merging and one-commit apply, plus decryption of password-protected Proton Pass (OpenPGP), Aegis (scrypt, AES-GCM) and 2FAS (PBKDF2, AES-GCM) exports and the Proton Pass JSON export.
