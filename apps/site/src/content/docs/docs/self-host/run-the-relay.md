@@ -10,7 +10,7 @@ The relay forwards encrypted messages between the browser and the phone. Running
 The image is published on GitHub Container Registry for linux/amd64 and linux/arm64:
 
 ```text
-ghcr.io/zarrx-dev/zarkey-relay:0.1.0-rc.1
+ghcr.io/zarrx-dev/zarkey-relay:0.2.0
 ```
 
 To build it yourself instead, run this from the root of the source repository:
@@ -28,7 +28,7 @@ Then use `zarkey-relay` as the image name below.
 # EXPO_ACCESS_TOKEN is optional: set it only if your Expo push account requires a token.
 services:
   relay:
-    image: ghcr.io/zarrx-dev/zarkey-relay:0.1.0-rc.1
+    image: ghcr.io/zarrx-dev/zarkey-relay:0.2.0
     restart: unless-stopped
     environment:
       PORT: "8787"
@@ -89,7 +89,7 @@ curl https://relay.example.com/v1/info
 A Zarkey relay answers with JSON like this:
 
 ```json
-{"service":"zarkey-relay","protocol":1,"minProtocol":1,"version":"0.1.0"}
+{"service":"zarkey-relay","protocol":1,"minProtocol":1,"version":"0.2.0"}
 ```
 
 ## Use it in the extension
