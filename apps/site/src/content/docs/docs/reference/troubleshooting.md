@@ -40,7 +40,7 @@ The address answers, but what answers is not a Zarkey relay. Check that the addr
 
 The app, the extension and the relay each speak a protocol version, and the versions of the two sides do not overlap. Update the side the message names.
 
-## No browser request on the phone
+## No sign-in request on the phone
 
 Check three things on the phone:
 

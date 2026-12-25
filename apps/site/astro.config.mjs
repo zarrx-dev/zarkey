@@ -128,7 +128,6 @@ export default defineConfig({
             "docs/start/get-started",
             "docs/start/import",
             "docs/start/pair-a-browser",
-            "docs/start/save-logins",
             "docs/start/autofill-on-android",
           ],
         },

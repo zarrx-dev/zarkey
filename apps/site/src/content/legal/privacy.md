@@ -2,7 +2,7 @@
 
 title: Privacy policy
 description: What Zarkey stores, what the relay sees, which third parties are involved and what rights you have. No account, no ads, no tracking in the app.
-updated: 2026-12-25
+updated: 2026-12-21
 ---
 
 This policy covers Zarkey: the Android app, the browser extension, the relay software and the hosted relay, and this website. It describes what the software does on the date above.
@@ -34,7 +34,7 @@ Android backup is off for Zarkey. Your git repository and your key backup are th
 ### Permissions
 
 - **Camera:** only to scan QR codes: pairing a browser, adding a device, and one-time codes.
-- **Notifications:** to show requests from your paired browsers.
+- **Notifications:** to show sign-in requests.
 - **Biometrics:** to approve a sign-in and unlock your key with your fingerprint.
 - **Autofill:** to fill logins in apps and sites on your phone. It works offline.
 - **Installed apps:** to show app names and icons next to their logins.
@@ -53,33 +53,11 @@ As with `pass`, your git host and anyone with access to the repository can see e
 
 ## The browser extension
 
-Each request goes to your phone encrypted, and only your phone can open it. It holds the site address, the request type, and the browser and extension version. A request to save a login also holds its username and password.
+Each request goes to your phone encrypted, and only your phone can open it. It holds the site address, the request type, a username you typed on a sign-up page, and the browser and extension version.
 
-### Offer to save logins
+The extension keeps your pairings and relay address in the browser. It keeps no passwords; a password for a two-step login stays in memory for up to 2 minutes.
 
-When you sign in, sign up or change a password, the extension can offer to save that login to your phone. To do this it looks for sign-in and password forms on the pages you open, using the names, labels and buttons of the form. When you submit one, it reads the username and password. It does not collect other page content and keeps no list of the pages you visit.
-
-Nothing is sent until you choose **Save**, and nothing is saved until you approve it on your phone. We never receive the login in a form we can read.
-
-This is on by default. You can turn it off in the extension's settings, or for one site with **Never for this site**. While it is off, or no phone is paired, the extension does not offer to save.
-
-### What it keeps
-
-- **In the browser's storage:** your pairings, the relay address, your settings and the sites you chose never to save on.
-- **In memory only, never on disk:**
-  - a username or login you submitted, for up to 2 minutes, and longer only while a request to save it is open or can be tried again;
-  - the password for a two-step login, for up to 2 minutes;
-  - a password you generated, until you save it, discard it or close the browser;
-  - a salted hash of the last passwords Zarkey filled in a tab, until the tab closes, so it does not offer to save them again.
-
-A generated password that you have not saved is lost when the browser closes. We cannot recover it.
-
-### Permissions
-
-- **Access to websites:** to notice a submitted login and show the offer to save it. It covers `https` pages and pages on your own computer (`localhost`).
-- **`activeTab` and `scripting`:** to find the login fields and fill them when you use the extension.
-- **`storage`:** to keep what is listed above.
-- **`alarms`:** to end a pairing, and drop an unsaved login, on time.
+Permissions: `storage`, `activeTab`, `scripting` and `alarms` (to end a pairing on time). It runs only on the tab you are on, when you use it.
 
 The extension gets updates from the Chrome Web Store.
 
@@ -103,7 +81,7 @@ A relay you set in the extension is run by whoever runs it. This policy does not
 
 ## Push notifications
 
-Alerts about browser requests go through Expo and Google Firebase Cloud Messaging. They see a device token, random ids and the time, never the site or username.
+Sign-in alerts go through Expo and Google Firebase Cloud Messaging. They see a device token, random ids and the time, never the site or username.
 
 ## This website
 
