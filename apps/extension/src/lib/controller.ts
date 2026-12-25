@@ -66,6 +66,8 @@ import {
 let active: { close(): void } | null = null;
 let generation = 0;
 let pairingQr: string | null = null;
+/** A pairing being started, before the state is "pairing". */
+let pairingStarting = false;
 
 /** A request still being sent: what it is for. */
 let posting: { tabId?: number; itemId?: string } | null = null;
@@ -76,6 +78,7 @@ function stop(): void {
   active = null;
   posting = null;
   pairingQr = null;
+  pairingStarting = false;
 }
 
 /** The pending login whose save request is still being sent. */
@@ -513,6 +516,7 @@ export async function tabNavigated(
 
 export async function startPairing(): Promise<void> {
   stop();
+  pairingStarting = true;
   const mine = generation;
   await saveEnded(await getState(), "cancelled");
   try {
@@ -531,6 +535,10 @@ export async function startPairing(): Promise<void> {
     }
     pairingQr = offer.qr;
     await setState({ kind: "pairing", code: offer.code });
+    if (mine === generation) {
+      // A later pairing keeps its own marker.
+      pairingStarting = false;
+    }
     active = openWait(
       offer.state.relayUrl,
       `/v1/pair/${offer.state.c}/wait`,
@@ -656,8 +664,9 @@ export async function startFill(
  * request belongs to no tab and shows on all of them.
  */
 export async function startSave(id: string): Promise<void> {
-  if ((await getState()).kind === "waiting") {
-    // One request at a time.
+  const { kind } = await getState();
+  // One request at a time, and an open pairing wins.
+  if (kind === "waiting" || kind === "pairing" || pairingStarting) {
     return;
   }
   stop();

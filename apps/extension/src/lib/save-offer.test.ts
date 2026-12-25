@@ -7,11 +7,16 @@ const registered: { id: string; matches?: string[] }[] = [];
 const updates: { tabId: number; card: unknown }[] = [];
 let access = true;
 let onMessage: (message: { type: string; env?: unknown }) => void = () => {};
+/** What the next POST waits for before the relay replies. */
+let relayReply: Promise<void> | undefined;
 
 vi.mock("./relay.ts", () => ({
   RelayHttpError: class extends Error {},
   postJson: async (_base: string, _path: string, body: unknown) => {
     posts.push(body as (typeof posts)[number]);
+    const reply = relayReply;
+    relayReply = undefined;
+    await reply;
   },
   deleteJson: async () => {},
   openWait: (_base: string, _path: string, handler: typeof onMessage) => {
@@ -20,7 +25,13 @@ vi.mock("./relay.ts", () => ({
   },
 }));
 
-import { cancel, discard, startSave, view } from "./controller.ts";
+import {
+  cancel,
+  discard,
+  startPairing,
+  startSave,
+  view,
+} from "./controller.ts";
 import { rememberFilled } from "./filled-logins.ts";
 import { addPending, listPending } from "./pending.ts";
 import { syncRegistration } from "./registration.ts";
@@ -50,6 +61,7 @@ beforeEach(async () => {
   local = memoryArea();
   alarms = fakeAlarms();
   access = true;
+  relayReply = undefined;
   posts.length = 0;
   registered.length = 0;
   updates.length = 0;
@@ -385,6 +397,61 @@ describe("saving from the card", () => {
       { tabId: 5, origin: ORIGIN },
     );
     expect(posts).toHaveLength(1);
+  });
+
+  it("leaves an open pairing alone", async () => {
+    await paired();
+    await submit();
+    await startPairing();
+    const { qr } = await view();
+    const card = await show();
+    expect(card?.busy).toBe(true);
+    const reply = await handlePage(
+      { type: "card:save", id: card?.id ?? "" },
+      TAB,
+    );
+    expect(reply.card).toMatchObject({ state: "offer", busy: true });
+    expect((await getState()).kind).toBe("pairing");
+    expect(qr).toBeTruthy();
+    expect((await view()).qr).toBe(qr);
+    // Only the pairing hello.
+    expect(posts).toHaveLength(1);
+    expect(await listPending()).toHaveLength(1);
+  });
+
+  it("leaves a pairing alone while its hello is being sent", async () => {
+    await paired();
+    await submit();
+    let replied = () => {};
+    relayReply = new Promise<void>((resolve) => {
+      replied = resolve;
+    });
+    const pairingDone = startPairing();
+    await vi.waitFor(() => {
+      expect(posts).toHaveLength(1);
+    });
+    const card = await show();
+    const reply = await handlePage(
+      { type: "card:save", id: card?.id ?? "" },
+      TAB,
+    );
+    expect(reply.card).toMatchObject({ state: "offer" });
+    expect(posts).toHaveLength(1);
+    replied();
+    await pairingDone;
+    expect((await getState()).kind).toBe("pairing");
+    expect((await view()).qr).toBeTruthy();
+    expect(await listPending()).toHaveLength(1);
+  });
+
+  it("can start again once the pairing is cancelled", async () => {
+    const pairing = await paired();
+    await submit();
+    await startPairing();
+    await cancel();
+    expect((await show())?.busy).toBe(false);
+    const { request } = await pressSave(pairing);
+    expect(request).toMatchObject({ kind: "save", password: PASSWORD });
   });
 
   it("is for the list item when the password was generated here", async () => {

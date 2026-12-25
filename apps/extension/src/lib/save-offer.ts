@@ -120,7 +120,7 @@ async function view(offer: Offer | undefined): Promise<CardView | null> {
   if (offer.status === "offer" && !(await getBook()).current) {
     return null;
   }
-  const waiting = await getState();
+  const current = await getState();
   return {
     id: offer.id,
     state: offer.status,
@@ -131,7 +131,9 @@ async function view(offer: Offer | undefined): Promise<CardView | null> {
     deadline: offer.deadline,
     expires: offer.expires,
     shown: offer.shown,
-    busy: waiting.kind === "waiting" && waiting.itemId !== offer.itemId,
+    busy:
+      current.kind === "pairing" ||
+      (current.kind === "waiting" && current.itemId !== offer.itemId),
   };
 }
 
