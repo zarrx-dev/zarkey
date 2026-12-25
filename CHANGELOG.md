@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-25
+
 ### Changed
 
 - **extension**: Zarkey now asks for access to websites, which the offer to save logins needs. Chrome turns the extension off after the update until you accept it.

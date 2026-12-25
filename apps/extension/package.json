@@ -1,6 +1,6 @@
 {
   "name": "@zarkey/extension",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Zarkey browser extension: fill a login in Brave or Chromium, approved on the phone",
   "type": "module",

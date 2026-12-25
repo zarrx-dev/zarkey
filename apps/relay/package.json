@@ -1,6 +1,6 @@
 {
   "name": "@zarkey/relay",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Zarkey relay: an untrusted message relay between the browser extension and the phone",
   "type": "module",
