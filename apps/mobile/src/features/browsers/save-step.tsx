@@ -1,0 +1,285 @@
+import { useEffect, useRef, useState } from "react";
+import { StyleSheet, Text, View } from "react-native";
+import { generatedEntry, generatedPath } from "../../autofill/generated-entry";
+import { Button } from "../../components/button";
+import { Group } from "../../components/group";
+import { ListRow } from "../../components/list-row";
+import { TextField } from "../../components/text-field";
+import { describeEntry, normalizeEntryPath } from "../../lib/entry-path";
+import {
+  type SaveView,
+  withNewPassword,
+  writtenLogin,
+} from "../../lib/save-request";
+import { useVault } from "../../lib/vault";
+import { sans, type Theme, useStyles } from "../../theme";
+import { AccountRows, nameOf } from "./account-rows";
+
+export type SaveDone =
+  | {
+      kind: "saved";
+      how: "new" | "updated" | "current";
+      path: string;
+      /** Whether the browser got the answer. */
+      sent: boolean;
+    }
+  | { kind: "failed"; text: string };
+
+/** Answers the browser "saved"; false when that did not get through. */
+async function answered(send: () => Promise<void>): Promise<boolean> {
+  try {
+    await send();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Replaces the password of the chosen entry and answers. Rendered only while unlocked. */
+export function Updater({
+  path,
+  password,
+  send,
+  onDone,
+  onFailed,
+}: {
+  path: string;
+  password: string;
+  send: () => Promise<void>;
+  onDone: (result: SaveDone) => void;
+  onFailed: (error: unknown) => void;
+}) {
+  const { read, save } = useVault();
+  const started = useRef(false);
+
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    const run = async () => {
+      const next = withNewPassword(await read(path), password);
+      if (next) {
+        const result = await save(next, path, path);
+        if (!result.ok) {
+          const text =
+            result.reason === "failed" ? result.message : "Could not save";
+          onDone({ kind: "failed", text: text ?? "Could not save" });
+          return;
+        }
+      }
+      const sent = await answered(send);
+      onDone({ kind: "saved", how: next ? "updated" : "current", path, sent });
+    };
+    run().catch(onFailed);
+  }, [read, save, path, password, send, onDone, onFailed]);
+
+  return null;
+}
+
+type NewLoginProps = {
+  host: string;
+  /** The page's origin, kept as the entry's url. */
+  origin: string;
+  initialUsername?: string;
+  password: string;
+  send: () => Promise<void>;
+  onBusy: (busy: boolean) => void;
+  onDone: (result: SaveDone) => void;
+};
+
+/** The new login of a save request: username, password, path. Saving needs no unlock. */
+function NewLogin({
+  host,
+  origin,
+  initialUsername,
+  password,
+  send,
+  onBusy,
+  onDone,
+}: NewLoginProps) {
+  const styles = useStyles(makeStyles);
+  const { entries, save } = useVault();
+  const [username, setUsername] = useState(() => initialUsername?.trim() ?? "");
+  const [path, setPath] = useState(() =>
+    generatedPath(host, username, new Date()),
+  );
+  const [pathEdited, setPathEdited] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [rejected, setRejected] = useState(false);
+
+  const changeUsername = (value: string) => {
+    setUsername(value);
+    setRejected(false);
+    if (!pathEdited)
+      setPath(generatedPath(host, value.trim() || null, new Date()));
+  };
+
+  const normalized = normalizeEntryPath(path);
+  const exists =
+    !busy &&
+    (rejected ||
+      (normalized !== "" &&
+        entries.some(
+          (e) => e.path.toLowerCase() === normalized.toLowerCase(),
+        )));
+  const ready = normalized !== "" && !exists;
+
+  const submit = async () => {
+    if (!ready || busy) return;
+    setBusy(true);
+    onBusy(true);
+    const result = await save(
+      generatedEntry(
+        password,
+        writtenLogin(normalized, username),
+        origin,
+        null,
+      ),
+      normalized,
+      null,
+    );
+    if (!result.ok) {
+      setBusy(false);
+      onBusy(false);
+      if (result.reason === "exists") setRejected(true);
+      else {
+        onDone({
+          kind: "failed",
+          text:
+            result.reason === "invalid"
+              ? "Enter a name"
+              : (result.message ?? "Could not save"),
+        });
+      }
+      return;
+    }
+    const sent = await answered(send);
+    onDone({ kind: "saved", how: "new", path: result.path, sent });
+  };
+
+  return (
+    <>
+      <Text style={styles.question}>Save this login</Text>
+      <TextField
+        label="Username"
+        value={username}
+        onChangeText={changeUsername}
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="next"
+      />
+      <TextField
+        label="Password"
+        value={password}
+        secureTextEntry
+        editable={false}
+      />
+      <TextField
+        label="Saved as"
+        mono
+        value={path}
+        onChangeText={(value) => {
+          setPath(value);
+          setPathEdited(true);
+          setRejected(false);
+        }}
+        autoCapitalize="none"
+        autoCorrect={false}
+        error={exists ? "Already exists" : undefined}
+      />
+      <View style={styles.foot}>
+        <Button
+          variant="filled"
+          label="Save"
+          large
+          full
+          disabled={!ready || busy}
+          onPress={() => void submit()}
+        />
+      </View>
+    </>
+  );
+}
+
+type SaveStepProps = NewLoginProps & {
+  view: SaveView;
+  onPick: (path: string) => void;
+  onSearch: () => void;
+  onSaveNew: () => void;
+};
+
+/** A save request: update the login found for it, pick one to update, or save a new one. */
+export function SaveStep({
+  view,
+  onPick,
+  onSearch,
+  onSaveNew,
+  ...newLogin
+}: SaveStepProps) {
+  const styles = useStyles(makeStyles);
+  if (view.view === "new") return <NewLogin {...newLogin} />;
+
+  const saveNew = (
+    <Button variant="text" label="Save as new" full onPress={onSaveNew} />
+  );
+
+  if (view.view === "list") {
+    return (
+      <>
+        <View style={styles.questionRow}>
+          <Text style={styles.question}>Update which login?</Text>
+          <Button
+            variant="text"
+            icon="search"
+            label="Search"
+            small
+            onPress={onSearch}
+          />
+        </View>
+        <AccountRows paths={view.paths} tagged={view.tagged} onPick={onPick} />
+        {saveNew}
+      </>
+    );
+  }
+
+  const shown = describeEntry(view.path);
+  return (
+    <>
+      <Text style={styles.question}>Update the password?</Text>
+      <Group>
+        <ListRow
+          title={nameOf(view.path)}
+          sub={view.path}
+          kind={shown.kind}
+          letters={shown.letters}
+          icon={{ path: view.path }}
+        />
+      </Group>
+      <View style={styles.foot}>
+        <Button
+          variant="filled"
+          label="Update"
+          large
+          full
+          onPress={() => onPick(view.path)}
+        />
+      </View>
+      {saveNew}
+    </>
+  );
+}
+
+const makeStyles = ({ colors }: Theme) =>
+  StyleSheet.create({
+    question: {
+      ...sans(21, { weight: 600, axis: "title", leading: 1.2 }),
+      flexShrink: 1,
+      color: colors.onSurface,
+    },
+    questionRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+    },
+    foot: { marginTop: 18 },
+  });

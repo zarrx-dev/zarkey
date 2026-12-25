@@ -49,6 +49,7 @@
   --zk-r-sm: 8px;
   --zk-r-md: 12px;
   --zk-r-lg: 16px;
+  --zk-r-xl: 22px;
   --zk-touch: 48px;
 
   --zk-shadow-dialog: 0 10px 28px -8px rgba(10, 29, 32, 0.5);
@@ -152,6 +153,7 @@ button {
   font: 400 16px / 1.3 var(--zk-font-sans);
 }
 .zk-popup__head {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -161,6 +163,39 @@ button {
   font-size: 18px;
   font-weight: 600;
   font-family: var(--zk-font-label);
+  /* The title never shrinks or wraps; a long phone name gives way. */
+  white-space: nowrap;
+}
+/* The phone and Settings, at the right of the head. */
+.zk-popup__end {
+  margin-left: auto;
+  margin-right: -8px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.zk-popup__phone {
+  min-width: 0;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: var(--zk-r-sm);
+  font-family: var(--zk-font-sans);
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--zk-on-surface-variant);
+}
+.zk-popup__phone > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The arrow's space while it is hidden. */
+.zk-popup__slot {
+  flex: none;
+  width: 16px;
 }
 .zk-popup__body {
   flex: 1;
@@ -188,29 +223,20 @@ button {
   letter-spacing: -0.02em;
   color: var(--zk-primary);
 }
-.zk-popup__foot {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 52px;
-  padding: 2px 4px 2px 16px;
+/* Waiting: the number and the guide share one space, so the popup keeps its size. */
+.zk-popup__stage {
   flex: none;
-  border-top: 1px solid var(--zk-outline-variant);
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--zk-on-surface-variant);
+  height: 112px;
+  display: grid;
+  place-items: center;
 }
-.zk-popup__foot .zk-i {
-  width: 20px;
-  height: 20px;
+.zk-popup__stage svg {
+  width: auto;
+  height: 112px;
 }
-.zk-popup__foot span {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* A site too long is cut at its start, never its end. */
+.zk-popup__site > span {
+  direction: rtl;
 }
 
 .zk-icon-btn {
@@ -222,9 +248,9 @@ button {
   color: var(--zk-on-surface-variant);
   flex: none;
 }
-.zk-popup__foot .zk-icon-btn {
-  width: 44px;
-  height: 44px;
+.zk-popup__head .zk-icon-btn {
+  width: 40px;
+  height: 40px;
 }
 .zk-icon-btn:hover {
   background: var(--zk-surface-container);
@@ -243,35 +269,19 @@ button:focus-visible,
   outline-offset: -2px;
 }
 
-/* Phone picker in the foot (several phones paired). */
-.zk-foot-pick {
-  flex: 1;
-  min-width: 0;
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  border-radius: var(--zk-r-sm);
-  padding: 0 8px 0 0;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--zk-on-surface-variant);
-}
-.zk-foot-pick > span {
-  flex: 0 1 auto;
-}
-.zk-foot-pick .zk-foot-pick__caret {
-  width: 18px;
-  height: 18px;
-  transform: rotate(90deg);
-}
+/* The phone menu under the head (several phones paired). */
 .zk-menu {
   position: absolute;
-  left: 8px;
-  bottom: 52px;
+  right: 8px;
+  top: 50px;
   min-width: 200px;
   max-width: calc(100% - 16px);
+  /* Ends inside the shortest popup that has it; more phones scroll. */
+  max-height: 230px;
+  overflow-y: auto;
   padding: 4px;
+  font-family: var(--zk-font-sans);
+  white-space: normal;
   border-radius: var(--zk-r-md);
   background: var(--zk-surface-high);
   box-shadow: var(--zk-shadow-dialog);
@@ -300,6 +310,7 @@ button:focus-visible,
 .zk-menu__item span {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .zk-menu__item .zk-menu__check {
   color: var(--zk-primary);
@@ -727,6 +738,379 @@ button:focus-visible,
   font-size: 22px;
 }
 
+/* The "Not saved yet" row on the home screens. */
+.zk-popup__row {
+  align-self: stretch;
+  text-align: left;
+}
+.zk-popup__row .zk-srow {
+  width: 100%;
+}
+.zk-srow__trail {
+  flex: none;
+  font-size: 14px;
+  color: var(--zk-on-surface-variant);
+}
+.zk-srow__chev {
+  color: var(--zk-on-surface-variant);
+}
+
+/* Logins not saved yet. The list scrolls, so the popup stays within 600px. */
+.zk-popup__body--pending {
+  max-height: 540px;
+  overflow-y: auto;
+}
+.zk-popup__body--pending > * {
+  flex: none;
+}
+.zk-pending {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.zk-row--card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 60px;
+  padding: 6px 16px;
+  border-radius: var(--zk-r-md);
+  background: var(--zk-surface-container);
+}
+.zk-row__sub {
+  margin-top: 1px;
+  font-size: 13.5px;
+  line-height: 1.25;
+  color: var(--zk-on-surface-variant);
+}
+.zk-row--card .zk-row__title,
+.zk-row--card .zk-row__sub {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.zk-site-tile--letters {
+  font: 500 15px / 1 var(--zk-font-mono);
+  letter-spacing: -0.02em;
+}
+.zk-pending__acts {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.zk-pending__ask {
+  font-weight: 600;
+}
+.zk-btn--text {
+  color: var(--zk-primary);
+  padding: 0 14px;
+}
+
+/* The switch and "Never save on" in Settings. */
+.zk-popup__save > .zk-srow {
+  width: 100%;
+}
+.zk-swrow--setting {
+  min-height: 60px;
+  padding: 8px 16px;
+}
+.zk-swrow--setting:only-child {
+  border-radius: var(--zk-r-xl);
+}
+
+/* The password generator: every option must fit the browser's 600px popup height. */
+.zk-popup__body--gen {
+  gap: 10px;
+  padding-top: 4px;
+  padding-bottom: 12px;
+}
+.zk-popup__body--gen > * {
+  flex: none;
+}
+.zk-sample {
+  padding: 10px 12px 4px 16px;
+  border-radius: var(--zk-r-xl);
+  background: var(--zk-surface-container);
+}
+.zk-sample__text {
+  font-family: var(--zk-font-mono);
+  font-size: 19px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 2.7em;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.zk-sample__text--long {
+  max-height: 4.05em;
+}
+.zk-sample__actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.zk-segmented {
+  display: flex;
+  border: 1px solid var(--zk-outline);
+  border-radius: 24px;
+  overflow: hidden;
+}
+.zk-seg {
+  flex: 1;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.zk-seg + .zk-seg {
+  border-left: 1px solid var(--zk-outline);
+}
+.zk-seg .zk-i {
+  display: none;
+  width: 18px;
+  height: 18px;
+}
+.zk-seg[aria-pressed="true"] {
+  background: var(--zk-secondary-container);
+  color: var(--zk-on-secondary-container);
+}
+.zk-seg[aria-pressed="true"] .zk-i {
+  display: block;
+}
+.zk-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 16px 2px;
+  border-radius: var(--zk-r-xl);
+  background: var(--zk-surface-container);
+}
+.zk-sl__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 16.5px;
+  font-weight: 600;
+}
+.zk-sl__top b {
+  font-family: var(--zk-font-mono);
+  font-weight: 500;
+}
+.zk-range {
+  appearance: none;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.zk-range:focus-visible {
+  outline: 2px solid var(--zk-primary);
+  border-radius: var(--zk-r-sm);
+}
+.zk-range::-webkit-slider-runnable-track {
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(
+    to right,
+    var(--zk-primary) var(--p),
+    var(--zk-outline-variant) var(--p)
+  );
+}
+.zk-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  margin-top: -8px;
+  border-radius: 50%;
+  background: var(--zk-primary);
+  box-shadow: 0 0 0 4px var(--zk-surface-container);
+}
+.zk-range::-moz-range-track {
+  height: 12px;
+  border-radius: 6px;
+  background: var(--zk-outline-variant);
+}
+.zk-range::-moz-range-progress {
+  height: 12px;
+  border-radius: 6px;
+  background: var(--zk-primary);
+}
+.zk-range::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--zk-primary);
+  box-shadow: 0 0 0 4px var(--zk-surface-container);
+}
+.zk-choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 1.35fr;
+  gap: 6px;
+}
+.zk-fchip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--zk-outline);
+  font-size: 13px;
+  font-weight: 500;
+}
+.zk-fchip[aria-pressed="true"] {
+  background: var(--zk-secondary-container);
+  border-color: transparent;
+  color: var(--zk-on-secondary-container);
+  font-weight: 600;
+}
+.zk-swrow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 16px;
+  margin-bottom: 2px;
+  border-radius: var(--zk-r-xs);
+  background: var(--zk-surface-container);
+}
+.zk-swrow:first-child {
+  border-radius: var(--zk-r-xl) var(--zk-r-xl) var(--zk-r-xs) var(--zk-r-xs);
+}
+.zk-swrow:last-child {
+  border-radius: var(--zk-r-xs) var(--zk-r-xs) var(--zk-r-xl) var(--zk-r-xl);
+  margin-bottom: 0;
+}
+.zk-swrow[aria-disabled="true"] {
+  cursor: default;
+}
+.zk-sw {
+  position: relative;
+  flex: none;
+  width: 52px;
+  height: 32px;
+  margin-left: auto;
+  border-radius: 16px;
+  border: 2px solid var(--zk-outline);
+  background: var(--zk-surface-high);
+}
+.zk-sw i {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--zk-outline);
+}
+[aria-checked="true"] > .zk-sw {
+  background: var(--zk-primary);
+  border-color: var(--zk-primary);
+}
+[aria-checked="true"] > .zk-sw i {
+  top: 2px;
+  left: 22px;
+  width: 24px;
+  height: 24px;
+  background: var(--zk-on-primary);
+}
+
+/* Guide shown after the number is tapped; still when motion is reduced. */
+.zk-guide-art svg {
+  display: block;
+  margin: 0 auto;
+}
+.a-phone {
+  fill: var(--zk-surface-high);
+  stroke: var(--zk-outline);
+  stroke-width: 3;
+}
+.g-bar,
+.g-row__line,
+.g-row__tile {
+  fill: var(--zk-outline-variant);
+}
+.g-row__bg {
+  fill: var(--zk-surface);
+}
+.g-row.is-on .g-row__bg {
+  fill: var(--zk-primary-container);
+}
+.g-row.is-on .g-row__tile,
+.g-tap {
+  fill: var(--zk-primary);
+}
+.g-row.is-on .g-row__line {
+  fill: var(--zk-on-primary-container);
+}
+.g-ring {
+  fill: none;
+  stroke: var(--zk-primary);
+  stroke-width: 2.5;
+}
+.g-sheet__bg {
+  fill: var(--zk-surface);
+  stroke: var(--zk-outline-variant);
+  stroke-width: 1.5;
+}
+.g-sheet__finger {
+  fill: none;
+  stroke: var(--zk-primary);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .g-ring {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: zk-guide-ring 3.6s ease-out infinite;
+  }
+  .g-sheet {
+    animation: zk-guide-sheet 3.6s ease-in-out infinite;
+  }
+}
+@keyframes zk-guide-ring {
+  0%,
+  8% {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  36%,
+  100% {
+    transform: scale(1.3);
+    opacity: 0;
+  }
+}
+@keyframes zk-guide-sheet {
+  0%,
+  36% {
+    transform: translateY(16px);
+    opacity: 0;
+  }
+  50%,
+  92% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+    opacity: 0;
+  }
+}
+
 /* Icon rules that need more specificity come after every plain .zk-i rule. */
 .zk-menu__item.is-on .zk-i {
   color: var(--zk-on-primary-container);
@@ -734,4 +1118,19 @@ button:focus-visible,
 .zk-popup__head .zk-site-tile .zk-i {
   width: 18px;
   height: 18px;
+}
+.zk-popup__end .zk-icon-btn .zk-i {
+  width: 20px;
+  height: 20px;
+}
+.zk-popup__end .zk-popup__phone .zk-i {
+  width: 18px;
+  height: 18px;
+  color: var(--zk-primary);
+}
+.zk-popup__end .zk-popup__phone .zk-popup__caret {
+  width: 16px;
+  height: 16px;
+  color: var(--zk-on-surface-variant);
+  transform: rotate(90deg);
 }

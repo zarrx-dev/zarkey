@@ -7,6 +7,9 @@ import {
   type ClientInfo,
   type Envelope,
   normalizeClient,
+  type Progress,
+  ProgressPlaintext,
+  type ProgressPost,
   RequestPlaintext,
   type RequestPost,
 } from "./schemas.ts";
@@ -20,19 +23,25 @@ export interface PairingKeys {
   t: string;
 }
 
-function adFor(label: "req" | "ans", rid: string, q: string): Uint8Array {
+function adFor(
+  label: "req" | "ans" | "prg",
+  rid: string,
+  q: string,
+): Uint8Array {
   return buildAd(label, b64urlDecode(rid), b64urlDecode(q));
 }
 
-/** Extension side: seals a fill request. Returns the request id and the relay wire body. */
+/** Extension side: seals a fill or save request. Returns the request id and the relay wire body. */
 export function newRequest(
   pairing: PairingKeys,
   request: {
     origin: string;
-    kind?: "login" | "code" | "signup";
     username?: string;
     client?: Partial<Record<keyof ClientInfo, string | undefined>>;
-  },
+  } & (
+    | { kind?: "login" | "code" | "signup"; password?: never }
+    | { kind: "save"; password: string }
+  ),
   now: number = Date.now(),
 ): { q: string; body: RequestPost } {
   const q = b64urlEncode(randomId(16));
@@ -43,6 +52,9 @@ export function newRequest(
   };
   if (request.username) {
     plaintext.username = request.username;
+  }
+  if (request.kind === "save") {
+    plaintext.password = request.password;
   }
   const client = normalizeClient(request.client);
   if (client) {
@@ -132,5 +144,30 @@ export function extensionOpenAnswer(
 ): Answer {
   return AnswerPlaintext.parse(
     open(b64urlDecode(pairing.pairKey), env, adFor("ans", pairing.rid, q)),
+  );
+}
+
+/** Phone side: seals a progress message for an open request. Returns the relay wire body. */
+export function sealProgress(
+  pairing: PairingKeys,
+  q: string,
+  progress: Progress,
+): ProgressPost {
+  const env = seal(
+    b64urlDecode(pairing.pairKey),
+    ProgressPlaintext.parse(progress),
+    adFor("prg", pairing.rid, q),
+  );
+  return { rid: pairing.rid, token: pairing.t, q, env };
+}
+
+/** Extension side: opens a progress message for a request. */
+export function extensionOpenProgress(
+  pairing: PairingKeys,
+  q: string,
+  env: Envelope,
+): Progress {
+  return ProgressPlaintext.parse(
+    open(b64urlDecode(pairing.pairKey), env, adFor("prg", pairing.rid, q)),
   );
 }

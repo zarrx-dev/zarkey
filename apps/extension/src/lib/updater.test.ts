@@ -7,6 +7,7 @@ vi.mock("./controller.ts", () => ({
   setHeldChangeHook: () => {},
 }));
 
+import { addPending, removePending } from "./pending.ts";
 import { setState } from "./state.ts";
 import {
   onUpdateAvailable,
@@ -71,6 +72,23 @@ describe("update reload decision", () => {
     await flush();
     expect(reload).not.toHaveBeenCalled();
     held = false;
+    await reloadIfSafe();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("never reloads while a password waits to be saved", async () => {
+    const item = await addPending({
+      tabId: 1,
+      origin: "https://a.example",
+      username: "",
+      password: "p",
+      source: "generated",
+    });
+    onUpdateAvailable();
+    await flush();
+    expect(reload).not.toHaveBeenCalled();
+    expect(updatePending()).toBe(true);
+    await removePending(item.id);
     await reloadIfSafe();
     expect(reload).toHaveBeenCalledTimes(1);
   });

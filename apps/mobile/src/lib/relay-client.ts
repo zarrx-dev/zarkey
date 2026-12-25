@@ -3,6 +3,7 @@ import {
   type Envelope,
   EnvelopeSchema,
   type PairingPhonePost,
+  type ProgressPost,
   type RegisterPush,
   type RemovePairing,
   type SetPairingExpiry,
@@ -162,6 +163,14 @@ export async function postAnswer(
   body: AnswerPost,
 ): Promise<void> {
   await call(relayUrl, "POST", "/v1/answers", body);
+}
+
+/** Posts sealed news about a request that is still open. */
+export async function postProgress(
+  relayUrl: string,
+  body: ProgressPost,
+): Promise<void> {
+  await call(relayUrl, "POST", "/v1/progress", body);
 }
 
 /** Tells the relay to forget a pairing. */

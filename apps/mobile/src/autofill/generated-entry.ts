@@ -15,7 +15,7 @@ export function placeholderStamp(now: Date): string {
 }
 
 /** A username as the last part of an entry path: no folder separators. */
-function leafOfUsername(username: string | null | undefined): string {
+export function leafOfUsername(username: string | null | undefined): string {
   return (username ?? "").replace(/[\\/]/g, "-").trim();
 }
 
