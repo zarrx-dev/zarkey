@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- **relay**: Update `ws` to 8.23.4, which fixes a memory exhaustion advisory (GHSA-37g9-w4hg-h9qr). If you host your own relay, update it.
 - **mobile**: "Add a remote" in Settings no longer replaces the store on the phone. A repository that already holds another store, other files or different changes is refused and nothing is changed; when the phone's store is empty, the app offers to use the store from the remote.
 - **core**: Sync and setup now work with a repository that has no commits yet, so a new remote no longer leaves sync failing and new entries impossible to save.
 - **mobile**: Setup no longer replaces the phone's key without asking.

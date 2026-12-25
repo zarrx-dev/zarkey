@@ -18,7 +18,7 @@
     "@hono/node-server": "2.1.10",
     "@zarkey/protocol": "workspace:*",
     "hono": "4.13.20",
-    "ws": "8.22.2",
+    "ws": "8.23.4",
     "zod": "4.6.7"
   },
   "devDependencies": {
