@@ -6,6 +6,10 @@
 
 - **site**: The privacy policy and the security model describe what the extension reads, sends and keeps when it offers to save a login.
 
+### Added
+
+- **site**: Docs page "Save logins from the browser". The pairing guide describes the new steps.
+
 ## 0.2.0 - 2026-12-25
 
 ### Changed
