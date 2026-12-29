@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { generatedEntry, generatedPath } from "../../autofill/generated-entry";
 import { Button } from "../../components/button";
 import { Group } from "../../components/group";
@@ -157,7 +157,7 @@ function NewLogin({
   };
 
   return (
-    <>
+    <ScrollView style={styles.scroll} keyboardShouldPersistTaps="handled">
       <Text style={styles.question}>Save this login</Text>
       <TextField
         label="Username"
@@ -196,7 +196,7 @@ function NewLogin({
           onPress={() => void submit()}
         />
       </View>
-    </>
+    </ScrollView>
   );
 }
 
@@ -270,6 +270,7 @@ export function SaveStep({
 
 const makeStyles = ({ colors }: Theme) =>
   StyleSheet.create({
+    scroll: { flexGrow: 0 },
     question: {
       ...sans(21, { weight: 600, axis: "title", leading: 1.2 }),
       flexShrink: 1,
