@@ -1,7 +1,6 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import {
   Animated,
-  Keyboard,
   Modal,
   Pressable,
   ScrollView,
@@ -13,6 +12,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBlockAutoOpen } from "../lib/auto-open-guard";
 import { useSession } from "../lib/session";
+import { useKeyboardHeight } from "../lib/use-keyboard-height";
 import {
   contentMaxWidth,
   sans,
@@ -50,21 +50,8 @@ export function Sheet({
   const { noteActivity } = useSession();
   const lift = useRef(new Animated.Value(48)).current;
   const { height: windowHeight } = useWindowDimensions();
-  const [keyboard, setKeyboard] = useState(0);
+  const keyboard = useKeyboardHeight();
   useBlockAutoOpen(visible);
-
-  // Edge-to-edge Modals are not resized by the system, so the sheet sits on
-  // top of the keyboard itself.
-  useEffect(() => {
-    const show = Keyboard.addListener("keyboardDidShow", (e) =>
-      setKeyboard(e.endCoordinates.height),
-    );
-    const hide = Keyboard.addListener("keyboardDidHide", () => setKeyboard(0));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
   const lifted = keyboard > 0;
 
   useEffect(() => {

@@ -6,9 +6,11 @@ import { isAutofillEnabled } from "../../../modules/zarkey-keystore";
 import { Group } from "../../components/group";
 import { Screen } from "../../components/screen";
 import { SettingRow } from "../../components/setting-row";
+import { SwitchRow } from "../../components/switch-row";
 import { TopBar } from "../../components/top-bar";
 import { listBrowsers } from "../../lib/browsers";
 import { appPaths } from "../../lib/paths";
+import { recentEnabled, setRecentEnabled } from "../../lib/recent";
 import {
   preferenceToTheme,
   themeToPreference,
@@ -34,6 +36,7 @@ export function SettingsScreen() {
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [iconsOpen, setIconsOpen] = useState(false);
   const [vaultListOpen, setVaultListOpen] = useState(false);
+  const [recent, setRecent] = useState(recentEnabled);
   const [keys, setKeys] = useState("This phone");
   const [synced, setSynced] = useState<string | null>(null);
   const [autofillOn, setAutofillOn] = useState(false);
@@ -140,6 +143,15 @@ export function SettingsScreen() {
               title="Vault list"
               value={labelOf(vaultListOptions, settings.vaultListStyle)}
               onPress={() => setVaultListOpen(true)}
+            />
+            <SwitchRow
+              icon="history"
+              title="Recently used"
+              value={recent}
+              onValueChange={(on) => {
+                setRecentEnabled(on);
+                setRecent(recentEnabled());
+              }}
             />
             <SettingRow
               icon="info"

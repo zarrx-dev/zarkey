@@ -1,6 +1,14 @@
-import { useEffect } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { type ReactNode, useEffect } from "react";
+import {
+  Animated,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type ViewStyle,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useEntrance } from "../lib/motion";
 import {
   contentMaxWidth,
   sans,
@@ -45,10 +53,7 @@ export function Snackbar({
 
   if (!visible) return null;
   return (
-    <View
-      pointerEvents="box-none"
-      style={[styles.wrap, { bottom: 16 + offset + insets.bottom }]}
-    >
+    <Rise style={[styles.wrap, { bottom: 16 + offset + insets.bottom }]}>
       <View
         accessibilityLiveRegion="polite"
         style={[styles.bar, { boxShadow: shadows.one }]}
@@ -65,7 +70,39 @@ export function Snackbar({
           </Pressable>
         ) : null}
       </View>
-    </View>
+    </Rise>
+  );
+}
+
+/** Slides up and fades in each time the message appears. */
+function Rise({
+  style,
+  children,
+}: {
+  style: (ViewStyle | { bottom: number })[];
+  children: ReactNode;
+}) {
+  const t = useEntrance(200);
+  return (
+    <Animated.View
+      pointerEvents="box-none"
+      style={[
+        style,
+        t && {
+          opacity: t,
+          transform: [
+            {
+              translateY: t.interpolate({
+                inputRange: [0, 1],
+                outputRange: [24, 0],
+              }),
+            },
+          ],
+        },
+      ]}
+    >
+      {children}
+    </Animated.View>
   );
 }
 

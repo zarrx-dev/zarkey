@@ -4,11 +4,11 @@ import { Animated, Easing, Modal, StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { Button } from "../../components/button";
 import { EmptyState } from "../../components/empty-state";
-import { useReduceMotion } from "../../components/fab";
 import { Icon } from "../../components/icon";
 import { Screen } from "../../components/screen";
 import { Snackbar } from "../../components/snackbar";
 import { TopBar } from "../../components/top-bar";
+import { useReduceMotion } from "../../lib/reduce-motion";
 import { useSession } from "../../lib/session";
 import { type Theme, useStyles, useTheme } from "../../theme";
 

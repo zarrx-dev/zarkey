@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  AccessibilityInfo,
   Animated,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -9,6 +8,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { useReduceMotion } from "../lib/reduce-motion";
 import { sans, type Theme, useStyles, useTheme } from "../theme";
 import { Icon, type IconName } from "./icon";
 
@@ -17,6 +17,10 @@ const DURATION = 200;
 const LABEL_GAP = 12;
 const PAD_RIGHT = 20;
 const PAD_RIGHT_COMPACT = 16;
+const SIZE = 56;
+const MARGIN = 16;
+/** Height a floating Fab takes from the bottom edge, for what must clear it. */
+export const FAB_SPACE = SIZE + MARGIN;
 
 type FabProps = {
   label: string;
@@ -27,26 +31,6 @@ type FabProps = {
   /** Round icon-only button. The label stays as the accessibility label. */
   compact?: boolean;
 };
-
-/** True while the system asks for less motion. */
-export function useReduceMotion(): boolean {
-  const [reduce, setReduce] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((on) => {
-      if (alive) setReduce(on);
-    });
-    const sub = AccessibilityInfo.addEventListener(
-      "reduceMotionChanged",
-      setReduce,
-    );
-    return () => {
-      alive = false;
-      sub.remove();
-    };
-  }, []);
-  return reduce;
-}
 
 /**
  * Collapse state for a Fab above a scrolling list: compact once scrolled past
@@ -172,8 +156,8 @@ export function Fab({
 const makeStyles = ({ colors }: Theme) =>
   StyleSheet.create({
     fab: {
-      minHeight: 56,
-      minWidth: 56,
+      minHeight: SIZE,
+      minWidth: SIZE,
       justifyContent: "center",
       borderRadius: 18,
       backgroundColor: colors.primary,
@@ -183,10 +167,10 @@ const makeStyles = ({ colors }: Theme) =>
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
-      minHeight: 56,
+      minHeight: SIZE,
       paddingLeft: 16,
     },
-    floating: { position: "absolute", right: 16, bottom: 16 },
+    floating: { position: "absolute", right: 16, bottom: MARGIN },
     labelBox: { flexDirection: "row", overflow: "hidden" },
     measureBox: {
       position: "absolute",

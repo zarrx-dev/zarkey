@@ -11,13 +11,16 @@ type NewEntrySheetProps = {
   onClose: () => void;
   /** Folder the new entry starts in, for example work/aws. */
   folder?: string;
+  /** The Folder row was picked. */
+  onNewFolder: () => void;
 };
 
-/** The type picker of a new entry; ID document opens a second list of document types. */
+/** What to make: a folder or a type of entry. ID document opens a second list of document types. */
 export function NewEntrySheet({
   visible,
   onClose,
   folder,
+  onNewFolder,
 }: NewEntrySheetProps) {
   const router = useRouter();
   const [ids, setIds] = useState(false);
@@ -43,7 +46,7 @@ export function NewEntrySheet({
       visible={visible}
       onClose={onClose}
       onBack={ids ? () => setIds(false) : onClose}
-      title={ids ? "ID document" : "New entry"}
+      title={ids ? "ID document" : "New"}
       actions={
         ids ? (
           <Button variant="text" label="Back" onPress={() => setIds(false)} />
@@ -51,6 +54,18 @@ export function NewEntrySheet({
       }
     >
       <Group>
+        {ids ? null : (
+          <SettingRow
+            key="folder"
+            icon="folder"
+            title="Folder"
+            noChevron
+            onPress={() => {
+              onClose();
+              onNewFolder();
+            }}
+          />
+        )}
         {ids
           ? ID_DOCUMENTS.map((doc) => (
               <SettingRow

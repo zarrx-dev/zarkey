@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useMemo, useState } from "react";
 import { BackHandler } from "react-native";
 import type { ListItem } from "../../lib/vault-list";
 
@@ -54,17 +55,20 @@ export function useSelection(items: ListItem[]): Selection {
   }, [keys]);
 
   const selecting = picked !== null;
-  useEffect(() => {
-    if (!selecting) return;
-    const subscription = BackHandler.addEventListener(
-      "hardwareBackPress",
-      () => {
-        setPicked(null);
-        return true;
-      },
-    );
-    return () => subscription.remove();
-  }, [selecting]);
+  // Only while the screen is in front: the Move screen opens over a selection.
+  useFocusEffect(
+    useCallback(() => {
+      if (!selecting) return;
+      const subscription = BackHandler.addEventListener(
+        "hardwareBackPress",
+        () => {
+          setPicked(null);
+          return true;
+        },
+      );
+      return () => subscription.remove();
+    }, [selecting]),
+  );
 
   return {
     selecting,

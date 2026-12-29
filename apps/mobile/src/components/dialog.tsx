@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSession } from "../lib/session";
+import { useKeyboardHeight } from "../lib/use-keyboard-height";
 import { sans, type Theme, textStyles, useStyles, useTheme } from "../theme";
 import { Icon, type IconName } from "./icon";
 
@@ -13,6 +14,10 @@ type DialogProps = {
   icon?: IconName;
   /** Text buttons, right aligned. */
   actions?: ReactNode;
+  /** Between the text and the buttons, for a field. */
+  children?: ReactNode;
+  /** The dialog is on screen; a field can take the focus now. */
+  onShow?: () => void;
 };
 
 /** Centred dialog over a scrim. */
@@ -23,10 +28,13 @@ export function Dialog({
   text,
   icon,
   actions,
+  children,
+  onShow,
 }: DialogProps) {
   const { colors, shadows } = useTheme();
   const styles = useStyles(makeStyles);
   const { noteActivity } = useSession();
+  const keyboard = useKeyboardHeight();
   return (
     <Modal
       visible={visible}
@@ -35,9 +43,13 @@ export function Dialog({
       statusBarTranslucent
       navigationBarTranslucent
       onRequestClose={onClose}
+      onShow={onShow}
     >
       {/* A Modal is its own window: its touches count as activity here. */}
-      <View style={styles.root} onTouchStart={noteActivity}>
+      <View
+        style={[styles.root, keyboard > 0 && { paddingBottom: keyboard + 24 }]}
+        onTouchStart={noteActivity}
+      >
         <Pressable
           accessibilityLabel="Close"
           onPress={onClose}
@@ -53,6 +65,7 @@ export function Dialog({
             {title}
           </Text>
           {text ? <Text style={styles.text}>{text}</Text> : null}
+          {children}
           {actions ? <View style={styles.actions}>{actions}</View> : null}
         </View>
       </View>

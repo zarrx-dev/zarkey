@@ -1,6 +1,6 @@
 import { VaultListStyle } from "@zarkey/native";
 import { Redirect, useRouter } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Banner } from "../../components/banner";
 import { Button } from "../../components/button";
 import { Chip } from "../../components/chip";
@@ -11,26 +11,26 @@ import { IconButton } from "../../components/icon-button";
 import { LargeTitle } from "../../components/large-title";
 import { ProgressBar } from "../../components/progress-bar";
 import { Screen } from "../../components/screen";
-import { SearchBar } from "../../components/search-bar";
 import { useSettings } from "../../lib/settings";
 import { useVault } from "../../lib/vault";
 import { buildFlat, buildFolder, buildGroups } from "../../lib/vault-list";
 import { useTheme } from "../../theme";
 import { groupFingerprint } from "../settings/format";
-import { MoveSnackbar } from "./move-notice";
+import { useArrival } from "./arrival";
+import { MoveSnackbar, useMoveNoticeShowing } from "./move-notice";
 import { NewEntrySheet } from "./new-entry-sheet";
-import { PathSheet } from "./path-sheet";
 import { SyncButton } from "./sync-button";
-import { moveTitle, useMove } from "./use-move";
+import { useFolderActions } from "./use-folder-actions";
+import { useMove } from "./use-move";
 import { useSelection } from "./use-selection";
 import {
+  BrowseSearch,
   ListTop,
   SelectionBar,
   useOpenEntry,
   useOpenFolder,
   useSyncRefresh,
   VaultItems,
-  VaultSearch,
 } from "./vault-list";
 
 /** Home screen: the vault (design 2026-12-07-09). */
@@ -44,6 +44,7 @@ export function VaultScreen() {
   const [details, setDetails] = useState(false);
   const [picker, setPicker] = useState(false);
   const fab = useFabCollapse();
+  const noticeShowing = useMoveNoticeShowing();
   const refreshControl = useSyncRefresh();
   const openEntry = useOpenEntry();
   const openFolder = useOpenFolder();
@@ -55,12 +56,23 @@ export function VaultScreen() {
   const style = settings.vaultListStyle;
   const items = useMemo(() => {
     if (style === VaultListStyle.Groups) return buildGroups(vault.entries);
-    if (style === VaultListStyle.Folders) return buildFolder(vault.entries, []);
+    if (style === VaultListStyle.Folders) {
+      return buildFolder(vault.entries, [], vault.localFolders);
+    }
     return buildFlat(vault.entries);
-  }, [vault.entries, style]);
+  }, [vault.entries, vault.localFolders, style]);
 
   const selection = useSelection(items);
   const move = useMove(items, selection, "");
+  // Flat and Groups list no folders, so a new one is opened to be seen.
+  const actions = useFolderActions(
+    items,
+    selection,
+    "",
+    style === VaultListStyle.Folders ? undefined : openFolder,
+  );
+  const closeSearch = useCallback(() => setSearching(false), []);
+  const arrival = useArrival("");
 
   if (vault.loaded && !vault.hasStore) return <Redirect href="/setup" />;
 
@@ -78,22 +90,44 @@ export function VaultScreen() {
       />
     );
 
-  const empty = vault.loaded && vault.entries.length === 0;
+  // Empty folders are something to show in the Folders style only.
+  const empty =
+    vault.loaded &&
+    vault.entries.length === 0 &&
+    (style !== VaultListStyle.Folders || vault.localFolders.length === 0);
+  const fabShown = !searching && !empty && !selection.selecting;
 
   return (
     <Screen bottom>
       {searching ? (
-        <VaultSearch
+        <BrowseSearch
           entries={vault.entries}
-          onClose={() => setSearching(false)}
+          localFolders={vault.localFolders}
+          base=""
+          onClose={closeSearch}
           onOpen={openEntry}
+          onOpenFolder={openFolder}
         />
       ) : (
         <>
           {selection.selecting ? (
-            <SelectionBar selection={selection} onMove={move.open} />
+            <SelectionBar
+              selection={selection}
+              onMove={move}
+              onRename={actions.rename}
+              onRemove={actions.remove}
+            />
           ) : (
             <LargeTitle text="Zarkey">
+              <IconButton
+                icon="search"
+                label="Search"
+                color={colors.primary}
+                onPress={() => {
+                  selection.clear();
+                  setSearching(true);
+                }}
+              />
               {status}
               <IconButton
                 icon="gear"
@@ -164,12 +198,6 @@ export function VaultScreen() {
             </EmptyState>
           ) : (
             <>
-              <SearchBar
-                onPress={() => {
-                  selection.clear();
-                  setSearching(true);
-                }}
-              />
               <ListTop />
               <VaultItems
                 items={items}
@@ -178,30 +206,28 @@ export function VaultScreen() {
                 refreshControl={refreshControl}
                 selection={selection}
                 onScroll={fab.onScroll}
+                arrival={arrival}
+                raised={fabShown && noticeShowing}
               />
-              {selection.selecting ? null : (
+              {fabShown ? (
                 <Fab
-                  label="New entry"
+                  label="New"
                   icon="plus"
                   compact={fab.compact}
                   onPress={newEntry}
                 />
-              )}
+              ) : null}
             </>
           )}
         </>
       )}
-      <NewEntrySheet visible={picker} onClose={() => setPicker(false)} />
-      <PathSheet
-        visible={move.sheet}
-        onClose={move.close}
-        value=""
-        folders={move.folders}
-        title={moveTitle(selection.picked.size)}
-        actionLabel="Move"
-        onDone={(path) => void move.run(path)}
+      <NewEntrySheet
+        visible={picker}
+        onClose={() => setPicker(false)}
+        onNewFolder={actions.newFolder}
       />
-      <MoveSnackbar />
+      {actions.dialogs}
+      <MoveSnackbar folder="" aboveFab={fabShown} />
       <Dialog
         visible={details}
         onClose={() => setDetails(false)}
