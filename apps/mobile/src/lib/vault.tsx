@@ -39,8 +39,25 @@ import {
   pullRemote,
   pushRemote,
 } from "./git-sync";
-import type { Move } from "./move-plan";
+import { readLocalFolders, writeLocalFolders } from "./local-folders";
+import {
+  holdsEntry,
+  removeFolder,
+  renameFolders,
+  revertFolders,
+  sameFolders,
+  tidyFolders,
+} from "./local-folders-logic";
+import {
+  foldersAfterMove,
+  type Move,
+  type NameProblem,
+  type PlanItem,
+  planRename,
+  planUndo,
+} from "./move-plan";
 import { appPaths } from "./paths";
+import { dropRecent, renameRecent } from "./recent";
 import { useSession } from "./session";
 import {
   ensureTrustedSeeded,
@@ -95,11 +112,65 @@ export type SaveResult =
   | { ok: true; path: string }
   | { ok: false; reason: "exists" | "invalid" | "failed"; message?: string };
 
+/** What `undoMove` needs to take a move back. */
+export type MoveRecord = {
+  /** The entry renames that happened, in order. */
+  moves: Move[];
+  /** The local folders before the move, and as the move left them. */
+  foldersBefore: string[];
+  foldersAfter: string[];
+};
+
+export type RenameResult =
+  | { ok: true; target: string; record: MoveRecord }
+  | { ok: false; reason: NameProblem | "same" | "failed" };
+
+/** Entry renames, not items: how many went back and how many could not. */
+export type UndoResult = { restored: number; skipped: number };
+
+type FolderChange = (folders: string[]) => string[];
+const keepFolders: FolderChange = (folders) => folders;
+
+/**
+ * Renames one after another, keeping what is held per path in step. When one
+ * fails the earlier ones are put back.
+ */
+async function renameAll(
+  moves: Move[],
+  passwordOpened: Map<string, EntryView>,
+): Promise<boolean> {
+  const done: Move[] = [];
+  try {
+    for (const step of moves) {
+      renameEntry(appPaths.store, step.from, step.to);
+      done.push(step);
+    }
+    for (const step of moves) {
+      passwordOpened.delete(step.from);
+      passwordOpened.delete(step.to);
+      await indexRenameEntry(step.from, step.to);
+    }
+    renameRecent(moves);
+    return true;
+  } catch {
+    for (const step of done.reverse()) {
+      try {
+        renameEntry(appPaths.store, step.to, step.from);
+      } catch {
+        // Nothing more can be done for this one; the reload shows where it is.
+      }
+    }
+    return false;
+  }
+}
+
 type Vault = {
   /** False until the first load; true when the store folder is missing. */
   loaded: boolean;
   hasStore: boolean;
   entries: EntryDisplay[];
+  /** Folders without an entry, kept on this phone only. */
+  localFolders: string[];
   /** Store recipients this phone has not trusted yet, from the store as last loaded. */
   newKeys: NewKey[];
   sync: SyncState;
@@ -130,11 +201,21 @@ type Vault = {
   ) => Promise<SaveResult>;
   remove: (path: string) => Promise<boolean>;
   /**
-   * Rename entries in the store, keeping their history. Each item is a list of renames done
-   * one after another; an item that fails part way is put back. The list is read once at the
-   * end. Resolves with whether each item moved.
+   * Carry out the items of `planMove`, keeping the history of the entries. An item that fails
+   * part way is put back. Folders left empty stay as local folders. Resolves with whether each
+   * item moved, and the record for `undoMove`.
    */
-  move: (items: Move[][]) => Promise<boolean[]>;
+  move: (
+    items: PlanItem[],
+  ) => Promise<{ results: boolean[]; record: MoveRecord }>;
+  /** Rename the last segment of a folder, all or nothing. */
+  renameFolder: (folder: string, name: string) => Promise<RenameResult>;
+  /** Put a move back as far as it still can be; no entry is overwritten. */
+  undoMove: (record: MoveRecord) => Promise<UndoResult>;
+  /** Add an empty folder. Check the name with `checkFolderName` first. */
+  createFolder: (path: string) => void;
+  /** Drop an empty folder; false, with nothing changed, when an entry lies beneath it. */
+  removeLocalFolder: (path: string) => boolean;
 };
 
 const VaultContext = createContext<Vault | null>(null);
@@ -149,6 +230,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   const [hasStore, setHasStore] = useState(false);
   const [entries, setEntries] = useState<EntryDisplay[]>([]);
   const [newKeys, setNewKeys] = useState<NewKey[]>([]);
+  const [localFolders, setLocalFolders] = useState<string[]>([]);
   const [sync, setSync] = useState<SyncState>({
     phase: "idle",
     lastSync: null,
@@ -166,37 +248,62 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     if (!session.unlocked) passwordOpened.current.clear();
   }, [session.unlocked]);
 
-  const reload = useCallback(() => {
-    if (!directoryExists(appPaths.store)) {
-      setHasStore(false);
-      setEntries([]);
-      entriesRef.current = [];
-      setNewKeys([]);
-      setLoaded(true);
-      return;
-    }
-    // The trusted list exists before any sync can bring in a key.
-    ensureTrustedSeeded();
-    setNewKeys(findNewKeys());
-    try {
-      const list = listEntries(appPaths.store)
-        .map(describeEntry)
-        .sort(compareEntries);
-      setEntries(list);
-      entriesRef.current = list;
-      setHasStore(true);
-      setSync((state) =>
-        state.lastSync === null
-          ? { ...state, lastSync: lastSyncTime() }
-          : state,
-      );
-    } catch {
-      setEntries([]);
-      entriesRef.current = [];
-      setHasStore(true);
-    }
-    setLoaded(true);
+  /** Renames under way. The entries read meanwhile are not what they will end up as. */
+  const renaming = useRef(0);
+
+  // The one place the local folders change. The file is read and written with no
+  // await between, so a reload during another action cannot lose a change.
+  const changeFolders = useCallback((change: FolderChange) => {
+    const stored = readLocalFolders();
+    const changed = change(stored);
+    const tidy = tidyFolders(
+      changed,
+      entriesRef.current.map((entry) => entry.path),
+    );
+    // A folder filled by a half done rename may be empty again: tidy the file later.
+    const next = renaming.current > 0 ? changed : tidy;
+    if (!sameFolders(stored, next)) writeLocalFolders(next);
+    setLocalFolders(tidy);
   }, []);
+
+  const load = useCallback(
+    (change: FolderChange) => {
+      if (!directoryExists(appPaths.store)) {
+        setHasStore(false);
+        setEntries([]);
+        entriesRef.current = [];
+        setLocalFolders([]);
+        setNewKeys([]);
+        setLoaded(true);
+        return;
+      }
+      // The trusted list exists before any sync can bring in a key.
+      ensureTrustedSeeded();
+      setNewKeys(findNewKeys());
+      try {
+        const list = listEntries(appPaths.store)
+          .map(describeEntry)
+          .sort(compareEntries);
+        setEntries(list);
+        entriesRef.current = list;
+        setHasStore(true);
+        setSync((state) =>
+          state.lastSync === null
+            ? { ...state, lastSync: lastSyncTime() }
+            : state,
+        );
+      } catch {
+        setEntries([]);
+        entriesRef.current = [];
+        setHasStore(true);
+      }
+      changeFolders(change);
+      setLoaded(true);
+    },
+    [changeFolders],
+  );
+
+  const reload = useCallback(() => load(keepFolders), [load]);
 
   // Sync jobs run one after another; a pull is dropped while another job runs,
   // a push after a change always waits its turn.
@@ -392,6 +499,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       passwordOpened.current.delete(path);
       if (renamed && originalPath !== null) {
         void indexRenameEntry(originalPath, path);
+        renameRecent([{ from: originalPath, to: path }]);
       }
       void indexSyncEntry(path, appLineOf(entry));
       reload();
@@ -422,6 +530,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       }
       passwordOpened.current.delete(path);
       void indexRenameEntry(path, null);
+      dropRecent(path);
       reload();
       void pushChange(`Delete ${path}`);
       return true;
@@ -429,44 +538,110 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     [reload, pushChange],
   );
 
-  const move = useCallback(
-    async (items: Move[][]) => {
-      const results: boolean[] = [];
-      let count = 0;
-      for (const moves of items) {
-        const done: Move[] = [];
-        try {
-          for (const step of moves) {
-            renameEntry(appPaths.store, step.from, step.to);
-            done.push(step);
-          }
-          for (const step of moves) {
-            passwordOpened.current.delete(step.from);
-            passwordOpened.current.delete(step.to);
-            await indexRenameEntry(step.from, step.to);
-          }
-          count += moves.length;
-          results.push(true);
-        } catch {
-          for (const step of done.reverse()) {
-            try {
-              renameEntry(appPaths.store, step.to, step.from);
-            } catch {
-              // Nothing more can be done for this one; the reload shows where it is.
-            }
-          }
-          results.push(false);
-        }
+  /** Each list is all or nothing on its own. The caller reads the list afterwards. */
+  const renameEach = useCallback(async (lists: Move[][]) => {
+    const results: boolean[] = [];
+    renaming.current += 1;
+    try {
+      for (const moves of lists) {
+        results.push(await renameAll(moves, passwordOpened.current));
         // Let the screen draw between items.
         await Promise.resolve();
       }
-      reload();
+    } finally {
+      renaming.current -= 1;
+    }
+    return results;
+  }, []);
+
+  const move = useCallback(
+    async (items: PlanItem[]) => {
+      const before = entriesRef.current.map((entry) => entry.path);
+      const foldersBefore = tidyFolders(readLocalFolders(), before);
+      const results = await renameEach(items.map((item) => item.moves));
+      const done = items.filter((_, i) => results[i]);
+      const moves = done.flatMap((item) => item.moves);
+      const change: FolderChange = (folders) =>
+        foldersAfterMove(folders, done, before);
+      load(change);
+      const record: MoveRecord = {
+        moves,
+        foldersBefore,
+        foldersAfter: tidyFolders(
+          change(foldersBefore),
+          entriesRef.current.map((entry) => entry.path),
+        ),
+      };
+      const count = moves.length;
       if (count > 0) {
         void pushChange(count === 1 ? "Move 1 entry" : `Move ${count} entries`);
       }
-      return results;
+      return { results, record };
     },
-    [reload, pushChange],
+    [renameEach, load, pushChange],
+  );
+
+  const renameFolder = useCallback(
+    async (folder: string, name: string): Promise<RenameResult> => {
+      const before = entriesRef.current.map((entry) => entry.path);
+      const foldersBefore = tidyFolders(readLocalFolders(), before);
+      const plan = planRename(folder, name, before, readLocalFolders());
+      if (!plan.ok) return plan;
+      const [renamed] = await renameEach([plan.moves]);
+      const change: FolderChange = (folders) =>
+        renameFolders(folders, folder, plan.target);
+      load(renamed ? change : keepFolders);
+      if (!renamed) return { ok: false, reason: "failed" };
+      const record: MoveRecord = {
+        moves: plan.moves,
+        foldersBefore,
+        foldersAfter: tidyFolders(
+          change(foldersBefore),
+          entriesRef.current.map((entry) => entry.path),
+        ),
+      };
+      if (plan.moves.length > 0) void pushChange("Rename folder");
+      return { ok: true, target: plan.target, record };
+    },
+    [renameEach, load, pushChange],
+  );
+
+  const undoMove = useCallback(
+    async (record: MoveRecord): Promise<UndoResult> => {
+      let now: string[];
+      try {
+        now = listEntries(appPaths.store);
+      } catch {
+        return { restored: 0, skipped: record.moves.length };
+      }
+      const plan = planUndo(record.moves, now);
+      const results = await renameEach(plan.moves.map((step) => [step]));
+      const restored = results.filter(Boolean).length;
+      load((folders) =>
+        revertFolders(folders, record.foldersBefore, record.foldersAfter),
+      );
+      if (restored > 0) void pushChange("Undo move");
+      return { restored, skipped: record.moves.length - restored };
+    },
+    [renameEach, load, pushChange],
+  );
+
+  const createFolder = useCallback(
+    (path: string) => {
+      const folder = normalizeEntryPath(path);
+      if (folder) changeFolders((folders) => [...folders, folder]);
+    },
+    [changeFolders],
+  );
+
+  const removeLocalFolder = useCallback(
+    (path: string) => {
+      const paths = entriesRef.current.map((entry) => entry.path);
+      if (holdsEntry(paths, path)) return false;
+      changeFolders((folders) => removeFolder(folders, path));
+      return true;
+    },
+    [changeFolders],
   );
 
   const value = useMemo<Vault>(
@@ -474,6 +649,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       loaded,
       hasStore,
       entries,
+      localFolders,
       newKeys,
       sync,
       reload,
@@ -485,11 +661,16 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       save,
       remove,
       move,
+      renameFolder,
+      undoMove,
+      createFolder,
+      removeLocalFolder,
     }),
     [
       loaded,
       hasStore,
       entries,
+      localFolders,
       newKeys,
       sync,
       reload,
@@ -501,6 +682,10 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       save,
       remove,
       move,
+      renameFolder,
+      undoMove,
+      createFolder,
+      removeLocalFolder,
     ],
   );
 

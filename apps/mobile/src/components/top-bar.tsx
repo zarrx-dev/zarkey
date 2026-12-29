@@ -14,6 +14,8 @@ type TopBarProps = {
   onClose?: () => void;
   /** Trailing actions, usually IconButtons. */
   children?: ReactNode;
+  /** No space between the items, for a bar with many actions. */
+  tight?: boolean;
 };
 
 export function TopBar({
@@ -22,11 +24,18 @@ export function TopBar({
   onBack,
   onClose,
   children,
+  tight,
 }: TopBarProps) {
   const { colors } = useTheme();
   const styles = useStyles(makeStyles);
   return (
-    <View style={[styles.bar, !onBack && !onClose && styles.barStart]}>
+    <View
+      style={[
+        styles.bar,
+        !onBack && !onClose && styles.barStart,
+        tight && styles.barTight,
+      ]}
+    >
       {onBack ? <IconButton icon="back" label="Back" onPress={onBack} /> : null}
       {onClose ? (
         <IconButton icon="close" label="Close" onPress={onClose} />
@@ -39,7 +48,7 @@ export function TopBar({
           </Text>
         </View>
       ) : null}
-      <View style={styles.end}>{children}</View>
+      <View style={[styles.end, tight && styles.endTight]}>{children}</View>
     </View>
   );
 }
@@ -55,6 +64,8 @@ const makeStyles = ({ colors }: Theme) =>
       paddingRight: 16,
     },
     barStart: { paddingLeft: 16 },
+    barTight: { gap: 0, paddingRight: 8 },
+    endTight: { gap: 0 },
     title: {
       flexShrink: 1,
       flexDirection: "row",

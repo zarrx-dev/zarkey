@@ -10,6 +10,8 @@ export function removeStoreAndRemote(): void {
   removeStore(appPaths.store);
   removeIfPresent(appPaths.remote);
   removeIfPresent(appPaths.trustedKeys);
+  removeIfPresent(appPaths.localFolders);
+  removeIfPresent(appPaths.recent);
   removeIfPresent(appPaths.gitSshKey);
   removeIfPresent(appPaths.gitHttpsToken);
   removeIncomingStores();

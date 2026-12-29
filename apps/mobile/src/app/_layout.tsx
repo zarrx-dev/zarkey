@@ -9,6 +9,7 @@ import { useEffect } from "react";
 import { AppProviders } from "../lib/app-providers";
 import { LaunchRequests } from "../lib/launch-requests";
 import { NotificationLinks } from "../lib/notification-links";
+import { useReduceMotion } from "../lib/reduce-motion";
 import { fontFamilies, SystemBars, useTheme } from "../theme";
 
 const splashFallbackMs = 8000;
@@ -17,16 +18,21 @@ void SplashScreen.preventAutoHideAsync();
 
 function ThemedStack() {
   const { colors } = useTheme();
+  const reduceMotion = useReduceMotion();
   return (
     <>
       <SystemBars />
       <LaunchRequests />
       <NotificationLinks />
       <Stack
-        screenOptions={{
+        screenOptions={({ route }) => ({
           headerShown: false,
           contentStyle: { backgroundColor: colors.surface },
-        }}
+          // Folders use the default animation, as Settings does; none with
+          // less motion on.
+          ...(route.name === "vault/folder" &&
+            reduceMotion && { animation: "none" }),
+        })}
       />
     </>
   );

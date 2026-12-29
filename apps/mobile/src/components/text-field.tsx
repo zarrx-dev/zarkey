@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { type Ref, useState } from "react";
 import {
   StyleSheet,
   Text,
   TextInput,
+  type TextInputInstance,
   type TextInputProps,
   View,
 } from "react-native";
@@ -13,6 +14,8 @@ import { IconButton } from "./icon-button";
 
 type TextFieldProps = Omit<TextInputProps, "style" | "placeholderTextColor"> & {
   label: string;
+  /** The input itself, to focus it from outside. */
+  ref?: Ref<TextInputInstance>;
   error?: string;
   /** Use the mono font for keys, hosts and codes. */
   mono?: boolean;

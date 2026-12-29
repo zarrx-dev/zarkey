@@ -1,67 +1,117 @@
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import {
+  useFocusEffect,
+  useLocalSearchParams,
+  useNavigation,
+  useRouter,
+} from "expo-router";
+import { useCallback, useMemo, useState } from "react";
+import { Breadcrumb } from "../../components/breadcrumb";
 import { EmptyState } from "../../components/empty-state";
 import { Fab, useFabCollapse } from "../../components/fab";
+import { IconButton } from "../../components/icon-button";
 import { Screen } from "../../components/screen";
-import { SearchBar } from "../../components/search-bar";
 import { TopBar } from "../../components/top-bar";
+import { nearestFolder } from "../../lib/folder-route";
 import { useVault } from "../../lib/vault";
-import { buildFolder } from "../../lib/vault-list";
-import { MoveSnackbar } from "./move-notice";
+import { buildFolder, directories } from "../../lib/vault-list";
+import { useArrival } from "./arrival";
+import { MoveSnackbar, useMoveNoticeShowing } from "./move-notice";
 import { NewEntrySheet } from "./new-entry-sheet";
-import { PathSheet } from "./path-sheet";
-import { moveTitle, useMove } from "./use-move";
+import { useFolderActions } from "./use-folder-actions";
+import { useGoToFolder } from "./use-go-to-folder";
+import { useMove } from "./use-move";
 import { useSelection } from "./use-selection";
 import {
+  BrowseSearch,
   ListTop,
   SelectionBar,
   useOpenEntry,
   useOpenFolder,
   useSyncRefresh,
   VaultItems,
-  VaultSearch,
 } from "./vault-list";
 
-/** A folder of the vault: its sub-folders, then its entries (design 02, Folders). */
+/** A folder of the vault: its sub-folders, then its entries. */
 export function FolderScreen() {
   const router = useRouter();
+  const navigation = useNavigation();
   const { path } = useLocalSearchParams<{ path: string }>();
-  const { entries } = useVault();
+  const { entries, localFolders, loaded } = useVault();
   const [searching, setSearching] = useState(false);
   const [picker, setPicker] = useState(false);
   const fab = useFabCollapse();
+  const noticeShowing = useMoveNoticeShowing();
   const refreshControl = useSyncRefresh();
   const openEntry = useOpenEntry();
   const openFolder = useOpenFolder();
+  const goToFolder = useGoToFolder();
 
   const base = useMemo(() => (path ?? "").split("/").filter(Boolean), [path]);
-  const items = useMemo(() => buildFolder(entries, base), [entries, base]);
+  const folder = base.join("/");
+  const items = useMemo(
+    () => buildFolder(entries, base, localFolders),
+    [entries, base, localFolders],
+  );
   const selection = useSelection(items);
-  const move = useMove(items, selection, base.join("/"));
+  const fabShown = !searching && !selection.selecting;
+  const move = useMove(items, selection, folder);
+  const actions = useFolderActions(items, selection, folder);
+  const closeSearch = useCallback(() => setSearching(false), []);
+  const arrival = useArrival(folder);
+
+  const known = useMemo(
+    () => directories(entries, localFolders),
+    [entries, localFolders],
+  );
+  const gone = loaded && folder !== "" && !known.has(folder);
+
+  // The folder was renamed, removed or emptied away: show what is above it.
+  useFocusEffect(
+    useCallback(() => {
+      if (!gone) return;
+      // A navigation already under way, as after Undo, goes first.
+      const timer = setTimeout(() => {
+        if (navigation.isFocused()) goToFolder(nearestFolder(folder, known));
+      }, 0);
+      return () => clearTimeout(timer);
+    }, [gone, folder, known, navigation, goToFolder]),
+  );
 
   return (
     <Screen bottom>
       {searching ? (
-        <VaultSearch
+        <BrowseSearch
           entries={entries}
-          onClose={() => setSearching(false)}
+          localFolders={localFolders}
+          base={folder}
+          onClose={closeSearch}
           onOpen={openEntry}
+          onOpenFolder={openFolder}
         />
       ) : (
         <>
           {selection.selecting ? (
-            <SelectionBar selection={selection} onMove={move.open} />
-          ) : (
-            <TopBar
-              title={base[base.length - 1]}
-              onBack={() => router.back()}
+            <SelectionBar
+              selection={selection}
+              onMove={move}
+              onRename={actions.rename}
+              onRemove={actions.remove}
             />
+          ) : (
+            <TopBar title={base[base.length - 1]} onBack={() => router.back()}>
+              <IconButton
+                icon="search"
+                label="Search"
+                onPress={() => {
+                  selection.clear();
+                  setSearching(true);
+                }}
+              />
+            </TopBar>
           )}
-          <SearchBar
-            onPress={() => {
-              selection.clear();
-              setSearching(true);
-            }}
+          <Breadcrumb
+            path={folder}
+            onPress={selection.selecting ? undefined : goToFolder}
           />
           <ListTop />
           <VaultItems
@@ -71,33 +121,28 @@ export function FolderScreen() {
             refreshControl={refreshControl}
             selection={selection}
             onScroll={fab.onScroll}
-            empty={<EmptyState title="Nothing here" kind="vault" />}
+            arrival={arrival}
+            empty={<EmptyState title="Empty folder" kind="vault" />}
+            raised={fabShown && noticeShowing}
           />
-          {selection.selecting ? null : (
+          {fabShown ? (
             <Fab
-              label="New entry"
+              label="New"
               icon="plus"
               compact={fab.compact}
               onPress={() => setPicker(true)}
             />
-          )}
-          <NewEntrySheet
-            visible={picker}
-            onClose={() => setPicker(false)}
-            folder={base.join("/")}
-          />
-          <PathSheet
-            visible={move.sheet}
-            onClose={move.close}
-            value=""
-            folders={move.folders}
-            title={moveTitle(selection.picked.size)}
-            actionLabel="Move"
-            onDone={(target) => void move.run(target)}
-          />
+          ) : null}
         </>
       )}
-      <MoveSnackbar />
+      <NewEntrySheet
+        visible={picker}
+        onClose={() => setPicker(false)}
+        folder={folder}
+        onNewFolder={actions.newFolder}
+      />
+      {actions.dialogs}
+      <MoveSnackbar folder={folder} aboveFab={fabShown} />
     </Screen>
   );
 }

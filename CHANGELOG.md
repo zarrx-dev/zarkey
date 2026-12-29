@@ -5,10 +5,20 @@
 ### Changed
 
 - **site**: The privacy policy and the security model describe what the extension reads, sends and keeps when it offers to save a login.
+- **mobile**: Search is now behind an icon.
+- **mobile**: Moving a login keeps its site folder.
+- **mobile**: Inside a site's folder the login name is on top.
+- **mobile**: The "New entry" button is now "New".
 
 ### Added
 
 - **site**: Docs page "Save logins from the browser". The pairing guide describes the new steps.
+- **mobile**: Move logins and folders as in a file manager, and make new folders.
+- **mobile**: Rename a folder.
+- **mobile**: Undo after a move or a rename.
+- **mobile**: Search finds folders too, and takes several words in any order.
+- **mobile**: Folders show their path, and each part of it opens that folder.
+- **mobile**: An empty search shows recently used entries, with a switch in Settings.
 
 ## 0.2.0 - 2026-12-25
 

@@ -1,7 +1,10 @@
+import { type ReactNode, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import type { EntryIconSource } from "../lib/entry-icon";
+import { markParts } from "../lib/highlight";
 import { sans, type Theme, useStyles, useTheme } from "../theme";
 import { Radio } from "./choice-row";
+import { Pop } from "./motion";
 import { RowBase } from "./row-base";
 import { SiteTile, type SiteTileKind } from "./site-tile";
 
@@ -14,8 +17,8 @@ type ListRowProps = {
   icon?: EntryIconSource;
   /** A folder row: the tile gets a folder badge. */
   folder?: boolean;
-  /** Part of the title to mark, matched without case. */
-  highlight?: string;
+  /** Part of the title to mark, matched without case; a list marks each of its words. */
+  highlight?: string | string[];
   onPress?: () => void;
   onLongPress?: () => void;
   /** Show the selection circle at the end; `selected` fills it. */
@@ -27,6 +30,8 @@ type ListRowProps = {
   note?: string;
   /** Dims the row (not the note). */
   faded?: boolean;
+  /** Drawn behind the content, for a highlight. */
+  underlay?: ReactNode;
 };
 
 /** Vault entry row. Put several in a Group. */
@@ -45,12 +50,16 @@ export function ListRow({
   tag,
   note,
   faded,
+  underlay,
 }: ListRowProps) {
   const { colors } = useTheme();
   const styles = useStyles(makeStyles);
-  const at = highlight
-    ? title.toLowerCase().indexOf(highlight.toLowerCase())
-    : -1;
+  // The circle pops when the row gets picked, not when it mounts already picked.
+  const [pick, setPick] = useState({ on: !!selected, fresh: false });
+  if (pick.on !== !!selected) {
+    setPick({ on: !!selected, fresh: !!selected });
+  }
+  const words = typeof highlight === "string" ? [highlight] : (highlight ?? []);
   return (
     <RowBase
       minHeight={60}
@@ -60,6 +69,7 @@ export function ListRow({
       accessibilityState={selecting ? { selected: !!selected } : undefined}
       style={styles.row}
     >
+      {underlay}
       <View style={[styles.main, faded && styles.faded]}>
         <SiteTile
           kind={kind}
@@ -71,17 +81,18 @@ export function ListRow({
         <View style={styles.text}>
           <View style={styles.titleLine}>
             <Text style={[styles.title, styles.titleText]} numberOfLines={1}>
-              {at >= 0 && highlight ? (
-                <>
-                  {title.slice(0, at)}
-                  <Text style={styles.mark}>
-                    {title.slice(at, at + highlight.length)}
-                  </Text>
-                  {title.slice(at + highlight.length)}
-                </>
-              ) : (
-                title
-              )}
+              {words.length > 0
+                ? markParts(title, words).map((part, i) =>
+                    part.mark ? (
+                      // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one string
+                      <Text key={i} style={styles.mark}>
+                        {part.text}
+                      </Text>
+                    ) : (
+                      part.text
+                    ),
+                  )
+                : title}
             </Text>
             {tag ? (
               <View style={styles.tag}>
@@ -97,7 +108,15 @@ export function ListRow({
         </View>
       </View>
       {note ? <Text style={styles.note}>{note}</Text> : null}
-      {selecting ? <Radio selected={!!selected} /> : null}
+      {selecting ? (
+        pick.fresh ? (
+          <Pop>
+            <Radio selected={!!selected} />
+          </Pop>
+        ) : (
+          <Radio selected={!!selected} />
+        )
+      ) : null}
     </RowBase>
   );
 }

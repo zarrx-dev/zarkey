@@ -52,6 +52,12 @@ export const appPaths = {
   browserHistory: `${filesDir}/browser-history.json`,
   /** The entry path last sent to each site, as JSON `{ "<host>": "<entry path>" }` (paths only). */
   lastUsed: `${filesDir}/last-used.json`,
+  /** Empty folders as a JSON list of paths; outside the store, so none syncs before it holds an entry. */
+  localFolders: `${filesDir}/local-folders.json`,
+  /** Recently opened entries as a JSON list of paths, newest first (paths only). */
+  recent: `${filesDir}/recent.json`,
+  /** Empty marker: "Recently used" is switched off. */
+  recentOff: `${filesDir}/recent-off.flag`,
   /**
    * Recipient keys this phone trusts, as JSON `{ "fingerprints": string[], "firstSeen": { "<fingerprint>": ms } }`.
    * Kept outside the store so a push to the remote cannot change it.

@@ -197,6 +197,13 @@ const glyphs = {
   folder: (
     <Path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
   ),
+  "folder-plus": (
+    <>
+      <Path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
+      <Path d="M12 10.5v5M9.5 13h5" />
+    </>
+  ),
+  "check-all": <Path d="m2.5 12.5 4.5 4.5L16 7.5M12.5 16l1 1L22 7.5" />,
   qr: (
     <>
       <Rect x="4" y="4" width="6" height="6" rx="1" />
