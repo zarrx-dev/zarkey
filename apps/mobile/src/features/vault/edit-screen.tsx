@@ -580,6 +580,8 @@ function Editor({
         setNameError("An entry with this name already exists");
       } else if (result.reason === "invalid") {
         setNameError("Enter a name");
+      } else if (result.reason === "recipients") {
+        setMessage("Not saved. That folder uses different keys.");
       } else {
         setMessage(result.message ?? "The entry could not be saved");
       }
