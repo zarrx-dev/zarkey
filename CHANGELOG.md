@@ -33,6 +33,11 @@
 - **mobile**: Search finds folders too, and takes several words in any order.
 - **mobile**: Folders show their path, and each part of it opens that folder.
 - **mobile**: An empty search shows recently used entries, with a switch in Settings.
+- **mobile**: "Open-source licences" lists everything the app holds, each with its full licence text.
+- **mobile**: About links to the website, the privacy policy and the source code.
+- **extension**: Every package carries the licences of the third-party software in it.
+- **relay**: The build and the Docker image carry the licences of the third-party software in them.
+- The licence has an additional permission for Google's libraries in the Android app.
 
 ### Fixed
 

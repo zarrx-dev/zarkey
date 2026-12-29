@@ -1,7 +1,12 @@
 import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "wxt";
+import { licenceCollector } from "../../scripts/licences/wxt.mjs";
 import { SITE_MATCHES } from "./src/lib/site-matches.ts";
+
+// Every package carries the licences of what is bundled into it.
+const licences = licenceCollector(fileURLToPath(new URL(".", import.meta.url)));
 
 const pkg = JSON.parse(
   readFileSync(new URL("./package.json", import.meta.url), "utf8"),
@@ -39,6 +44,14 @@ export default defineConfig({
   publicDir: "src/public",
   // Firefox builds as Manifest V3 too (WXT would pick V2 for it).
   manifestVersion: 3,
+  vite: () => ({ plugins: [licences.plugin] }),
+  hooks: {
+    // After the build and before `wxt zip` packs the directory. An unknown
+    // licence throws here and fails the build.
+    "build:done": (wxt) => {
+      if (wxt.config.command === "build") licences.write(wxt.config.outDir);
+    },
+  },
   zip: {
     // The Firefox review needs the source to rebuild: the extension, the shared
     // protocol package and the workspace files, from the repository root.
@@ -55,6 +68,7 @@ export default defineConfig({
       "README.md",
       "apps/extension/**",
       "packages/protocol/**",
+      "scripts/licences/**",
     ],
     excludeSources: [
       "**/node_modules/**",

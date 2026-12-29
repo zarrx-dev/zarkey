@@ -11,7 +11,7 @@
   "license": "AGPL-3.0-only",
   "scripts": {
     "start": "node src/node/main.ts",
-    "build": "esbuild src/node/main.ts --bundle --platform=node --target=node24 --format=esm --external:bufferutil --external:utf-8-validate --banner:js=\"import{createRequire}from'node:module';const require=createRequire(import.meta.url);\" --outfile=dist/main.mjs",
+    "build": "esbuild src/node/main.ts --bundle --platform=node --target=node24 --format=esm --external:bufferutil --external:utf-8-validate --banner:js=\"import{createRequire}from'node:module';const require=createRequire(import.meta.url);\" --outfile=dist/main.mjs --metafile=dist/meta.json && node ../../scripts/licences/relay.mjs dist/meta.json dist/THIRD-PARTY-LICENCES.txt",
     "test": "vitest run"
   },
   "dependencies": {

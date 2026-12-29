@@ -1,34 +1,24 @@
 import { useRouter } from "expo-router";
-import { StyleSheet, Text, View } from "react-native";
+import { Linking, StyleSheet, Text, View } from "react-native";
+import { AppLogo } from "../../components/app-logo";
 import { Group } from "../../components/group";
 import { SettingRow } from "../../components/setting-row";
-import { SiteTile } from "../../components/site-tile";
 import { sans, type Theme, useStyles } from "../../theme";
-import { appBuild, appCommit, appVersion } from "./app-info";
+import { appCommit, appVersion } from "./app-info";
 import { Body, PageFrame } from "./page-frame";
 
-export const licences: {
-  name: string;
-  licence: string;
-  icon: "key" | "sync" | "phone" | "note";
-}[] = [
-  { name: "rPGP", licence: "MIT or Apache-2.0", icon: "key" },
-  { name: "libgit2", licence: "GPL-2.0 with linking exception", icon: "sync" },
-  { name: "Expo", licence: "MIT", icon: "phone" },
-  { name: "React Native", licence: "MIT", icon: "phone" },
-  { name: "Roboto Flex", licence: "SIL Open Font Licence 1.1", icon: "note" },
-  { name: "Roboto Mono", licence: "Apache-2.0", icon: "note" },
-];
+const WEBSITE_URL = "https://zarkey.zarrx.com";
+const PRIVACY_URL = "https://zarkey.zarrx.com/privacy";
+const SOURCE_URL = "https://github.com/zarrx-dev/zarkey";
 
 export function AboutScreen() {
   const router = useRouter();
   const styles = useStyles(makeStyles);
-  const build = appBuild();
   return (
     <PageFrame title="About" centered>
       <Body>
         <View style={styles.center}>
-          <SiteTile size="xl" kind="vault" />
+          <AppLogo size={88} />
           <Text accessibilityRole="header" style={styles.name}>
             Zarkey
           </Text>
@@ -37,9 +27,7 @@ export function AboutScreen() {
           <SettingRow
             icon="info"
             title="Version"
-            value={[appVersion(), build && `(${build})`, appCommit()]
-              .filter(Boolean)
-              .join(" ")}
+            value={[appVersion(), appCommit()].filter(Boolean).join(" ")}
             noChevron
           />
           <SettingRow
@@ -54,9 +42,25 @@ export function AboutScreen() {
             onPress={() => router.push("/settings/licences")}
           />
         </Group>
-        <Text style={styles.footer}>
-          Designed &amp; developed by Zarrx Technologies
-        </Text>
+        <Group>
+          <SettingRow
+            icon="globe"
+            title="Website"
+            value="zarkey.zarrx.com"
+            onPress={() => void Linking.openURL(WEBSITE_URL)}
+          />
+          <SettingRow
+            icon="shield"
+            title="Privacy policy"
+            onPress={() => void Linking.openURL(PRIVACY_URL)}
+          />
+          <SettingRow
+            icon="code"
+            title="Source code"
+            value="GitHub"
+            onPress={() => void Linking.openURL(SOURCE_URL)}
+          />
+        </Group>
       </Body>
     </PageFrame>
   );
@@ -68,12 +72,5 @@ const makeStyles = ({ colors }: Theme) =>
     name: {
       ...sans(44, { weight: 600, axis: "headline", tracking: -0.015 }),
       color: colors.onSurface,
-    },
-    footer: {
-      ...sans(14),
-      color: colors.onSurfaceVariant,
-      textAlign: "center",
-      paddingTop: 24,
-      paddingBottom: 12,
     },
   });

@@ -17,6 +17,8 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
     pnpm install --filter @zarkey/relay... --frozen-lockfile
 COPY packages/protocol packages/protocol
 COPY apps/relay apps/relay
+# The build writes the third-party licences next to the bundle.
+COPY scripts/licences scripts/licences
 RUN pnpm --filter @zarkey/relay run build
 
 FROM node:24-slim
@@ -26,6 +28,7 @@ ENV NODE_ENV=production \
 RUN mkdir -p /data && chown node:node /data
 WORKDIR /app
 COPY --from=build /repo/apps/relay/dist/main.mjs ./main.mjs
+COPY --from=build /repo/apps/relay/dist/THIRD-PARTY-LICENCES.txt ./THIRD-PARTY-LICENCES.txt
 USER node
 VOLUME ["/data"]
 EXPOSE 8787

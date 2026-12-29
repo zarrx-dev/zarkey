@@ -93,6 +93,8 @@ pnpm install --frozen-lockfile
 pnpm native:build
 cd apps/mobile
 pnpm exec expo prebuild --platform android --clean --no-install
+# The licences screen shows what this build holds; a failure stops the build.
+node ../../scripts/licences/app.mjs
 cd android
 ./gradlew "$GRADLE_TASK" -PreactNativeArchitectures=arm64-v8a --no-daemon
 EOF
