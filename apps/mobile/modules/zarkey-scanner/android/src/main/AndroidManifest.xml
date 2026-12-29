@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- No uses-feature on purpose: the permission alone implies that a camera is required, which
+       is what the Play listing has had so far. Declaring required="false" would change the list
+       of supported devices. -->
+  <uses-permission android:name="android.permission.CAMERA" />
+</manifest>
