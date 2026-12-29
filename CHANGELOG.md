@@ -9,6 +9,7 @@
 - **mobile**: Moving a login keeps its site folder.
 - **mobile**: Inside a site's folder the login name is on top.
 - **mobile**: The "New entry" button is now "New".
+- **site**: The privacy policy says the app keeps the names of your last five opened entries, and how to turn that off.
 
 ### Added
 
@@ -19,6 +20,10 @@
 - **mobile**: Search finds folders too, and takes several words in any order.
 - **mobile**: Folders show their path, and each part of it opens that folder.
 - **mobile**: An empty search shows recently used entries, with a switch in Settings.
+
+### Fixed
+
+- **mobile**: Moving, renaming a folder and Undo are refused when they would change which keys can open a login.
 
 ## 0.2.0 - 2026-12-25
 

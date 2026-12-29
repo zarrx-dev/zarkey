@@ -11,6 +11,7 @@ import { TopBar } from "../../components/top-bar";
 import { useBlockAutoOpen } from "../../lib/auto-open-guard";
 import { moveList } from "../../lib/move-list";
 import { moveMessage, planMove } from "../../lib/move-plan";
+import { storeRecipientCheck } from "../../lib/recipients-store";
 import { useVault } from "../../lib/vault";
 import { buildFolder } from "../../lib/vault-list";
 import { setArrival } from "./arrival";
@@ -100,6 +101,7 @@ export function MoveScreen() {
       planMove(draft?.items ?? [], folder, paths, {
         base: draft?.base,
         localFolders: vault.localFolders,
+        sameRecipients: storeRecipientCheck(),
       }),
     [draft, folder, paths, vault.localFolders],
   );
@@ -108,6 +110,9 @@ export function MoveScreen() {
   if (!draft) return <Screen>{null}</Screen>;
 
   const count = draft.items.length;
+  const otherKeys = plan.skipped.filter(
+    (item) => item.reason === "recipients",
+  ).length;
 
   const run = async () => {
     if (moving.current) return;
@@ -118,7 +123,13 @@ export function MoveScreen() {
     const skipped = plan.skipped.length + (results.length - moved);
     const clash = plan.skipped.find((item) => item.reason === "exists");
     setMoveNotice({
-      text: moveMessage(moved, folder, skipped, clash?.target ?? null),
+      text: moveMessage(
+        moved,
+        folder,
+        skipped,
+        clash?.target ?? null,
+        otherKeys,
+      ),
       alert: skipped > 0,
       undo: moved > 0 ? { record, from: draft.base, to: folder } : undefined,
     });
@@ -171,7 +182,8 @@ export function MoveScreen() {
           label="Move here"
           large
           full
-          disabled={busy || plan.items.length === 0}
+          // Pressable when only the keys stand in the way, to say so.
+          disabled={busy || (plan.items.length === 0 && otherKeys === 0)}
           onPress={() => void run()}
         />
       </View>

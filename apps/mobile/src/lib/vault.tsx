@@ -50,6 +50,7 @@ import {
 } from "./local-folders-logic";
 import {
   foldersAfterMove,
+  keepsRecipients,
   type Move,
   type NameProblem,
   type PlanItem,
@@ -58,6 +59,8 @@ import {
 } from "./move-plan";
 import { appPaths } from "./paths";
 import { dropRecent, renameRecent } from "./recent";
+import type { SameRecipients } from "./recipients";
+import { storeRecipientCheck } from "./recipients-store";
 import { useSession } from "./session";
 import {
   ensureTrustedSeeded,
@@ -123,7 +126,7 @@ export type MoveRecord = {
 
 export type RenameResult =
   | { ok: true; target: string; record: MoveRecord }
-  | { ok: false; reason: NameProblem | "same" | "failed" };
+  | { ok: false; reason: NameProblem | "same" | "recipients" | "failed" };
 
 /** Entry renames, not items: how many went back and how many could not. */
 export type UndoResult = { restored: number; skipped: number };
@@ -133,12 +136,15 @@ const keepFolders: FolderChange = (folders) => folders;
 
 /**
  * Renames one after another, keeping what is held per path in step. When one
- * fails the earlier ones are put back.
+ * fails the earlier ones are put back. Nothing is renamed when an entry would get other
+ * recipients: a sync may have changed them since the plan was made.
  */
 async function renameAll(
   moves: Move[],
   passwordOpened: Map<string, EntryView>,
+  sameRecipients: SameRecipients,
 ): Promise<boolean> {
+  if (!keepsRecipients(moves, sameRecipients)) return false;
   const done: Move[] = [];
   try {
     for (const step of moves) {
@@ -541,10 +547,13 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   /** Each list is all or nothing on its own. The caller reads the list afterwards. */
   const renameEach = useCallback(async (lists: Move[][]) => {
     const results: boolean[] = [];
+    const sameRecipients = storeRecipientCheck();
     renaming.current += 1;
     try {
       for (const moves of lists) {
-        results.push(await renameAll(moves, passwordOpened.current));
+        results.push(
+          await renameAll(moves, passwordOpened.current, sameRecipients),
+        );
         // Let the screen draw between items.
         await Promise.resolve();
       }
@@ -585,7 +594,13 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     async (folder: string, name: string): Promise<RenameResult> => {
       const before = entriesRef.current.map((entry) => entry.path);
       const foldersBefore = tidyFolders(readLocalFolders(), before);
-      const plan = planRename(folder, name, before, readLocalFolders());
+      const plan = planRename(
+        folder,
+        name,
+        before,
+        readLocalFolders(),
+        storeRecipientCheck(),
+      );
       if (!plan.ok) return plan;
       const [renamed] = await renameEach([plan.moves]);
       const change: FolderChange = (folders) =>
@@ -614,7 +629,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       } catch {
         return { restored: 0, skipped: record.moves.length };
       }
-      const plan = planUndo(record.moves, now);
+      const plan = planUndo(record.moves, now, storeRecipientCheck());
       const results = await renameEach(plan.moves.map((step) => [step]));
       const restored = results.filter(Boolean).length;
       load((folders) =>
