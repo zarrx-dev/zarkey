@@ -1,9 +1,14 @@
 // Shared parts of the third-party licence generators. Plain Node, no packages.
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { asStandard, isStandard } from "./classify.mjs";
+import {
+  asStandard,
+  classifyLicence,
+  isGoogleTermsText,
+  isStandard,
+} from "./classify.mjs";
 
 export const here = dirname(fileURLToPath(import.meta.url));
 export const repoRoot = join(here, "..", "..");
@@ -97,6 +102,25 @@ export function licenceFiles(dir) {
     .filter((path) => statSync(path).isFile());
 }
 
+/**
+ * Licence files that are checked without being shown: what is in folders such as
+ * LICENSES/, and with `deep`, the licence files of every folder.
+ */
+export function filesToCheck(dir, deep = false, inFolder = false) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    const named = LICENCE_FILE.test(entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === "node_modules" || !(deep || inFolder || named)) {
+        return [];
+      }
+      return filesToCheck(path, deep, inFolder || named);
+    }
+    const wanted = entry.isFile() && (inFolder || (deep && named));
+    return wanted && !CODE_FILE.test(entry.name) ? [path] : [];
+  });
+}
+
 export function readText(path) {
   return cleanText(readFileSync(path, "utf8"));
 }
@@ -152,13 +176,47 @@ export function overrideFor(name, table = overrides().packages) {
 }
 
 /**
+ * Stops the run on a copyleft or non-free text, unless "thirdParty" in
+ * overrides.json says why it may ship. An approval names what was found, so
+ * another such licence showing up later still stops. Returns the licence to show.
+ */
+export function checkText(
+  key,
+  where,
+  text,
+  problems,
+  approvals = overrides().thirdParty,
+) {
+  const found = classifyLicence(text);
+  const blocked = isGoogleTermsText(text)
+    ? ["Google terms"]
+    : [found.blocked, ...(found.alsoBlocked ?? [])].filter(Boolean);
+  if (!blocked.length) return found.label;
+  const approval = approvals?.[key];
+  const approved = [approval?.found].flat();
+  if (
+    blocked.every((id) => approved.includes(id)) &&
+    approval.licence &&
+    approval.source
+  ) {
+    return approval.licence;
+  }
+  const value = JSON.stringify(blocked.length > 1 ? blocked : blocked[0]);
+  const problem = `${where}: holds a ${blocked.join(" and ")} text. Check it, then add "${key}" under "thirdParty" in scripts/licences/overrides.json with "found": ${value}, "licence" and "source".`;
+  if (!problems.includes(problem)) problems.push(problem);
+  return found.label;
+}
+
+/**
  * One dependency with its licence and texts. Problems are collected rather than
- * thrown, so one run names them all.
+ * thrown, so one run names them all. `files` are shown and checked, `checkOnly`
+ * only checked; `dir` is the package, to name files by.
  */
 export function makeEntry(
-  { name, version, licence, files = [], authors },
+  { name, version, licence, files = [], checkOnly = [], dir, authors },
   problems,
   table,
+  approvals,
 ) {
   const override = overrideFor(name, table) ?? {};
   const expression = override.licence ?? licence;
@@ -169,13 +227,23 @@ export function makeEntry(
     );
     return null;
   }
-  let texts = files.map(readText).filter(Boolean);
+  const read = (file) => ({ file, text: readText(file) });
+  let shown = files.map(read);
   if (override.ownPartBefore) {
-    texts = texts.map((t) => cleanText(t.split(override.ownPartBefore)[0]));
+    shown = shown.map(({ file, text }) => ({
+      file,
+      text: cleanText(text.split(override.ownPartBefore)[0]),
+    }));
   }
   if (override.text) {
-    texts = [readText(join(here, "data", "texts", override.text))];
+    shown = [read(join(here, "data", "texts", override.text))];
   }
+  // A cut or replaced text is judged as it ships.
+  for (const { file, text } of [...shown, ...checkOnly.map(read)]) {
+    const path = relative(dir ?? dirname(file), file);
+    checkText(name, `${label}, ${path}`, text, problems, approvals);
+  }
+  let texts = shown.map((s) => s.text).filter(Boolean);
   // A notice alone is not the licence.
   const onlyNotice =
     files.length > 0 && files.every((f) => /notice[^/]*$/i.test(f));

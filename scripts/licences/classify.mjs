@@ -128,7 +128,7 @@ const OPENING = 2000;
 
 /**
  * `label` is what a row shows; "See text" when nothing is certain. `blocked`
- * names a licence that must not ship unseen.
+ * names a licence that must not ship unseen, `alsoBlocked` any further ones.
  */
 export function classifyLicence(raw) {
   const text = tidy(raw);
@@ -159,11 +159,21 @@ export function classifyLicence(raw) {
   if (ids.length === 1) label = shown(ids[0]);
   else if (ids.length > 1) label = "Several licences";
 
-  const blocked = found.find(
-    ([id, at]) =>
-      at < OPENING && BLOCKED.test(id) && !(exception && /^GPL/.test(id)),
-  )?.[0];
-  return { label, blocked };
+  let blocked = found
+    .filter(
+      ([id, at]) =>
+        at < OPENING && BLOCKED.test(id) && !(exception && /^GPL/.test(id)),
+    )
+    .map(([id]) => id);
+  if (blocked.some((id) => id.startsWith("GPL-"))) {
+    blocked = blocked.filter((id) => id !== "GPL");
+  }
+  const [main, ...others] = new Set(blocked);
+  return {
+    label,
+    blocked: main,
+    ...(others.length && { alsoBlocked: others }),
+  };
 }
 
 /** Google's own SDK terms, which some artifacts file among third-party notices. */

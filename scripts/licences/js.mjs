@@ -3,6 +3,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import {
+  filesToCheck,
   here,
   licenceFiles,
   makeEntry,
@@ -111,6 +112,8 @@ export function jsEntries({ modules = [], packageDirs = [] }, problems) {
         version: manifest.version,
         licence: licenceOf(manifest),
         files,
+        checkOnly: ["", ...inner].flatMap((d) => filesToCheck(join(root, d))),
+        dir: root,
         authors: people.map(authorName),
       },
       problems,
