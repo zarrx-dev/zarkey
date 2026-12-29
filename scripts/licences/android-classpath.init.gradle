@@ -1,0 +1,80 @@
+// Adds :app:zarkeyLicenceClasspath, which writes what the release build really
+// resolved: every external artifact with its pom and parent poms, and the
+// directories of the local projects. Used by scripts/licences/app.mjs.
+
+import groovy.json.JsonOutput
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedArtifactResult
+import org.gradle.maven.MavenModule
+import org.gradle.maven.MavenPomArtifact
+
+gradle.projectsEvaluated {
+  // Init scripts also run for included builds, such as the React Native plugin.
+  def app = gradle.rootProject.findProject(":app")
+  if (app == null) return
+  def out = new File(gradle.startParameter.projectProperties["zarkeyLicenceOut"] ?: "classpath.json")
+
+  app.tasks.register("zarkeyLicenceClasspath") {
+    doLast {
+      def configuration = app.configurations.getByName("releaseRuntimeClasspath")
+
+      def files = [:].withDefault { [] }
+      configuration.incoming.artifactView {
+        lenient(true)
+        componentFilter { it instanceof ModuleComponentIdentifier }
+      }.artifacts.each {
+        files[it.id.componentIdentifier.displayName] << it.file.absolutePath
+      }
+
+      def pomCache = [:]
+      // A pom query, not a dependency: a dependency on a library published with
+      // several build types is ambiguous.
+      def pom = { String group, String module, String version ->
+        def key = "${group}:${module}:${version}".toString()
+        if (!pomCache.containsKey(key)) {
+          def found = app.dependencies.createArtifactResolutionQuery()
+            .forModule(group, module, version)
+            .withArtifacts(MavenModule, MavenPomArtifact)
+            .execute().resolvedComponents
+            .collectMany { it.getArtifacts(MavenPomArtifact) }
+            .findAll { it instanceof ResolvedArtifactResult }
+          if (found.isEmpty()) throw new GradleException("No pom found for ${key}")
+          pomCache[key] = found.first().file
+        }
+        pomCache[key]
+      }
+
+      def components = []
+      def projects = []
+      configuration.incoming.resolutionResult.allComponents.each { component ->
+        def id = component.id
+        if (id instanceof ProjectComponentIdentifier) {
+          def project = app.rootProject.findProject(id.projectPath)
+          if (project != null) projects << project.projectDir.absolutePath
+          return
+        }
+        if (!(id instanceof ModuleComponentIdentifier)) return
+        def poms = []
+        def next = [id.group, id.module, id.version]
+        while (next != null && poms.size() < 6) {
+          def file = pom(*next)
+          poms << file.absolutePath
+          def parent = new groovy.xml.XmlSlurper().parse(file).parent
+          next = parent.isEmpty() ? null :
+            [parent.groupId.text(), parent.artifactId.text(), parent.version.text()]
+        }
+        components << [
+          group: id.group,
+          name: id.module,
+          version: id.version,
+          files: files[id.displayName],
+          poms: poms,
+        ]
+      }
+
+      out.parentFile?.mkdirs()
+      out.text = JsonOutput.toJson([components: components, projects: projects])
+    }
+  }
+}

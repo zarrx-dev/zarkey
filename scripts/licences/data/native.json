@@ -1,0 +1,153 @@
+{
+  "comment": "Code inside prebuilt Android artifacts and vendored inside packages, which no manifest names. 'artifact' is a pattern on group:name. Text sources: each project's licence file on GitHub at the version React Native pins.",
+  "reactNativeDependencies": [
+    "boost",
+    "doubleconversion",
+    "fastFloat",
+    "fmt",
+    "folly",
+    "gflags",
+    "glog",
+    "nlohmannjson"
+  ],
+  "embedded": [
+    {
+      "artifact": "^com\\.facebook\\.react:react-android$",
+      "name": "Folly",
+      "licence": "Apache-2.0",
+      "texts": ["folly.txt"]
+    },
+    {
+      "artifact": "^com\\.facebook\\.react:react-android$",
+      "name": "glog",
+      "licence": "BSD-3-Clause",
+      "texts": ["glog.txt"]
+    },
+    {
+      "artifact": "^com\\.facebook\\.react:react-android$",
+      "name": "double-conversion",
+      "licence": "BSD-3-Clause",
+      "texts": ["double-conversion.txt"]
+    },
+    {
+      "artifact": "^com\\.facebook\\.react:react-android$",
+      "name": "fmt",
+      "licence": "MIT",
+      "texts": ["fmt.txt"]
+    },
+    {
+      "artifact": "^com\\.facebook\\.react:react-android$",
+      "name": "Boost",
+      "licence": "BSL-1.0",
+      "texts": ["boost.txt"]
+    },
+    {
+      "artifact": "^com\\.facebook\\.react:react-android$",
+      "name": "fast_float",
+      "licence": "MIT",
+      "texts": ["fast-float-mit.txt"]
+    },
+    {
+      "artifact": "^com\\.facebook\\.react:react-android$",
+      "name": "JSON for Modern C++",
+      "licence": "MIT",
+      "texts": ["nlohmann-json.txt"]
+    },
+    {
+      "artifact": "^com\\.facebook\\.react:react-android$",
+      "name": "libc++ (Android NDK)",
+      "licence": "Apache-2.0 with LLVM-exception",
+      "texts": ["libcxx.txt"]
+    },
+    {
+      "artifact": "^com\\.facebook\\.hermes:hermes-android$",
+      "name": "LLVH (in Hermes)",
+      "licence": "Apache-2.0 with LLVM-exception",
+      "texts": ["llvh.txt"]
+    },
+    {
+      "artifact": "^com\\.facebook\\.hermes:hermes-android$",
+      "name": "dtoa (in Hermes)",
+      "licence": "dtoa licence",
+      "texts": ["dtoa.txt"]
+    },
+    {
+      "artifact": "^com\\.facebook\\.hermes:hermes-android$",
+      "name": "Dragonbox (in Hermes)",
+      "licence": "BSL-1.0",
+      "texts": ["dragonbox.txt"]
+    },
+    {
+      "artifact": "^com\\.facebook\\.hermes:hermes-android$",
+      "name": "zip (in Hermes)",
+      "licence": "Unlicense",
+      "texts": ["hermes-zip.txt"]
+    },
+    {
+      "artifact": "^com\\.facebook\\.fresco:nativeimagetranscoder$",
+      "name": "libjpeg-turbo",
+      "licence": "IJG and BSD-3-Clause",
+      "texts": ["libjpeg-statement.txt", "libjpeg-turbo.txt", "libjpeg-ijg.txt"]
+    },
+    {
+      "artifact": "^com\\.facebook\\.fresco:(webpsupport|animated-webp)$",
+      "name": "libwebp",
+      "licence": "BSD-3-Clause",
+      "texts": ["libwebp.txt"]
+    },
+    {
+      "artifact": "^com\\.facebook\\.fresco:(animated-gif|gif)$",
+      "name": "GIFLIB",
+      "licence": "MIT",
+      "texts": ["giflib.txt"]
+    },
+    {
+      "artifact": "^com\\.squareup\\.okhttp3:okhttp(-android)?$",
+      "name": "Public Suffix List (in OkHttp)",
+      "licence": "MPL-2.0",
+      "texts": ["public-suffix-list.txt"]
+    },
+    {
+      "artifact": "^io\\.github\\.zxing-cpp:android$",
+      "name": "libzueci (in ZXing-C++)",
+      "version": "1.0.1",
+      "licence": "BSD-3-Clause",
+      "texts": ["libzueci.txt"],
+      "source": "Tag v3.1.1 of github.com/zxing-cpp/zxing-cpp: the headers in core/src/libzueci say BSD-3-Clause, Copyright (C) 2022 gitlost, and the repository has no licence file for it, so the standard text carries that line."
+    },
+    {
+      "artifact": "^io\\.github\\.zxing-cpp:android$",
+      "name": "Hoehrmann UTF-8 decoder (in ZXing-C++)",
+      "licence": "MIT",
+      "texts": ["hoehrmann-utf8.txt"],
+      "source": "Tag v3.1.1: the notice in zueci_decode_utf8 in core/src/libzueci/zueci.c, as written there; core/src/Utf.cpp uses the same decoder."
+    },
+    {
+      "artifact": "^androidx\\.camera:camera-core$",
+      "name": "libyuv (in AndroidX Camera)",
+      "licence": "BSD-3-Clause",
+      "texts": ["libyuv.txt"],
+      "source": "LICENSE of chromium.googlesource.com/libyuv/libyuv."
+    }
+  ],
+  "groupTexts": {
+    "com.facebook.react": ["react-native.txt"],
+    "com.facebook.hermes": ["hermes.txt"],
+    "com.facebook.fresco": ["fresco.txt"],
+    "com.parse.bolts": ["bolts.txt", "bolts-patents.txt"],
+    "com.facebook.device.yearclass": [
+      "device-year-class.txt",
+      "device-year-class-patents.txt"
+    ]
+  },
+  "vendoredJs": {
+    "expo-router": [
+      {
+        "dir": "build/react-navigation",
+        "name": "React Navigation",
+        "licence": "MIT",
+        "text": "react-navigation.txt"
+      }
+    ]
+  }
+}

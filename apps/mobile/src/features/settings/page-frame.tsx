@@ -18,6 +18,8 @@ type PageFrameProps = {
   centered?: boolean;
   /** Snackbars, sheets and dialogs drawn over the page. */
   overlay?: ReactNode;
+  /** Off when the children scroll themselves, as a virtualized list does. */
+  scroll?: boolean;
 };
 
 /** Back bar, scrolling body and pinned buttons, as in the settings sub-screens. */
@@ -28,19 +30,24 @@ export function PageFrame({
   onBack,
   centered,
   overlay,
+  scroll = true,
 }: PageFrameProps) {
   const router = useRouter();
   return (
     <Screen bottom>
       <TopBar title={title} onBack={onBack ?? (() => router.back())} />
-      <ScrollView
-        contentContainerStyle={[styles.content, centered && styles.centered]}
-        keyboardShouldPersistTaps="handled"
-      >
-        <CenteredContext.Provider value={!!centered}>
-          {children}
-        </CenteredContext.Provider>
-      </ScrollView>
+      {scroll ? (
+        <ScrollView
+          contentContainerStyle={[styles.content, centered && styles.centered]}
+          keyboardShouldPersistTaps="handled"
+        >
+          <CenteredContext.Provider value={!!centered}>
+            {children}
+          </CenteredContext.Provider>
+        </ScrollView>
+      ) : (
+        children
+      )}
       {actions ? <View style={styles.actions}>{actions}</View> : null}
       {overlay}
     </Screen>

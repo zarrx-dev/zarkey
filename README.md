@@ -134,6 +134,4 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## License
 
-[GNU AGPL v3](LICENSE) (AGPL-3.0-only).
-
-Designed and developed by Zarrx Technologies.
+[GNU AGPL v3](LICENSE) (AGPL-3.0-only), with an [additional permission](LICENSE-EXCEPTION.md) for the Google libraries in the Android app.
