@@ -12,8 +12,12 @@ type DialogProps = {
   text?: string;
   /** Red icon above the title. */
   icon?: IconName;
+  /** "primary" draws the icon teal, for good news. */
+  iconTone?: "error" | "primary";
   /** Text buttons, right aligned. */
   actions?: ReactNode;
+  /** One button under the other, each the full width. */
+  stacked?: boolean;
   /** Between the text and the buttons, for a field. */
   children?: ReactNode;
   /** The dialog is on screen; a field can take the focus now. */
@@ -27,7 +31,9 @@ export function Dialog({
   title,
   text,
   icon,
+  iconTone = "error",
   actions,
+  stacked,
   children,
   onShow,
 }: DialogProps) {
@@ -58,7 +64,13 @@ export function Dialog({
         <View style={[styles.dialog, { boxShadow: shadows.dialog }]}>
           {icon ? (
             <View style={styles.icon}>
-              <Icon name={icon} size={28} color={colors.errorText} />
+              <Icon
+                name={icon}
+                size={28}
+                color={
+                  iconTone === "primary" ? colors.primary : colors.errorText
+                }
+              />
             </View>
           ) : null}
           <Text accessibilityRole="header" style={styles.title}>
@@ -66,7 +78,11 @@ export function Dialog({
           </Text>
           {text ? <Text style={styles.text}>{text}</Text> : null}
           {children}
-          {actions ? <View style={styles.actions}>{actions}</View> : null}
+          {actions ? (
+            <View style={[styles.actions, stacked && styles.stacked]}>
+              {actions}
+            </View>
+          ) : null}
         </View>
       </View>
     </Modal>
@@ -107,4 +123,5 @@ const makeStyles = ({ colors, radii }: Theme) =>
       gap: 8,
       marginTop: 20,
     },
+    stacked: { flexDirection: "column", alignItems: "stretch", gap: 4 },
   });

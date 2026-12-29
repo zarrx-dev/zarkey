@@ -57,7 +57,7 @@ export type FillSummary = {
 export type SaveLoginRequest = {
   kind: "save";
   /** Set when it comes back as the form after a failed background save. */
-  error?: "exists" | "failed" | null;
+  error?: "exists" | "hasLogin" | "failed" | null;
   /** Where the entry starts: the web domain, else the app's name. */
   path: string;
   url: string;
@@ -89,6 +89,13 @@ export type UpdateGeneratedRequest = {
 export type LaunchRequest = SaveLoginRequest | { kind: "route"; route: string };
 
 export type RememberedApp = { packageName: string; path: string };
+
+/** An installed browser and whether it hands its forms to the autofill service; null: unknown. */
+export type BrowserAutofillState = {
+  packageName: string;
+  label: string;
+  state: "on" | "off" | null;
+};
 
 type RawLaunchRequest =
   | {
@@ -126,6 +133,8 @@ type ZarkeyAutofillNative = {
   requestAutofillService(): void;
   disableAutofillService(): void;
   openChrome(): boolean;
+  getBrowserAutofillStates(): Promise<BrowserAutofillState[]>;
+  openBrowserAutofillSettings(packageName: string): boolean;
   moveTaskToBack(): boolean;
   showToast(text: string): boolean;
   takeLaunchRequest(): RawLaunchRequest | null;
@@ -195,7 +204,9 @@ export function cancelAutofill(): void {
  * A background save failed: opens the prefilled New entry form in the app (with `error` shown)
  * and closes the autofill activity. The login travels natively, never through JavaScript.
  */
-export function openSaveForm(error: "exists" | "failed"): void {
+export function openSaveForm(
+  error: NonNullable<SaveLoginRequest["error"]>,
+): void {
   try {
     autofillNative()?.openSaveForm(error);
   } catch {
@@ -312,6 +323,26 @@ export function openChrome(): boolean {
   }
 }
 
+/** The installed browsers Zarkey trusts, with their autofill setting; [] when it cannot tell. */
+export async function getBrowserAutofillStates(): Promise<
+  BrowserAutofillState[]
+> {
+  try {
+    return (await autofillNative()?.getBrowserAutofillStates()) ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/** Opens that browser's own autofill settings; false when it cannot. */
+export function openBrowserAutofillSettings(packageName: string): boolean {
+  try {
+    return autofillNative()?.openBrowserAutofillSettings(packageName) ?? false;
+  } catch {
+    return false;
+  }
+}
+
 /** Sends Zarkey to the back so the app that was in front before it returns; false if it could not. */
 export function moveTaskToBack(): boolean {
   try {
@@ -344,7 +375,10 @@ export function takeLaunchRequest(): LaunchRequest | null {
     if (!raw.path || !raw.url || !raw.password) return null;
     return {
       kind: "save",
-      error: raw.error === "exists" ? "exists" : "failed",
+      error:
+        raw.error === "exists" || raw.error === "hasLogin"
+          ? raw.error
+          : "failed",
       path: raw.path,
       url: raw.url,
       appPackage: raw.appPackage ?? null,

@@ -2,12 +2,15 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Image, Modal, StyleSheet, View } from "react-native";
 import {
+  type BrowserAutofillState,
   disableAutofillService,
   getAppIcon,
   getAppLabel,
+  getBrowserAutofillStates,
   indexList,
   indexSyncEntry,
   isAutofillEnabled,
+  openBrowserAutofillSettings,
   openChrome,
   requestAutofillService,
 } from "../../../modules/zarkey-keystore";
@@ -21,6 +24,7 @@ import { SettingRow } from "../../components/setting-row";
 import { Sheet } from "../../components/sheet";
 import { Snackbar } from "../../components/snackbar";
 import { SwitchRow } from "../../components/switch-row";
+import { stopAutofillCards } from "../../lib/autofill-card";
 import { withoutAppLine } from "../../lib/autofill-index";
 import { useSettings } from "../../lib/settings";
 import { useVault } from "../../lib/vault";
@@ -29,6 +33,8 @@ import { UnlockGate } from "../vault/unlock-gate";
 import { PageFrame } from "./page-frame";
 
 type AppRow = { packageName: string; path: string; label: string };
+
+const CHROME = "com.android.chrome";
 
 /** The remembered apps, named by the installed app (else the package), sorted by name. */
 async function loadRows(): Promise<AppRow[]> {
@@ -123,11 +129,12 @@ function ForgetRunner({
   );
 }
 
-/** Settings, Autofill (design 2026-12-06-16, last frame). */
+/** Settings, Autofill (design 2026-12-29-10). */
 export function AutofillScreen() {
   const { settings, update } = useSettings();
   const [enabled, setEnabled] = useState(false);
   const [rows, setRows] = useState<AppRow[]>([]);
+  const [browsers, setBrowsers] = useState<BrowserAutofillState[]>([]);
   const [selected, setSelected] = useState<AppRow | null>(null);
   const [forgetting, setForgetting] = useState<AppRow | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -135,6 +142,14 @@ export function AutofillScreen() {
   const refresh = useCallback(() => {
     setEnabled(isAutofillEnabled());
     void loadRows().then(setRows);
+    // Chrome keeps its row without a value; other browsers that cannot say are left out.
+    void getBrowserAutofillStates().then((found) =>
+      setBrowsers(
+        found.filter(
+          (browser) => browser.state !== null || browser.packageName === CHROME,
+        ),
+      ),
+    );
   }, []);
 
   useFocusEffect(refresh);
@@ -150,14 +165,17 @@ export function AutofillScreen() {
   const toggleService = () => {
     if (enabled) {
       disableAutofillService();
+      // Turned off on purpose: the vault does not offer it again.
+      stopAutofillCards();
       setEnabled(isAutofillEnabled());
     } else {
       requestAutofillService();
     }
   };
 
-  const onChrome = () => {
-    if (!openChrome()) setMessage("Chrome is not installed");
+  const openBrowser = (packageName: string) => {
+    if (openBrowserAutofillSettings(packageName)) return;
+    if (packageName === CHROME) openChrome();
   };
 
   const onForgotten = useCallback(
@@ -230,12 +248,6 @@ export function AutofillScreen() {
             value={enabled}
             onValueChange={toggleService}
           />
-          <SettingRow
-            icon="globe"
-            title="Chrome"
-            value="Turn on in Chrome"
-            onPress={onChrome}
-          />
           <SwitchRow
             icon="download"
             title="Offer to save new logins"
@@ -244,6 +256,30 @@ export function AutofillScreen() {
           />
         </Group>
       </View>
+      {enabled && browsers.length > 0 ? (
+        <>
+          <SectionLabel text="Browsers" />
+          <View style={styles.block}>
+            <Group>
+              {browsers.map((browser) => (
+                <SettingRow
+                  key={browser.packageName}
+                  leading={<AppIconTile packageName={browser.packageName} />}
+                  title={browser.label}
+                  value={
+                    browser.state === null
+                      ? undefined
+                      : browser.state === "on"
+                        ? "On"
+                        : "Off"
+                  }
+                  onPress={() => openBrowser(browser.packageName)}
+                />
+              ))}
+            </Group>
+          </View>
+        </>
+      ) : null}
       {rows.length > 0 ? (
         <>
           <SectionLabel text="Remembered apps" />

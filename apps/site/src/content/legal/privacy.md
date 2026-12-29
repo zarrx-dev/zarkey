@@ -2,7 +2,7 @@
 
 title: Privacy policy
 description: What Zarkey stores, what the relay sees, which third parties are involved and what rights you have. No account, no ads, no tracking in the app.
-updated: 2026-12-25
+updated: 2026-12-29
 ---
 
 This policy covers Zarkey: the Android app, the browser extension, the relay software and the hosted relay, and this website. It describes what the software does on the date above.
@@ -34,7 +34,7 @@ Android backup is off for Zarkey. Your git repository and your key backup are th
 ### Permissions
 
 - **Camera:** only to scan QR codes: pairing a browser, adding a device, and one-time codes.
-- **Notifications:** to show requests from your paired browsers.
+- **Notifications:** to show requests from your paired browsers, and that Zarkey is unlocked.
 - **Biometrics:** to approve a sign-in and unlock your key with your fingerprint.
 - **Autofill:** to fill logins in apps and sites on your phone. It works offline.
 - **Installed apps:** to show app names and icons next to their logins.

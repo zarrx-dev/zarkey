@@ -1008,7 +1008,10 @@ async function handleAnswer(
     } else {
       await finish(mine, {
         kind: "error",
-        message: "No login form on this page.",
+        // Without a username there was nothing to put on a username-first page.
+        message: username
+          ? "No login form on this page."
+          : "No password box on this page.",
         tabId,
       });
     }

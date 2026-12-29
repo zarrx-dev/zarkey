@@ -257,6 +257,315 @@ fn a_code_is_attached_to_an_existing_login() -> TestResult {
     Ok(())
 }
 
+fn item(title: &str, url: &str, user: &str, password: &str) -> ImportItem {
+    ImportItem::new(title, url, user, password)
+}
+
+fn private_batch(fx: &Fixture, items: Vec<ImportItem>) -> Result<Batch, zarkey_core::Error> {
+    let mut batch = Batch::new("Chrome", items, 0, &fx.store.list()?);
+    batch.set_encrypt_names(true);
+    Ok(batch)
+}
+
+#[test]
+fn private_names_come_from_the_title_or_are_suggested() -> TestResult {
+    let fx = fixture(&[])?;
+    let github = "https://www.github.com/login";
+    let items = vec![
+        item("GitHub work", github, "alex", "fake-1"),
+        item("github.com", github, "sam", "fake-2"),
+        item("WWW.GitHub.com", github, "kim", "fake-3"),
+        item("https://github.com/", github, "lee", "fake-4"),
+        item("", github, "", "fake-5"),
+        item("alex", github, "Alex", "fake-6"),
+        item(
+            "GitHub (dev@example.com)",
+            github,
+            "dev@example.com",
+            "fake-7",
+        ),
+        item("a/b: c", github, "amy", "fake-8"),
+        item("github WORK", github, "bob", "fake-9"),
+        item("My Bank", "", "joe", "fake-10"),
+        item("", "", "joe", "fake-11"),
+        item("joe", "", "joe", "fake-12"),
+    ];
+    let batch = private_batch(&fx, items)?;
+    assert_eq!(
+        batch.names(),
+        [
+            "github.com/GitHub work",
+            "github.com/login",
+            "github.com/login-2",
+            "github.com/login-3",
+            "github.com/login-4",
+            "github.com/login-5",
+            "github.com/login-6",
+            "github.com/a_b_ c",
+            "github.com/github WORK-2",
+            "My Bank/login",
+            "unnamed/login",
+            "unnamed/login-2",
+        ]
+    );
+    assert!(!batch.needs_compare());
+    assert_eq!(batch.counts().new, 12);
+    Ok(())
+}
+
+#[test]
+fn private_names_avoid_the_store_and_write_the_username_inside() -> TestResult {
+    let fx = fixture(&[])?;
+    let mut batch = private_batch(
+        &fx,
+        vec![
+            item("", "https://example.com", "alex@example.com", "fake-1"),
+            item("", "https://example.com", "", "fake-2"),
+        ],
+    )?;
+    // Taken between the preview and the write: nothing is overwritten.
+    fx.store
+        .add("other/thing", &Entry::parse("x\n"), &fx.public, None)?;
+    let report = batch.apply(&fx.store, &fx.public, None);
+    assert_eq!(report.added, 2);
+    assert_eq!(
+        read(&fx, "example.com/login"),
+        "fake-1\nusername: alex@example.com\nurl: https://example.com\n"
+    );
+    assert_eq!(
+        read(&fx, "example.com/login-2"),
+        "fake-2\nurl: https://example.com\n"
+    );
+    assert!(fx.store.list()?.iter().all(|n| !n.contains("alex")));
+    assert_eq!(
+        batch.commit_message(report.written()),
+        "Import 2 entries from Chrome"
+    );
+    Ok(())
+}
+
+#[test]
+fn switching_encrypted_names_off_and_on_gives_the_same() -> TestResult {
+    let fx = fixture(&existing_entries())?;
+    let plain = Batch::new("Chrome", chrome_items(), 0, &fx.store.list()?);
+    let once = private_batch(&fx, chrome_items())?;
+
+    let mut batch = private_batch(&fx, chrome_items())?;
+    batch.set_encrypt_names(false);
+    assert_eq!(batch.names(), plain.names());
+    assert_eq!(batch.counts(), plain.counts());
+    assert!(!batch.needs_compare());
+    batch.set_encrypt_names(true);
+    assert_eq!(batch.names(), once.names());
+    assert_eq!(batch.counts(), once.counts());
+    assert_eq!(batch.needs_compare(), once.needs_compare());
+
+    // Off again, after reading: the usual comparison, with the usual lines.
+    batch.resolve(&mut |name| fx.store.read(name, &fx.secret, PASS));
+    batch.set_encrypt_names(false);
+    assert_eq!(batch.summary(), Default::default());
+    batch.resolve(&mut |name| fx.store.read(name, &fx.secret, PASS));
+    batch.apply(&fx.store, &fx.public, None);
+    assert_eq!(
+        read(&fx, "example.com/alice@example.com-2"),
+        "fake-pass-4\nlogin: alice@example.com\nurl: https://example.com\n"
+    );
+    Ok(())
+}
+
+#[test]
+fn an_account_under_an_encrypted_name_is_found_after_reading() -> TestResult {
+    let fx = fixture(&[
+        (
+            "example.com/login",
+            "fake-1\nusername: alex\nurl: https://example.com\n",
+        ),
+        ("example.com/login-2", "old\nuser: Sam\n"),
+        ("example.com/kim", "fake-3\nurl: https://example.com\n"),
+        ("example.com/login-3", "fake-4\n"),
+        ("unrelated.com/login", "fake-5\nusername: alex\n"),
+    ])?;
+    let url = "https://example.com";
+    let mut batch = private_batch(
+        &fx,
+        vec![
+            item("", url, "alex", "fake-1"),
+            item("", url, "sam", "new"),
+            item("", url, "kim", "fake-3"),
+            item("", url, "lee", "fake-6"),
+            // A second password for an account the store has once.
+            item("", url, "alex", "other"),
+        ],
+    )?;
+    // Before reading, nothing counts as a duplicate and nothing would be written.
+    assert!(batch.needs_compare());
+    assert_eq!((batch.counts().new, batch.counts().duplicates), (5, 0));
+    assert!(batch.duplicate_names().is_empty());
+
+    let mut read_names = Vec::new();
+    let summary = batch.resolve(&mut |name| {
+        read_names.push(name.to_owned());
+        fx.store.read(name, &fx.secret, PASS)
+    });
+    assert!(read_names.iter().all(|n| n.starts_with("example.com/")));
+    assert_eq!(read_names.len(), 4);
+    assert_eq!(summary.identical, ["example.com/login"]);
+    // Its file name is the username; the line is added, as without encrypted usernames.
+    assert_eq!(summary.merged, ["example.com/kim"]);
+    assert_eq!(summary.conflicts.len(), 1);
+    assert_eq!(summary.conflicts[0].name, "example.com/login-2");
+    assert_eq!(summary.conflicts[0].keys, ["password", "login"]);
+    assert!(!batch.needs_compare());
+    assert_eq!((batch.counts().new, batch.counts().duplicates), (2, 3));
+
+    assert!(batch.choose("example.com/login-2", true));
+    let report = batch.apply(&fx.store, &fx.public, None);
+    assert_eq!(
+        (
+            report.added,
+            report.merged,
+            report.replaced,
+            report.unchanged
+        ),
+        (2, 1, 1, 1)
+    );
+    assert!(read(&fx, "example.com/login-2").starts_with("new\nuser: sam\n"));
+    // The new rows take the free numbers.
+    assert_eq!(
+        read(&fx, "example.com/login-4"),
+        "fake-6\nusername: lee\nurl: https://example.com\n"
+    );
+    assert_eq!(
+        read(&fx, "example.com/login-5"),
+        "other\nusername: alex\nurl: https://example.com\n"
+    );
+    Ok(())
+}
+
+#[test]
+fn importing_the_same_file_again_with_encrypted_names_adds_nothing() -> TestResult {
+    let fx = fixture(&[])?;
+    let items = || {
+        vec![
+            item("GitHub work", "https://github.com", "alex", "fake-1"),
+            item("", "https://github.com", "sam", "fake-2"),
+            item("", "https://github.com", "", "fake-3"),
+            item("My Bank", "", "joe", "fake-4"),
+        ]
+    };
+    private_batch(&fx, items())?.apply(&fx.store, &fx.public, None);
+    let before = fx.store.list()?;
+
+    let mut batch = private_batch(&fx, items())?;
+    let summary = batch.resolve(&mut |name| fx.store.read(name, &fx.secret, PASS));
+    assert_eq!(summary.identical.len(), 4);
+    let report = batch.apply(&fx.store, &fx.public, None);
+    assert_eq!((report.written(), report.unchanged), (0, 4));
+    assert_eq!(fx.store.list()?, before);
+    Ok(())
+}
+
+/// Logins without a username whose title is an email address, with and without a URL.
+fn address_titles() -> Vec<ImportItem> {
+    vec![
+        item("alex@mail.test", "https://github.com", "", "fake-1"),
+        item("kim@mail.test", "", "", "fake-2"),
+    ]
+}
+
+#[test]
+fn an_address_as_the_title_is_written_inside_as_the_username() -> TestResult {
+    let fx = fixture(&[])?;
+    private_batch(&fx, address_titles())?.apply(&fx.store, &fx.public, None);
+    assert_eq!(
+        read(&fx, "github.com/login"),
+        "fake-1\nusername: alex@mail.test\nurl: https://github.com\n"
+    );
+    assert_eq!(
+        read(&fx, "unnamed/login"),
+        "fake-2\nusername: kim@mail.test\n"
+    );
+
+    // The same file again adds nothing.
+    let before = fx.store.list()?;
+    let mut batch = private_batch(&fx, address_titles())?;
+    let summary = batch.resolve(&mut |name| fx.store.read(name, &fx.secret, PASS));
+    assert_eq!(summary.identical.len(), 2);
+    let report = batch.apply(&fx.store, &fx.public, None);
+    assert_eq!((report.written(), report.unchanged), (0, 2));
+    assert_eq!(fx.store.list()?, before);
+    Ok(())
+}
+
+#[test]
+fn a_login_stored_without_the_address_gets_it_and_no_second_entry() -> TestResult {
+    let fx = fixture(&[])?;
+    Batch::new("Chrome", address_titles(), 0, &fx.store.list()?).apply(&fx.store, &fx.public, None);
+    let before = fx.store.list()?;
+
+    let mut batch = private_batch(&fx, address_titles())?;
+    let summary = batch.resolve(&mut |name| fx.store.read(name, &fx.secret, PASS));
+    assert_eq!(summary.merged, ["github.com", "kim@mail.test"]);
+    let report = batch.apply(&fx.store, &fx.public, None);
+    assert_eq!((report.added, report.merged), (0, 2));
+    assert!(read(&fx, "github.com").contains("username: alex@mail.test\n"));
+    assert!(read(&fx, "kim@mail.test").contains("username: kim@mail.test\n"));
+    assert_eq!(fx.store.list()?, before);
+    Ok(())
+}
+
+#[test]
+fn switching_encrypted_names_off_drops_the_address_line() -> TestResult {
+    let fx = fixture(&[("github.com", "fake-1\nurl: https://github.com\n")])?;
+    let mut batch = private_batch(&fx, address_titles())?;
+    batch.set_encrypt_names(false);
+    let summary = batch.resolve(&mut |name| fx.store.read(name, &fx.secret, PASS));
+    assert_eq!(summary.identical, ["github.com"]);
+    assert!(summary.merged.is_empty());
+    batch.apply(&fx.store, &fx.public, None);
+    assert_eq!(read(&fx, "kim@mail.test"), "fake-2\n");
+    Ok(())
+}
+
+#[test]
+fn unreadable_entries_match_by_file_name_only() -> TestResult {
+    let fx = fixture(&[("example.com/alex", "a\n"), ("example.com/login", "b\n")])?;
+    let url = "https://example.com";
+    let mut batch = private_batch(
+        &fx,
+        vec![item("", url, "alex", "x"), item("", url, "sam", "y")],
+    )?;
+    let summary = batch.resolve(&mut |_| Err(zarkey_core::Error::NoSecretKey));
+    assert_eq!(summary.failed.len(), 1);
+    assert_eq!(summary.failed[0].0, "example.com/alex");
+    assert_eq!(batch.names()[1], "example.com/login-2");
+    // Reading again tries it again.
+    let summary = batch.resolve(&mut |name| fx.store.read(name, &fx.secret, PASS));
+    assert!(summary.failed.is_empty());
+    assert_eq!(summary.conflicts.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn codes_keep_their_names_and_write_a_username_line() -> TestResult {
+    let fx = fixture(&[])?;
+    let mut code = item("GitHub", "", "alex", "");
+    code.otp_uri = Some("otpauth://totp/x?secret=KRSXG5CTMVRXEZLU".to_owned().into());
+    let mut batch = Batch::with_names(
+        "Aegis",
+        vec![("github/login".to_owned(), code)],
+        &fx.store.list()?,
+    );
+    batch.set_encrypt_names(true);
+    assert_eq!(batch.names(), ["github/login"]);
+    batch.apply(&fx.store, &fx.public, None);
+    assert_eq!(
+        read(&fx, "github/login"),
+        "\nusername: alex\notpauth://totp/x?secret=KRSXG5CTMVRXEZLU\n"
+    );
+    Ok(())
+}
+
 #[test]
 fn name_differing_only_in_case_goes_to_the_stored_entry() -> TestResult {
     let fx = fixture(&[("example.com/me", "pw\nlogin: me\n")])?;

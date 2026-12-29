@@ -13,7 +13,7 @@ The browser extension can save a login to your phone. You need a [paired browser
 4. For a new login, check the **Username** and where it is **Saved as**, then tap **Save**. This needs no unlock.
 5. For a login you already have, the phone asks **Update the password?** Tap **Update** and confirm with your fingerprint or passphrase. Only the password changes; notes, one-time codes and other fields stay.
 
-If you have several logins for the site, the phone asks **Update which login?** Tap one, or **Save as new**.
+When the phone cannot tell which login you mean, for example when the site has one named `login` or `work`, it asks **Update which login?** Tap one, or **Save as new**. If the login you pick has another username, the phone shows both and asks again before anything changes.
 
 With several phones paired, choose the phone on the card before you click **Save**. The choice is for that login only.
 

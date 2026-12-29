@@ -239,6 +239,17 @@ class ZarkeyAutofillModule : Module() {
       }
     }
 
+    // Installed browsers and whether each hands its forms to the autofill service.
+    AsyncFunction("getBrowserAutofillStates") { ->
+      BrowserAutofill.states(context)
+    }
+
+    // The browser's own autofill settings; false when it cannot be opened.
+    Function("openBrowserAutofillSettings") { packageName: String ->
+      val host = appContext.currentActivity ?: return@Function false
+      BrowserAutofill.openSettings(host, packageName)
+    }
+
     // Sends Zarkey's task to the back so the app that showed the save prompt comes to the front;
     // the state of Zarkey is kept.
     Function("moveTaskToBack") {

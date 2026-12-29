@@ -5,8 +5,13 @@ import { Button } from "../../components/button";
 import { Group } from "../../components/group";
 import { ListRow } from "../../components/list-row";
 import { TextField } from "../../components/text-field";
+import { encryptNamesEnabled } from "../../lib/encrypt-names";
 import { describeEntry, normalizeEntryPath } from "../../lib/entry-path";
 import {
+  type Doubt,
+  defaultLoginPath,
+  doubtAbout,
+  namedLoginEntry,
   type SaveView,
   withNewPassword,
   writtenLogin,
@@ -35,16 +40,28 @@ async function answered(send: () => Promise<void>): Promise<boolean> {
   }
 }
 
-/** Replaces the password of the chosen entry and answers. Rendered only while unlocked. */
+/**
+ * Replaces the password of the chosen entry and answers. Unless `confirmed`, an entry that may
+ * not be the one meant is asked about first, with nothing written. Rendered only while unlocked.
+ */
 export function Updater({
+  host,
   path,
   password,
+  username,
+  confirmed,
+  onAsk,
   send,
   onDone,
   onFailed,
 }: {
+  host: string;
   path: string;
   password: string;
+  /** The username the browser sent. */
+  username: string | undefined;
+  confirmed: boolean;
+  onAsk: (doubt: Doubt) => void;
   send: () => Promise<void>;
   onDone: (result: SaveDone) => void;
   onFailed: (error: unknown) => void;
@@ -56,7 +73,15 @@ export function Updater({
     if (started.current) return;
     started.current = true;
     const run = async () => {
-      const next = withNewPassword(await read(path), password);
+      const entry = await read(path);
+      const doubt = confirmed
+        ? null
+        : doubtAbout(host, path, username, entry.login);
+      if (doubt) {
+        onAsk(doubt);
+        return;
+      }
+      const next = withNewPassword(entry, password);
       if (next) {
         const result = await save(next, path, path);
         if (!result.ok) {
@@ -70,9 +95,46 @@ export function Updater({
       onDone({ kind: "saved", how: next ? "updated" : "current", path, sent });
     };
     run().catch(onFailed);
-  }, [read, save, path, password, send, onDone, onFailed]);
+  }, [
+    read,
+    save,
+    host,
+    path,
+    password,
+    username,
+    confirmed,
+    onAsk,
+    send,
+    onDone,
+    onFailed,
+  ]);
 
   return null;
+}
+
+/**
+ * The password from the browser, hidden until asked for. The shown state lives only as long as
+ * this field, so it ends with the step.
+ */
+function PasswordField({ password }: { password: string }) {
+  const [shown, setShown] = useState(false);
+  return (
+    <TextField
+      // A new input for each state: a long password wraps when shown, so all of it can be read.
+      key={shown ? "shown" : "hidden"}
+      label="Password"
+      value={password}
+      mono={shown}
+      multiline={shown}
+      secureTextEntry={!shown}
+      editable={false}
+      trailing={{
+        icon: shown ? "eye-off" : "eye",
+        label: shown ? "Hide password" : "Show password",
+        onPress: () => setShown((current) => !current),
+      }}
+    />
+  );
 }
 
 type NewLoginProps = {
@@ -99,10 +161,19 @@ function NewLogin({
   const styles = useStyles(makeStyles);
   const { entries, save } = useVault();
   const [username, setUsername] = useState(() => initialUsername?.trim() ?? "");
-  const [path, setPath] = useState(() =>
+  const [encryptNames] = useState(encryptNamesEnabled);
+  const [typedPath, setPath] = useState(() =>
     generatedPath(host, username, new Date()),
   );
   const [pathEdited, setPathEdited] = useState(false);
+  // With Encrypt usernames on the path follows what the vault holds, not the username.
+  const path =
+    encryptNames && !pathEdited
+      ? defaultLoginPath(
+          host,
+          entries.map((e) => e.path),
+        )
+      : typedPath;
   const [busy, setBusy] = useState(false);
   const [rejected, setRejected] = useState(false);
 
@@ -127,13 +198,18 @@ function NewLogin({
     if (!ready || busy) return;
     setBusy(true);
     onBusy(true);
+    // Keep the path on screen: the saved entry would otherwise move the suggestion on.
+    setPath(path);
+    setPathEdited(true);
     const result = await save(
-      generatedEntry(
-        password,
-        writtenLogin(normalized, username),
-        origin,
-        null,
-      ),
+      encryptNames
+        ? namedLoginEntry(password, username, origin)
+        : generatedEntry(
+            password,
+            writtenLogin(normalized, username),
+            origin,
+            null,
+          ),
       normalized,
       null,
     );
@@ -167,12 +243,7 @@ function NewLogin({
         autoCorrect={false}
         returnKeyType="next"
       />
-      <TextField
-        label="Password"
-        value={password}
-        secureTextEntry
-        editable={false}
-      />
+      <PasswordField password={password} />
       <TextField
         label="Saved as"
         mono
@@ -202,6 +273,8 @@ function NewLogin({
 
 type SaveStepProps = NewLoginProps & {
   view: SaveView;
+  /** Set when the update view asks again about a picked entry. */
+  asked?: Pick<Doubt, "username" | "sent" | "differ"> & { onBack: () => void };
   onPick: (path: string) => void;
   onSearch: () => void;
   onSaveNew: () => void;
@@ -210,6 +283,7 @@ type SaveStepProps = NewLoginProps & {
 /** A save request: update the login found for it, pick one to update, or save a new one. */
 export function SaveStep({
   view,
+  asked,
   onPick,
   onSearch,
   onSaveNew,
@@ -225,6 +299,7 @@ export function SaveStep({
   if (view.view === "list") {
     return (
       <>
+        <PasswordField password={newLogin.password} />
         <View style={styles.questionRow}>
           <Text style={styles.question}>Update which login?</Text>
           <Button
@@ -244,20 +319,41 @@ export function SaveStep({
   const shown = describeEntry(view.path);
   return (
     <>
-      <Text style={styles.question}>Update the password?</Text>
+      <View style={styles.askRow}>
+        <Text style={styles.question}>
+          {asked?.differ ? "Usernames do not match" : "Update the password?"}
+        </Text>
+        {asked ? (
+          <Button
+            variant="text"
+            icon="back"
+            label="Back"
+            small
+            onPress={asked.onBack}
+          />
+        ) : null}
+      </View>
       <Group>
+        {asked ? (
+          <ListRow
+            title={asked.sent || "No username"}
+            sub="From the browser"
+            kind="globe"
+          />
+        ) : null}
         <ListRow
-          title={nameOf(view.path)}
+          title={asked?.username || nameOf(view.path)}
           sub={view.path}
           kind={shown.kind}
           letters={shown.letters}
           icon={{ path: view.path }}
         />
       </Group>
+      <PasswordField password={newLogin.password} />
       <View style={styles.foot}>
         <Button
           variant="filled"
-          label="Update"
+          label={asked?.differ ? "Update anyway" : "Update"}
           large
           full
           onPress={() => onPick(view.path)}
@@ -277,6 +373,13 @@ const makeStyles = ({ colors }: Theme) =>
       color: colors.onSurface,
     },
     questionRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+      marginTop: 14,
+    },
+    askRow: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",

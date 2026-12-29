@@ -14,8 +14,10 @@ import { Button } from "../../components/button";
 import { SampleCard } from "../../components/sample-card";
 import { Sheet } from "../../components/sheet";
 import { TextField } from "../../components/text-field";
+import { encryptNamesEnabled } from "../../lib/encrypt-names";
 import { normalizeEntryPath } from "../../lib/entry-path";
 import { readSettings } from "../../lib/files";
+import { defaultLoginPath, namedLoginEntry } from "../../lib/save-request";
 import { useVault } from "../../lib/vault";
 import { sans, type Theme, useStyles } from "../../theme";
 import { GeneratorPanel } from "../vault/generator-panel";
@@ -61,10 +63,19 @@ export function SignupStep({
       initialUsername?.trim() ||
       `new-${placeholderStamp(new Date()).slice(0, 6)}`,
   );
-  const [path, setPath] = useState(() =>
+  const [encryptNames] = useState(encryptNamesEnabled);
+  const [typedPath, setPath] = useState(() =>
     generatedPath(host, username, new Date()),
   );
   const [pathEdited, setPathEdited] = useState(false);
+  // With Encrypt usernames on the path follows what the vault holds, not the username.
+  const path =
+    encryptNames && !pathEdited
+      ? defaultLoginPath(
+          host,
+          entries.map((e) => e.path),
+        )
+      : typedPath;
   const [password, setPassword] = useState(newPassword);
   const [options, setOptions] = useState(false);
   const [picked, setPicked] = useState("");
@@ -84,9 +95,12 @@ export function SignupStep({
 
   const normalized = normalizeEntryPath(path);
   const exists =
-    rejected ||
-    (normalized !== "" &&
-      entries.some((e) => e.path.toLowerCase() === normalized.toLowerCase()));
+    !busy &&
+    (rejected ||
+      (normalized !== "" &&
+        entries.some(
+          (e) => e.path.toLowerCase() === normalized.toLowerCase(),
+        )));
   const ready = username.trim() !== "" && normalized !== "" && !exists;
 
   const submit = async () => {
@@ -94,8 +108,14 @@ export function SignupStep({
     setBusy(true);
     onBusy(true);
     const name = username.trim();
+    const url = `https://${host}`;
+    // Keep the path on screen: the saved entry would otherwise move the suggestion on.
+    setPath(path);
+    setPathEdited(true);
     const result = await save(
-      generatedEntry(password, name, `https://${host}`, null),
+      encryptNames
+        ? namedLoginEntry(password, name, url)
+        : generatedEntry(password, name, url, null),
       normalized,
       null,
     );

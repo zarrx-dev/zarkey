@@ -10,6 +10,8 @@ type BannerProps = {
   tone?: "default" | "error";
   /** Text buttons, right aligned. */
   children?: ReactNode;
+  /** One line: the title and its button side by side, no text. */
+  compact?: boolean;
 };
 
 export function Banner({
@@ -18,11 +20,23 @@ export function Banner({
   icon = "sync",
   tone = "default",
   children,
+  compact,
 }: BannerProps) {
   const { colors } = useTheme();
   const styles = useStyles(makeStyles);
   const error = tone === "error";
   const fg = error ? colors.onErrorContainer : colors.onSecondaryContainer;
+  if (compact) {
+    return (
+      <View
+        style={[styles.banner, error && styles.bannerError, styles.compact]}
+      >
+        <Icon name={icon} color={error ? colors.errorText : fg} />
+        <Text style={[styles.title, styles.body, { color: fg }]}>{title}</Text>
+        {children}
+      </View>
+    );
+  }
   return (
     <View style={[styles.banner, error && styles.bannerError]}>
       <View style={styles.main}>
@@ -52,6 +66,15 @@ const makeStyles = ({ colors, radii }: Theme) =>
       backgroundColor: colors.secondaryContainer,
     },
     bannerError: { backgroundColor: colors.errorContainer },
+    compact: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingTop: 6,
+      paddingBottom: 6,
+      paddingLeft: 16,
+      paddingRight: 8,
+    },
     main: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
     icon: { marginTop: 1 },
     body: { flex: 1 },

@@ -61,7 +61,7 @@ internal object AutofillContract {
   const val ACTION_SAVE_LOGIN = PREFIX + "SAVE_LOGIN"
   const val ACTION_OPEN_ROUTE = PREFIX + "OPEN_ROUTE"
 
-  /** Extra of [ACTION_SAVE_LOGIN]: why the background save failed, `exists` or `failed`. */
+  /** Extra of [ACTION_SAVE_LOGIN]: why the background save failed, `exists`, `hasLogin` or `failed`. */
   const val EXTRA_SAVE_ERROR = PREFIX + "SAVE_ERROR"
 
   /** Extras of the save modes. The password travels only here, to Zarkey's own activity. */

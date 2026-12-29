@@ -7,6 +7,28 @@
       <action android:name="android.intent.action.MAIN" />
       <category android:name="android.intent.category.LAUNCHER" />
     </intent>
+    <!-- Browsers whose autofill setting is read (TrustedBrowsers.ALLOWED); a visible package
+         also makes its content provider visible. -->
+    <package android:name="com.android.chrome" />
+    <package android:name="com.chrome.beta" />
+    <package android:name="com.chrome.dev" />
+    <package android:name="com.chrome.canary" />
+    <package android:name="com.brave.browser" />
+    <package android:name="com.brave.browser_beta" />
+    <package android:name="com.brave.browser_nightly" />
+    <package android:name="org.mozilla.firefox" />
+    <package android:name="org.mozilla.firefox_beta" />
+    <package android:name="org.mozilla.fenix" />
+    <package android:name="org.mozilla.fennec_aurora" />
+    <package android:name="com.microsoft.emmx" />
+    <package android:name="com.microsoft.emmx.beta" />
+    <package android:name="com.microsoft.emmx.dev" />
+    <package android:name="com.microsoft.emmx.canary" />
+    <package android:name="com.sec.android.app.sbrowser" />
+    <package android:name="com.sec.android.app.sbrowser.beta" />
+    <package android:name="com.vivaldi.browser" />
+    <package android:name="com.vivaldi.browser.snapshot" />
+    <package android:name="com.duckduckgo.mobile.android" />
   </queries>
 
   <application>
@@ -32,6 +54,11 @@
       android:taskAffinity=""
       android:theme="@style/Theme.ZarkeyAutofill"
       android:windowSoftInputMode="adjustNothing" />
+
+    <!-- The unlocked notification's tap and the lock alarm. -->
+    <receiver
+      android:name="expo.modules.zarkeykeystore.lock.LockReceiver"
+      android:exported="false" />
 
     <!-- Settings button next to Zarkey in Android's autofill service list. -->
     <activity

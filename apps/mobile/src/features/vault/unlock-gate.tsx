@@ -41,11 +41,11 @@ export function UnlockGate({
   const wasUnlocked = useRef(false);
   const closed = useRef(false);
 
-  // Locked by idle while this gate was showing its content: close the screen instead of
-  // asking to unlock. A gate opened later (after any lock) asks as usual.
-  const closeOnIdle =
+  // Locked by idle or by the notification while this gate was showing its content: close the
+  // screen instead of asking to unlock. A gate opened later (after any lock) asks as usual.
+  const closing =
     !session.unlocked &&
-    session.lockedBy === "idle" &&
+    session.closeOnLock &&
     wasUnlocked.current &&
     onBack !== undefined;
 
@@ -55,20 +55,20 @@ export function UnlockGate({
       closed.current = false;
       return;
     }
-    if (closeOnIdle) {
+    if (closing) {
       if (!closed.current) {
         closed.current = true;
         onBack?.();
       }
     }
-  }, [session.unlocked, closeOnIdle, onBack]);
+  }, [session.unlocked, closing, onBack]);
 
   useEffect(() => {
     if (session.unlocked) {
       tried.current = false;
       return;
     }
-    if (closeOnIdle) return;
+    if (closing) return;
     if (!session.foreground) return;
     if (
       tried.current ||
@@ -90,7 +90,7 @@ export function UnlockGate({
     }
     setChecking(true);
     void session.unlockWithFingerprint().finally(() => setChecking(false));
-  }, [session, closeOnIdle]);
+  }, [session, closing]);
 
   // The hold ends when the session locks again.
   useEffect(() => {
@@ -168,8 +168,8 @@ export function UnlockGate({
       </>
     );
   }
-  // Closing after an idle lock: show nothing while the screen goes away.
-  if (closeOnIdle) return waiting ?? <Screen>{null}</Screen>;
+  // Closing after such a lock: show nothing while the screen goes away.
+  if (closing) return waiting ?? <Screen>{null}</Screen>;
   if (checking) return waiting ?? <Screen>{null}</Screen>;
   if (session.keyProtected === false) {
     // No passphrase to type: the fingerprint is the only way in, so offer it again.

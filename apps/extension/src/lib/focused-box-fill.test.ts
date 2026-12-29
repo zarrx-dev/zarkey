@@ -32,6 +32,13 @@ describe("scanFocusedBox", () => {
     expect(events).toEqual(["input", "change"]);
   });
 
+  it("leaves the box alone for an empty value", () => {
+    page(`<input id="a" type="text" value="typed">`);
+    const el = focus("#a");
+    expect(scanFocusedBox("")).toEqual({ isBox: true, filled: false });
+    expect(el.value).toBe("typed");
+  });
+
   it("accepts tel, number, email and a box without a type", () => {
     for (const html of [
       `<input id="a" type="tel">`,

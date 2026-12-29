@@ -126,6 +126,15 @@ describe("scanLoginForm", () => {
     ]);
   });
 
+  it("keeps what is typed when the username is empty", () => {
+    page(`<input type="text" name="user" value="typed">
+      <input type="password" name="pw">`);
+    const result = scanLoginForm({ username: "", password: "s3cret pass" });
+    expect(result.usernameFilled).toBe(false);
+    expect(result.passwordFilled).toBe(true);
+    expect(input("[name=user]").value).toBe("typed");
+  });
+
   it("only looks when fill is null", () => {
     page(`<input type="text" name="user"><input type="password" name="pw">`);
     expect(scanLoginForm(null)).toEqual({

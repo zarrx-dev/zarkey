@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Group } from "../../components/group";
 import { SettingRow } from "../../components/setting-row";
 import { SwitchRow } from "../../components/switch-row";
+import { encryptNamesEnabled, setEncryptNames } from "../../lib/encrypt-names";
 import { useSession } from "../../lib/session";
 import { useSettings } from "../../lib/settings";
 import {
@@ -22,6 +23,7 @@ export function SecurityScreen() {
   const hasPassphrase = useSession().keyProtected !== false;
   const [open, setOpen] = useState<SheetKey | null>(null);
   const close = () => setOpen(null);
+  const [encryptNames, setEncryptNamesShown] = useState(encryptNamesEnabled);
 
   return (
     <PageFrame
@@ -82,6 +84,15 @@ export function SecurityScreen() {
           />
         </Group>
         <Group>
+          <SwitchRow
+            icon="user"
+            title="Encrypt usernames"
+            value={encryptNames}
+            onValueChange={(on) => {
+              setEncryptNames(on);
+              setEncryptNamesShown(encryptNamesEnabled());
+            }}
+          />
           {hasPassphrase ? (
             <SwitchRow
               icon="lock"

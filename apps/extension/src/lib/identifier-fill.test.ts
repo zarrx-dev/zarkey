@@ -64,6 +64,17 @@ describe("scanIdentifierForm", () => {
     expect(events).toEqual(["input", "change"]);
   });
 
+  it("does not report an empty username as filled", () => {
+    page(googleLike);
+    input("#identifierId").value = "typed";
+    expect(scanIdentifierForm("")).toEqual({
+      isIdentifierPage: true,
+      filled: false,
+      isEmail: true,
+    });
+    expect(input("#identifierId").value).toBe("typed");
+  });
+
   it("calls a plain text field a username field", () => {
     page(`<input type="text" name="login">`);
     expect(scanIdentifierForm("alex").isEmail).toBe(false);

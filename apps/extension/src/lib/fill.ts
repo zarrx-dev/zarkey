@@ -87,7 +87,8 @@ export function scanLoginForm(
   }
 
   let usernameFilled = false;
-  if (usernameField && fill.username !== undefined) {
+  // An entry without a username must not clear what is already typed.
+  if (usernameField && fill.username) {
     setValue(usernameField, fill.username);
     usernameFilled = true;
   }
@@ -401,7 +402,7 @@ export function scanIdentifierForm(username: string | null): IdentifierScan {
     field.type === "email" ||
     /email/i.test(field.autocomplete) ||
     /e-?mail/i.test(`${field.name} ${field.id}`);
-  if (username === null) {
+  if (!username) {
     return { isIdentifierPage: true, filled: false, isEmail };
   }
   const setter = Object.getOwnPropertyDescriptor(
@@ -477,7 +478,7 @@ export function scanFocusedBox(value: string | null): FocusedBoxScan {
   if (passwordShown) {
     return none;
   }
-  if (value === null) {
+  if (!value) {
     return { isBox: true, filled: false };
   }
   const setter = Object.getOwnPropertyDescriptor(

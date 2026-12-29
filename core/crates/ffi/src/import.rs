@@ -154,6 +154,19 @@ impl ImportSession {
         self.lock().duplicate_names()
     }
 
+    /// Keep usernames out of entry names: a new login is named for its site and has a
+    /// `username:` line inside. Off by default. A change drops what `resolve_duplicates` found
+    /// and the conflict choices; call `preview` again afterwards.
+    pub fn set_encrypt_names(&self, on: bool) {
+        self.lock().set_encrypt_names(on);
+    }
+
+    /// Whether, with encrypted usernames, `resolve_duplicates` has to run before it is known which
+    /// rows the store has already. `preview` counts those rows as new until then.
+    pub fn needs_compare(&self) -> bool {
+        self.lock().needs_compare()
+    }
+
     /// For one conflict: use the imported values (`true`) or keep the current ones (`false`,
     /// the default). Returns false when the name is not a conflict.
     pub fn set_conflict(&self, name: String, use_imported: bool) -> bool {
@@ -437,6 +450,69 @@ mod tests {
         assert_eq!((outcome.added, outcome.written), (1, 1));
         assert!(outcome.commit_id.is_none());
         assert_eq!(store.list().unwrap(), ["example.com/me"]);
+    }
+
+    #[test]
+    fn encrypted_names_keep_the_username_out_of_paths_and_the_commit() {
+        let key = keys::generate_key("Own <own@zarkey.test>", PASS).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("store");
+        let author = Author {
+            name: COMMIT_AUTHOR_NAME.to_owned(),
+            email: COMMIT_AUTHOR_EMAIL.to_owned(),
+        };
+        let store = Store::create(
+            &root,
+            &[Recipient {
+                fingerprint: key.fingerprint.clone(),
+                public_key: key.public_key.clone(),
+            }],
+            Some(&author),
+        )
+        .unwrap();
+        let dest = root.display().to_string();
+        let csv = "name,url,username,password,note\n\
+                   Example,https://example.com,zed,fake-1,\n\
+                   zed,https://other.example.com,zed,fake-2,\n";
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let import = || {
+            let session = import_parse_csv(dest.clone(), csv.as_bytes().to_vec()).unwrap();
+            session.set_encrypt_names(true);
+            session
+        };
+
+        let session = import();
+        assert!(!session.needs_compare());
+        let outcome = runtime
+            .block_on(session.apply(
+                dest.clone(),
+                key.public_key.clone(),
+                vec![key.fingerprint.clone()],
+            ))
+            .unwrap();
+        assert_eq!(outcome.commit_message, "Import 2 entries from Chrome");
+        assert!(outcome.commit_id.is_some());
+        assert_eq!(
+            store.list().unwrap(),
+            ["example.com/Example", "other.example.com/login"]
+        );
+
+        let again = import();
+        assert!(again.needs_compare());
+        assert_eq!(again.preview().duplicates, 0);
+        let report = runtime
+            .block_on(again.clone().resolve_duplicates(
+                dest.clone(),
+                vec![key.secret_key.to_string()],
+                PASS.to_owned(),
+            ))
+            .unwrap();
+        assert_eq!(report.identical.len(), 2);
+        let preview = again.preview();
+        assert_eq!((preview.new_entries, preview.duplicates), (0, 2));
+        assert!(!again.needs_compare());
     }
 
     fn core_fixture(name: &str) -> Vec<u8> {

@@ -5,7 +5,9 @@ import {
   type PromptOptions,
 } from "./native-module";
 
+export * from "./app-update";
 export * from "./autofill";
+export * from "./lock";
 
 export type { ClockStamp, KeystoreErrorCode, PromptOptions };
 

@@ -1,4 +1,5 @@
 import type { Field } from "@zarkey/native";
+import { usernameFromName } from "./name-username";
 
 /**
  * Wi-Fi and card entries are plain pass text told apart by their fields, so `pass` on a
@@ -239,7 +240,8 @@ export type IdentityKind =
  * The value that may live in the file name instead of inside the entry: the username of a
  * login, the network name of Wi-Fi, the customer ID of a bank account, the user or host of
  * a server. The field inside wins; otherwise the last path segment (the second-to-last for
- * a server host). A login or a host with nothing above the name gives an empty string.
+ * a server host). A login or a host with nothing above the name gives an empty string, and so
+ * does a login under a suggested name such as `login`.
  * Examples: identityOf({login: "bob", fields: []}, "github.com/alex", "login") gives "bob";
  * identityOf({fields: []}, "github.com/alex", "login") gives "alex";
  * identityOf({fields: []}, "servers/10.0.0.5/admin", "server-host") gives "10.0.0.5".
@@ -256,7 +258,7 @@ export function identityOf(
     (value ?? "").trim() || fallback;
   switch (kind) {
     case "login":
-      return pick(entry.login, parts.length > 1 ? (parts.at(-1) ?? "") : "");
+      return pick(entry.login, parts.length > 1 ? usernameFromName(path) : "");
     case "wifi":
       return pick(inside("ssid"), parts.at(-1) ?? "");
     case "bank":

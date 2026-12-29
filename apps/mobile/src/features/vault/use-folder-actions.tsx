@@ -30,6 +30,8 @@ export function useFolderActions(
   const folder = only?.type === "folder" ? only : null;
 
   return {
+    /** One of the dialogs is up. */
+    open: creating || renaming !== null,
     newFolder: () => setCreating(true),
     rename: folder ? () => setRenaming(folder.path) : undefined,
     remove:

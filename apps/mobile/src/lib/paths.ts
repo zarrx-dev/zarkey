@@ -58,6 +58,8 @@ export const appPaths = {
   recent: `${filesDir}/recent.json`,
   /** Empty marker: "Recently used" is switched off. */
   recentOff: `${filesDir}/recent-off.flag`,
+  /** Empty marker: "Encrypt usernames" is switched on. */
+  encryptNames: `${filesDir}/encrypt-names.flag`,
   /**
    * Recipient keys this phone trusts, as JSON `{ "fingerprints": string[], "firstSeen": { "<fingerprint>": ms } }`.
    * Kept outside the store so a push to the remote cannot change it.
@@ -65,6 +67,9 @@ export const appPaths = {
   trustedKeys: `${filesDir}/trusted-keys.json`,
   /** Empty marker: the remembered passphrase was deleted (period ended) and not yet typed again. */
   passphraseRequired: `${filesDir}/passphrase-required.flag`,
+  appUpdate: `${filesDir}/app-update.json`,
+  /** What was chosen on the vault's autofill cards, as JSON (see lib/autofill-card.ts). */
+  autofillCard: `${filesDir}/autofill-card.json`,
 } as const;
 
 /** Start of the name of a folder a store is cloned into before it takes the store's place. */

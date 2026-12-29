@@ -5,16 +5,17 @@ import type {
   FillValues,
 } from "../../modules/zarkey-keystore";
 import { copySecret } from "../lib/clipboard";
+import { usernameFromName } from "../lib/name-username";
 
 /**
  * What goes into the fields of another app for an entry. An entry without a login line is filled
- * with its file name as the username, as pass users keep it (github.com/alice). The one-time code
- * is left out here: its own step fills it.
+ * with its file name as the username, as pass users keep it (github.com/alice), unless that is a
+ * suggested name such as `login`. The one-time code is left out here: its own step fills it.
  */
 export function fillValues(path: string, entry: EntryView): FillValues {
   const login = entry.login?.trim();
   return {
-    username: login || path.split("/").at(-1) || null,
+    username: login || usernameFromName(path) || null,
     password: entry.password,
   };
 }
