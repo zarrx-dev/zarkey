@@ -13,6 +13,7 @@ use pgp::{
         StringToKey, Tag, Timestamp,
     },
 };
+use rand::{rand_core::UnwrapErr, rngs::SysRng};
 use zeroize::Zeroizing;
 
 use crate::{
@@ -109,7 +110,7 @@ fn generate_key_with(user_id: &str, passphrase: Option<&str>) -> Result<Generate
         .build()
         .map_err(build_error)?;
 
-    let secret = params.generate(rand::rngs::OsRng)?;
+    let secret = params.generate(&mut UnwrapErr(SysRng))?;
     secret.verify_bindings()?;
     let public = secret.to_public_key();
     Ok(GeneratedKey {
@@ -534,12 +535,12 @@ const BACKUP_CODE_BEGIN: &str = "77";
 /// OpenKeychain). It always starts with "77"; the other 34 digits are uniform from the
 /// operating system's random source.
 pub fn generate_backup_code() -> Zeroizing<String> {
-    use rand::Rng;
+    use rand::RngExt;
 
-    let mut rng = rand::rngs::OsRng;
+    let mut rng = UnwrapErr(SysRng);
     let mut digits = Zeroizing::new(String::from(BACKUP_CODE_BEGIN));
     while digits.len() < 36 {
-        let d: u8 = rng.gen_range(0..10);
+        let d: u8 = rng.random_range(0..10);
         digits.push(char::from(b'0' + d));
     }
     let code = digits
@@ -569,9 +570,9 @@ pub fn wrap_key_file(secret_key_armored: &str, backup_code: &str) -> Result<Stri
         return Err(Error::InvalidInput("not a secret key".to_owned()));
     }
     let mut builder = MessageBuilder::from_bytes("", secret_key_armored.as_bytes().to_vec())
-        .seipd_v1(rand::rngs::OsRng, SymmetricKeyAlgorithm::AES256);
+        .seipd_v1(&mut UnwrapErr(SysRng), SymmetricKeyAlgorithm::AES256);
     builder.encrypt_with_password(
-        StringToKey::new_iterated(rand::rngs::OsRng, HashAlgorithm::Sha256, 224),
+        StringToKey::new_iterated(&mut UnwrapErr(SysRng), HashAlgorithm::Sha256, 224),
         &Password::from(backup_code),
     )?;
     let mut headers = pgp::armor::Headers::new();
@@ -584,7 +585,7 @@ pub fn wrap_key_file(secret_key_armored: &str, backup_code: &str) -> Result<Stri
         vec![BACKUP_CODE_BEGIN.to_owned()],
     );
     Ok(builder.to_armored_string(
-        rand::rngs::OsRng,
+        &mut UnwrapErr(SysRng),
         ArmorOptions {
             headers: Some(&headers),
             include_checksum: true,
@@ -609,11 +610,12 @@ pub fn import_unprotected_key(data: &[u8], new_passphrase: Option<&str>) -> Resu
         }
         let password = Password::from(passphrase);
         if !is_stub(key.primary_key.secret_params()) {
-            key.primary_key.set_password(rand::rngs::OsRng, &password)?;
+            key.primary_key
+                .set_password(&mut UnwrapErr(SysRng), &password)?;
         }
         for sub in &mut key.secret_subkeys {
             if !is_stub(sub.key.secret_params()) {
-                sub.key.set_password(rand::rngs::OsRng, &password)?;
+                sub.key.set_password(&mut UnwrapErr(SysRng), &password)?;
             }
         }
         check_passphrase(&key, passphrase)?;
@@ -653,11 +655,11 @@ pub fn reprotect_key(
     }
     if !new_passphrase.is_empty() {
         if opened(&access.primary) {
-            key.primary_key.set_password(rand::rngs::OsRng, &new)?;
+            key.primary_key.set_password(&mut UnwrapErr(SysRng), &new)?;
         }
         for (sub, part) in key.secret_subkeys.iter_mut().zip(&access.subs) {
             if opened(part) {
-                sub.key.set_password(rand::rngs::OsRng, &new)?;
+                sub.key.set_password(&mut UnwrapErr(SysRng), &new)?;
             }
         }
         check_passphrase(&key, new_passphrase)?;
@@ -756,11 +758,11 @@ pub fn minimal_public_key_armored(armored_public: &str) -> Result<String> {
         if !(flags.encrypt_comms() || flags.encrypt_storage()) {
             continue;
         }
-        if let Some(life) = sig.key_expiration_time() {
-            let secs = life.as_secs();
-            if secs > 0 && sub.key.created_at().as_secs().saturating_add(secs) <= now {
-                continue;
-            }
+        // No seconds means the subkey never expires.
+        if let Some(secs) = sig.key_expiration_time().and_then(|life| life.as_secs())
+            && sub.key.created_at().as_secs().saturating_add(secs) <= now
+        {
+            continue;
         }
         subkeys.push(SignedPublicSubKey::new(sub.key.clone(), vec![sig.clone()]));
     }
@@ -872,20 +874,20 @@ mod tests {
     fn wrap(plain: &[u8], code: &str, armored: bool) -> Vec<u8> {
         use pgp::{composed::MessageBuilder, types::StringToKey};
         let mut builder = MessageBuilder::from_bytes("", plain.to_vec())
-            .seipd_v1(rand::thread_rng(), SymmetricKeyAlgorithm::AES256);
+            .seipd_v1(&mut rand::rng(), SymmetricKeyAlgorithm::AES256);
         builder
             .encrypt_with_password(
-                StringToKey::new_default(rand::thread_rng()),
+                StringToKey::new_default(&mut rand::rng()),
                 &Password::from(code),
             )
             .unwrap();
         if armored {
             builder
-                .to_armored_string(rand::thread_rng(), ArmorOptions::default())
+                .to_armored_string(&mut rand::rng(), ArmorOptions::default())
                 .unwrap()
                 .into_bytes()
         } else {
-            builder.to_vec(rand::thread_rng()).unwrap()
+            builder.to_vec(&mut rand::rng()).unwrap()
         }
     }
 
