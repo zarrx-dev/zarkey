@@ -9,7 +9,7 @@ import {
 } from "@zarkey/protocol";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { KeyboardAvoidingView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { moveTaskToBack } from "../../../modules/zarkey-keystore";
 import { currentCode } from "../../autofill/fill-values";
@@ -645,7 +645,7 @@ export function RequestScreen() {
           </>
         ) : (
           <>
-            <Text style={styles.question}>{heading}</Text>
+            <Text style={[styles.question, styles.noShrink]}>{heading}</Text>
             <View style={styles.search}>
               <SearchBar
                 placeholder="Search the vault"
@@ -697,30 +697,39 @@ export function RequestScreen() {
             />
           ) : null}
         </TopBar>
-        <View style={styles.blockArea}>
-          {loaded ? (
-            <RequestBlock
-              site={loaded.host}
-              kind={loaded.kind}
-              device={
-                typeof loaded.expiresAt === "number"
-                  ? `${loaded.browserName} · ${timeLeftLabel(loaded.expiresAt, Date.now())} left`
-                  : loaded.browserName
-              }
-              seconds={finished ? null : seconds}
-              expired={outcome?.kind === "expired"}
-            />
-          ) : null}
-        </View>
-        <View
-          style={[
-            styles.zone,
-            { paddingBottom: 22 + insets.bottom },
-            centered && styles.zoneResult,
-          ]}
+        {/* The offset leaves the zone's bottom inset behind the keyboard, which already covers the gesture bar. */}
+        <KeyboardAvoidingView
+          behavior="padding"
+          keyboardVerticalOffset={-insets.bottom}
+          style={styles.flex}
         >
-          {zone}
-        </View>
+          <View style={styles.blockArea}>
+            {loaded ? (
+              <View style={styles.block}>
+                <RequestBlock
+                  site={loaded.host}
+                  kind={loaded.kind}
+                  device={
+                    typeof loaded.expiresAt === "number"
+                      ? `${loaded.browserName} · ${timeLeftLabel(loaded.expiresAt, Date.now())} left`
+                      : loaded.browserName
+                  }
+                  seconds={finished ? null : seconds}
+                  expired={outcome?.kind === "expired"}
+                />
+              </View>
+            ) : null}
+          </View>
+          <View
+            style={[
+              styles.zone,
+              { paddingBottom: 22 + insets.bottom },
+              centered && styles.zoneResult,
+            ]}
+          >
+            {zone}
+          </View>
+        </KeyboardAvoidingView>
       </Screen>
     );
   };
@@ -770,8 +779,12 @@ export function RequestScreen() {
 
 const makeStyles = ({ colors, radii }: Theme) =>
   StyleSheet.create({
-    blockArea: { flex: 1, justifyContent: "center", paddingVertical: 12 },
+    flex: { flex: 1 },
+    blockArea: { flex: 1, justifyContent: "center", overflow: "hidden" },
+    // Padding on the child, so the area can close up completely above the keyboard.
+    block: { paddingVertical: 12 },
     zone: {
+      flexShrink: 1,
       paddingHorizontal: 16,
       paddingTop: 18,
       borderTopLeftRadius: radii.xxl,
@@ -784,6 +797,7 @@ const makeStyles = ({ colors, radii }: Theme) =>
       flexShrink: 1,
       color: colors.onSurface,
     },
+    noShrink: { flexShrink: 0 },
     questionRow: {
       flexDirection: "row",
       alignItems: "center",
