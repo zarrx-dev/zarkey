@@ -1,5 +1,12 @@
 import { useRouter } from "expo-router";
-import { memo, type ReactElement, useCallback, useMemo, useState } from "react";
+import {
+  memo,
+  type ReactElement,
+  type ReactNode,
+  useCallback,
+  useMemo,
+  useState,
+} from "react";
 import {
   FlatList,
   type NativeScrollEvent,
@@ -260,10 +267,17 @@ type VaultSearchProps = {
   entries: EntryDisplay[];
   onClose: () => void;
   onOpen: (path: string) => void;
+  /** Stays between the search bar and the results, outside the scrolling list. */
+  heading?: ReactNode;
 };
 
 /** Search bar and a flat list of matches across the whole vault. */
-export function VaultSearch({ entries, onClose, onOpen }: VaultSearchProps) {
+export function VaultSearch({
+  entries,
+  onClose,
+  onOpen,
+  heading,
+}: VaultSearchProps) {
   const [query, setQuery] = useState("");
   const labelsVersion = useAppLabelsVersion();
   // biome-ignore lint/correctness/useExhaustiveDependencies: `labelsVersion` flips when an app name is learned
@@ -281,6 +295,7 @@ export function VaultSearch({ entries, onClose, onOpen }: VaultSearchProps) {
   return (
     <>
       <SearchBar value={query} onChangeText={setQuery} onBack={onClose} />
+      {heading}
       {needle ? (
         <View style={styles.label}>
           <SectionLabel

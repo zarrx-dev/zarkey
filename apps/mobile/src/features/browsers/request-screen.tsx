@@ -496,8 +496,11 @@ export function RequestScreen() {
       : `Nothing was sent to ${loaded.host}.`
     : undefined;
 
+  // The site is named wherever an entry is picked: the block above can be cropped by the keyboard.
   const heading =
-    loaded?.kind === "code" ? "Send which code?" : "Send which account?";
+    loaded?.kind === "code"
+      ? `Send which code to ${loaded.host}?`
+      : `Send which account to ${loaded?.host}?`;
 
   /** The screen; `sending` once unlocked and the answer is on its way, else the account list stays. */
   const renderLayout = (sending: boolean) => {
@@ -739,6 +742,13 @@ export function RequestScreen() {
       <Screen>
         <VaultSearch
           entries={entries}
+          heading={
+            <Text style={[styles.question, styles.searchHeading]}>
+              {loaded?.kind === "save"
+                ? `Update which login for ${loaded.host}?`
+                : heading}
+            </Text>
+          }
           onClose={() => setSearching(false)}
           onOpen={(path) => {
             setSearching(false);
@@ -798,6 +808,7 @@ const makeStyles = ({ colors, radii }: Theme) =>
       color: colors.onSurface,
     },
     noShrink: { flexShrink: 0 },
+    searchHeading: { flexShrink: 0, marginTop: 16, paddingHorizontal: 16 },
     questionRow: {
       flexDirection: "row",
       alignItems: "center",
