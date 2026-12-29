@@ -84,6 +84,7 @@ Pull requests run these checks automatically (Biome, the JavaScript tests, typec
 
 ## Making a change
 
+- Branch from `dev` and open your pull request into `dev`. `main` holds the released code.
 - Keep one change per pull request. Small pull requests get reviewed faster.
 - Open an issue first for a large change or a new feature, so we can agree on it before you write code.
 - Add or update tests for the behaviour you change.
