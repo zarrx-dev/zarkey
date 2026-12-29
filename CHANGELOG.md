@@ -10,6 +10,11 @@
 
 - **site**: Docs page "Save logins from the browser". The pairing guide describes the new steps.
 
+### Fixed
+
+- **mobile**: On a request from a paired browser, the keyboard no longer covers the vault search and its results, or the sign-up and save forms.
+- **mobile**: When you choose a login or code to send to a paired browser, the site's address now stays on screen, also while you search.
+
 ## 0.2.0 - 2026-12-25
 
 ### Changed
