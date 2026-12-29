@@ -7,13 +7,16 @@ import {
   entryFromForm,
   formFromSave,
   pathOf,
+  storedPaths,
 } from "../features/vault/edit-screen";
+import { encryptNamesEnabled } from "../lib/encrypt-names";
+import { mayHoldLogin } from "../lib/save-request";
 import type { SaveResult, useVault } from "../lib/vault";
 
 type Save = ReturnType<typeof useVault>["save"];
 
 /** Why a login could not be saved in the background: the form then opens with this shown. */
-export type SaveLoginFailure = "exists" | "failed";
+export type SaveLoginFailure = "exists" | "hasLogin" | "failed";
 
 /**
  * Save to Zarkey came for a login typed into another app. The entry is built exactly as the
@@ -28,6 +31,17 @@ export async function saveLoginInBackground(
 ): Promise<SaveLoginFailure | null> {
   let result: SaveResult;
   try {
+    // Saved unseen, this could become a second login for an account the site already has.
+    if (
+      mayHoldLogin(
+        request.path,
+        request.username,
+        storedPaths(),
+        encryptNamesEnabled(),
+      )
+    ) {
+      return "hasLogin";
+    }
     const form = formFromSave(request);
     result = await save(entryFromForm(form), pathOf(form), null);
   } catch {

@@ -451,7 +451,7 @@ export function entryFromForm(form: Form): EntryView {
 }
 
 /** The paths on disk; the background save runs before any list has been loaded. */
-function storedPaths(): string[] {
+export function storedPaths(): string[] {
   try {
     return listEntries(appPaths.store);
   } catch {
@@ -525,7 +525,11 @@ function Editor({
   );
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(
-    saveError === "failed" ? "The entry could not be saved" : null,
+    saveError === "failed"
+      ? "The entry could not be saved"
+      : saveError === "hasLogin"
+        ? "This site already has a login"
+        : null,
   );
   const [generator, setGenerator] = useState(false);
   const [pathSheet, setPathSheet] = useState(false);

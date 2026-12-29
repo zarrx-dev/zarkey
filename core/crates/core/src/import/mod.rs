@@ -85,16 +85,32 @@ impl ImportItem {
     /// The entry in `pass` layout: password on line 1, then `login`, `url`, the code, the
     /// other fields and the notes.
     pub fn to_entry(&self) -> Entry {
-        self.entry_with("login")
+        self.entry_with("login", &self.username)
     }
 
     /// The same entry with the username as a `username:` line, as the app's form writes it
-    /// when the username is not part of the path.
+    /// when the username is not part of the path. An address that is the whole title goes there
+    /// too, as that title is not kept as a name.
     pub(crate) fn to_named_entry(&self) -> Entry {
-        self.entry_with("username")
+        self.entry_with("username", self.title_account().unwrap_or(&self.username))
     }
 
-    fn entry_with(&self, user_key: &str) -> Entry {
+    /// The email address that is the whole title of a login without a username.
+    pub(crate) fn title_account(&self) -> Option<&str> {
+        if self.username.trim().is_empty() {
+            naming::email_in(&self.title)
+        } else {
+            None
+        }
+    }
+
+    /// Who the login is for when the username is kept inside the entry, `""` when nothing
+    /// tells.
+    pub(crate) fn account(&self) -> &str {
+        self.title_account().unwrap_or(self.username.trim())
+    }
+
+    fn entry_with(&self, user_key: &str, user: &str) -> Entry {
         let mut entry = Entry::new(&one_line(&self.password));
         let mut used: Vec<String> = Vec::new();
         let push = |entry: &mut Entry, key: &str, value: &str| {
@@ -105,8 +121,8 @@ impl ImportItem {
             }
             entry.push_field(key, value);
         };
-        if !self.username.is_empty() {
-            push(&mut entry, user_key, &self.username);
+        if !user.is_empty() {
+            push(&mut entry, user_key, user);
             // Another column of that name must not look like a second username.
             used.push(user_key.to_owned());
         }

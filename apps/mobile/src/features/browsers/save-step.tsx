@@ -8,7 +8,9 @@ import { TextField } from "../../components/text-field";
 import { encryptNamesEnabled } from "../../lib/encrypt-names";
 import { describeEntry, normalizeEntryPath } from "../../lib/entry-path";
 import {
+  type Doubt,
   defaultLoginPath,
+  doubtAbout,
   namedLoginEntry,
   type SaveView,
   withNewPassword,
@@ -38,16 +40,26 @@ async function answered(send: () => Promise<void>): Promise<boolean> {
   }
 }
 
-/** Replaces the password of the chosen entry and answers. Rendered only while unlocked. */
+/**
+ * Replaces the password of the chosen entry and answers. Unless `confirmed`, an entry that may
+ * not be the one meant is asked about first, with nothing written. Rendered only while unlocked.
+ */
 export function Updater({
   path,
   password,
+  username,
+  confirmed,
+  onAsk,
   send,
   onDone,
   onFailed,
 }: {
   path: string;
   password: string;
+  /** The username the browser sent. */
+  username: string | undefined;
+  confirmed: boolean;
+  onAsk: (doubt: Doubt) => void;
   send: () => Promise<void>;
   onDone: (result: SaveDone) => void;
   onFailed: (error: unknown) => void;
@@ -59,7 +71,13 @@ export function Updater({
     if (started.current) return;
     started.current = true;
     const run = async () => {
-      const next = withNewPassword(await read(path), password);
+      const entry = await read(path);
+      const doubt = confirmed ? null : doubtAbout(path, username, entry.login);
+      if (doubt) {
+        onAsk(doubt);
+        return;
+      }
+      const next = withNewPassword(entry, password);
       if (next) {
         const result = await save(next, path, path);
         if (!result.ok) {
@@ -73,7 +91,18 @@ export function Updater({
       onDone({ kind: "saved", how: next ? "updated" : "current", path, sent });
     };
     run().catch(onFailed);
-  }, [read, save, path, password, send, onDone, onFailed]);
+  }, [
+    read,
+    save,
+    path,
+    password,
+    username,
+    confirmed,
+    onAsk,
+    send,
+    onDone,
+    onFailed,
+  ]);
 
   return null;
 }
@@ -239,6 +268,8 @@ function NewLogin({
 
 type SaveStepProps = NewLoginProps & {
   view: SaveView;
+  /** Set when the update view asks again about a picked entry. */
+  asked?: { username: string; onBack: () => void };
   onPick: (path: string) => void;
   onSearch: () => void;
   onSaveNew: () => void;
@@ -247,6 +278,7 @@ type SaveStepProps = NewLoginProps & {
 /** A save request: update the login found for it, pick one to update, or save a new one. */
 export function SaveStep({
   view,
+  asked,
   onPick,
   onSearch,
   onSaveNew,
@@ -282,10 +314,21 @@ export function SaveStep({
   const shown = describeEntry(view.path);
   return (
     <>
-      <Text style={styles.question}>Update the password?</Text>
+      <View style={styles.askRow}>
+        <Text style={styles.question}>Update the password?</Text>
+        {asked ? (
+          <Button
+            variant="text"
+            icon="back"
+            label="Back"
+            small
+            onPress={asked.onBack}
+          />
+        ) : null}
+      </View>
       <Group>
         <ListRow
-          title={nameOf(view.path)}
+          title={asked?.username || nameOf(view.path)}
           sub={view.path}
           kind={shown.kind}
           letters={shown.letters}
@@ -321,6 +364,12 @@ const makeStyles = ({ colors }: Theme) =>
       justifyContent: "space-between",
       gap: 12,
       marginTop: 14,
+    },
+    askRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
     },
     foot: { marginTop: 18 },
   });

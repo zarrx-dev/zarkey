@@ -376,9 +376,12 @@ export function useSyncRefresh(): ReactElement<RefreshControlProps> {
 type VaultSearchProps = {
   entries: EntryDisplay[];
   onClose: () => void;
-  onOpen: (path: string) => void;
+  /** `query` is what was typed when the entry was picked. */
+  onOpen: (path: string, query: string) => void;
   /** Stays between the search bar and the results, outside the scrolling list. */
   heading?: ReactNode;
+  /** To reopen the search as it was left. */
+  initialQuery?: string;
 };
 
 /**
@@ -390,8 +393,9 @@ export function VaultSearch({
   onClose,
   onOpen,
   heading,
+  initialQuery = "",
 }: VaultSearchProps) {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const labelsVersion = useAppLabelsVersion();
   // biome-ignore lint/correctness/useExhaustiveDependencies: `labelsVersion` flips when an app name is learned
   const results = useMemo(() => {
@@ -422,7 +426,7 @@ export function VaultSearch({
       <VaultItems
         items={items}
         highlight={needle || undefined}
-        onOpen={onOpen}
+        onOpen={(path) => onOpen(path, query)}
         keyboardPersist
         empty={
           needle ? <EmptyState title="No results" kind="vault" /> : undefined

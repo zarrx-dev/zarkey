@@ -65,11 +65,12 @@ pub fn entry_name(item: &ImportItem) -> String {
 
 /// Folder and file name for an item whose username is kept inside the entry, so the path never
 /// carries it. The folder is the host (or the title when there is none). The file name is the
-/// file's own title, or `login` when the title only repeats the site or names the account.
+/// file's own title, or `login` when the title only repeats the site or names the account. A
+/// login without a username whose title is an email address is named by its account too.
 pub fn private_name(item: &ImportItem) -> (String, String) {
     let host = host_of(&item.url);
     let title = safe_part(&item.title);
-    let account = names_account(&item.title, &item.username);
+    let account = names_account(&item.title, &item.username) || item.title_account().is_some();
     let mut folder = match &host {
         Some(host) => safe_part(host),
         None if account => String::new(),
@@ -108,6 +109,20 @@ fn names_account(text: &str, username: &str) -> bool {
         || text.match_indices(&user).any(|(at, found)| {
             edge(text[..at].chars().next_back()) && edge(text[at + found.len()..].chars().next())
         })
+}
+
+/// The text, trimmed, when all of it is an email address: no spaces, one `@`, then a domain
+/// with a dot. Addresses inside longer text do not count.
+pub(crate) fn email_in(text: &str) -> Option<&str> {
+    let text = text.trim();
+    let (local, domain) = text.split_once('@')?;
+    let label =
+        |part: &str| !part.is_empty() && part.chars().all(|c| c.is_alphanumeric() || c == '-');
+    let shaped = !local.is_empty()
+        && !text.contains(char::is_whitespace)
+        && domain.contains('.')
+        && domain.split('.').all(label);
+    shaped.then_some(text)
 }
 
 /// Names for all items, unique inside the import: a repeat gets `-2`, `-3`, and so on.
@@ -201,6 +216,62 @@ mod tests {
         make_unique(cjk.clone(), &mut taken);
         let second = make_unique(cjk, &mut taken);
         assert!(second.len() + ".gpg".len() <= 255);
+    }
+
+    fn private(title: &str, url: &str, user: &str) -> String {
+        let (folder, leaf) = private_name(&item(title, url, user));
+        format!("{folder}/{leaf}")
+    }
+
+    #[test]
+    fn an_address_as_the_whole_title_is_not_a_file_name() {
+        let url = "https://github.com";
+        for user in ["", "  "] {
+            assert_eq!(private(" alex@mail.test ", url, user), "github.com/login");
+            assert_eq!(private("alex@mail.test", "", user), "unnamed/login");
+        }
+    }
+
+    #[test]
+    fn other_private_names_stay() {
+        let url = "https://github.com";
+        let mail = "alex@mail.test";
+        for (title, user, name) in [
+            ("GitHub alex", mail, "github.com/GitHub alex"),
+            ("alex", mail, "github.com/alex"),
+            (
+                "GitHub (alex@mail.test)",
+                "",
+                "github.com/GitHub (alex@mail.test)",
+            ),
+            ("GitHub (alex@mail.test)", mail, "github.com/login"),
+            (mail, "alex", "github.com/login"),
+            ("Work", "", "github.com/Work"),
+            ("@home", "", "github.com/@home"),
+            ("R&D @ office", "", "github.com/R&D @ office"),
+        ] {
+            assert_eq!(private(title, url, user), name, "{title}");
+        }
+    }
+
+    #[test]
+    fn only_a_whole_address_is_an_email() {
+        assert_eq!(email_in(" Alex@Mail.Test "), Some("Alex@Mail.Test"));
+        for text in [
+            "",
+            "@home",
+            "@mail.test",
+            "alex@",
+            "alex@localhost",
+            "alex@.test",
+            "alex@mail.test.",
+            "a@b@mail.test",
+            "R&D @ office",
+            "GitHub (alex@mail.test)",
+            "(alex@mail.test)",
+        ] {
+            assert_eq!(email_in(text), None, "{text}");
+        }
     }
 
     #[test]

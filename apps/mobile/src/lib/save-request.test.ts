@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   chooseSaveView,
   defaultLoginPath,
+  doubtAbout,
+  mayHoldLogin,
   namedLoginEntry,
   siteEntries,
   withNewPassword,
@@ -139,6 +141,115 @@ describe("chooseSaveView with encrypted usernames", () => {
     expect(chooseSaveView(HOST, "zk-test-alpha", [], null, true)).toEqual({
       view: "new",
     });
+  });
+});
+
+describe("chooseSaveView with a plain name, Encrypt usernames off", () => {
+  it.each(["github.com/login", "web/github.com/Login-2"])(
+    "lists %s instead of a new login",
+    (path) => {
+      expect(chooseSaveView(HOST, "zk-test-alpha", [path], null)).toEqual({
+        view: "list",
+        paths: [path],
+        tagged: null,
+      });
+    },
+  );
+
+  it("still updates the entry named for the username", () => {
+    const paths = ["github.com/login", "github.com/zk"];
+    expect(chooseSaveView(HOST, "zk", paths, "github.com/login")).toEqual({
+      view: "update",
+      path: "github.com/zk",
+    });
+  });
+});
+
+describe("mayHoldLogin", () => {
+  const holds = (
+    paths: string[],
+    username: string | null,
+    encrypted: boolean,
+  ) => mayHoldLogin(HOST, username, paths, encrypted);
+
+  it.each([true, false])(
+    "counts a plain name for a known username (setting %s)",
+    (encrypted) => {
+      expect(holds(["github.com/login-2"], "alex", encrypted)).toBe(true);
+    },
+  );
+
+  it("counts a plain name without a username only with the setting on", () => {
+    expect(holds(["github.com/login"], null, true)).toBe(true);
+    expect(holds(["github.com/login"], null, false)).toBe(false);
+  });
+
+  it("counts a name that is the username only with the setting on", () => {
+    // Off, the path clashes on its own.
+    expect(holds(["github.com/Alex"], "alex", true)).toBe(true);
+    expect(holds(["github.com/Alex"], "alex", false)).toBe(false);
+  });
+
+  it("leaves other accounts and other sites alone", () => {
+    const paths = ["github.com/sam", "example.org/login", "example.org/alex"];
+    expect(holds(paths, "alex", true)).toBe(false);
+    expect(holds(paths, "alex", false)).toBe(false);
+    expect(holds([], "alex", true)).toBe(false);
+  });
+
+  it("looks at an app's folder by its name", () => {
+    expect(mayHoldLogin("My App", "alex", ["My App/login"], true)).toBe(true);
+  });
+});
+
+describe("doubtAbout", () => {
+  const plain = "github.com/login-2";
+  const named = "github.com/alex";
+
+  it("goes on when the usernames agree, ignoring case and spaces", () => {
+    expect(doubtAbout(plain, " Alex ", "alex")).toBeNull();
+    expect(doubtAbout(named, "ALEX", undefined)).toBeNull();
+    expect(doubtAbout("github.com/a-b", "a/b", undefined)).toBeNull();
+  });
+
+  it("asks when the username differs", () => {
+    expect(doubtAbout(plain, "sam", "alex")).toEqual({
+      path: plain,
+      username: "alex",
+    });
+    expect(doubtAbout(named, "sam", undefined)).toEqual({
+      path: named,
+      username: "alex",
+    });
+    // The username inside counts, not the file name.
+    expect(doubtAbout(named, "alex", "alex@mail.test")).toEqual({
+      path: named,
+      username: "alex@mail.test",
+    });
+  });
+
+  it("asks when the choice under a plain name was blind", () => {
+    expect(doubtAbout(plain, undefined, "alex")).toEqual({
+      path: plain,
+      username: "alex",
+    });
+    expect(doubtAbout(plain, " ", "alex")).toEqual({
+      path: plain,
+      username: "alex",
+    });
+    expect(doubtAbout(plain, "alex", undefined)).toEqual({
+      path: plain,
+      username: "",
+    });
+    expect(doubtAbout(plain, undefined, " ")).toEqual({
+      path: plain,
+      username: "",
+    });
+  });
+
+  it("goes on for a telling name when the browser sent no username", () => {
+    expect(doubtAbout(named, undefined, undefined)).toBeNull();
+    expect(doubtAbout(named, undefined, "alex")).toBeNull();
   });
 });
 

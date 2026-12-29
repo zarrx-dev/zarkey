@@ -57,7 +57,7 @@ export type FillSummary = {
 export type SaveLoginRequest = {
   kind: "save";
   /** Set when it comes back as the form after a failed background save. */
-  error?: "exists" | "failed" | null;
+  error?: "exists" | "hasLogin" | "failed" | null;
   /** Where the entry starts: the web domain, else the app's name. */
   path: string;
   url: string;
@@ -204,7 +204,9 @@ export function cancelAutofill(): void {
  * A background save failed: opens the prefilled New entry form in the app (with `error` shown)
  * and closes the autofill activity. The login travels natively, never through JavaScript.
  */
-export function openSaveForm(error: "exists" | "failed"): void {
+export function openSaveForm(
+  error: NonNullable<SaveLoginRequest["error"]>,
+): void {
   try {
     autofillNative()?.openSaveForm(error);
   } catch {
@@ -373,7 +375,10 @@ export function takeLaunchRequest(): LaunchRequest | null {
     if (!raw.path || !raw.url || !raw.password) return null;
     return {
       kind: "save",
-      error: raw.error === "exists" ? "exists" : "failed",
+      error:
+        raw.error === "exists" || raw.error === "hasLogin"
+          ? raw.error
+          : "failed",
       path: raw.path,
       url: raw.url,
       appPackage: raw.appPackage ?? null,

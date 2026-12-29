@@ -210,6 +210,9 @@ impl Batch {
         if on {
             self.name_privately();
         } else {
+            for row in &mut self.rows {
+                row.entry = row.item.to_entry();
+            }
             let items: Vec<ImportItem> = self.rows.iter().map(|r| r.item.clone()).collect();
             self.sort_by_name(naming::unique_names(&items));
         }
@@ -217,11 +220,14 @@ impl Batch {
 
     fn name_privately(&mut self) {
         for row in &mut self.rows {
-            let (folder, _) = naming::private_name(&row.item);
-            row.state = if in_site(&self.existing, &folder).next().is_some() {
-                State::Unchecked
-            } else {
+            // An address taken from the title is compared as the username, so a merge adds it.
+            if row.item.title_account().is_some() {
+                row.entry = row.item.to_named_entry();
+            }
+            row.state = if candidates(&self.existing, &row.item).is_empty() {
                 State::New
+            } else {
+                State::Unchecked
             };
         }
         self.number_new_rows();
@@ -336,15 +342,15 @@ impl Batch {
                 if !matches!(row.state, State::Unchecked) {
                     continue;
                 }
-                let (folder, leaf) = naming::private_name(&row.item);
-                for path in in_site(&self.existing, &folder) {
+                let (_, leaf) = naming::private_name(&row.item);
+                for path in candidates(&self.existing, &row.item) {
                     if claimed.contains(path) {
                         continue;
                     }
                     let entry = stored
                         .entry(path.clone())
                         .or_insert_with(|| read(path).map_err(|e| e.to_string()));
-                    let user = row.item.username.trim();
+                    let user = row.item.account();
                     let inside = entry.as_ref().ok().and_then(username_inside);
                     let file = path.rsplit_once('/').map(|(_, file)| file);
                     let same = if user.is_empty() {
@@ -356,9 +362,19 @@ impl Batch {
                     } else {
                         match inside {
                             Some(inside) => same_text(inside, user),
-                            None => file.is_some_and(|f| {
-                                !is_suggested(f) && same_text(f, &naming::safe_part(user))
-                            }),
+                            None => {
+                                file.is_some_and(|f| {
+                                    !is_suggested(f) && same_text(f, &naming::safe_part(user))
+                                })
+                                // The same login saved without the address the title has.
+                                || row.item.title_account().is_some()
+                                    && entry.as_ref().is_ok_and(|e| {
+                                        matches!(
+                                            combine(e.clone(), &row.item.to_entry()),
+                                            State::Identical
+                                        )
+                                    })
+                            }
                         }
                     };
                     if !same {
@@ -538,6 +554,17 @@ fn combine(existing: Entry, imported: &Entry) -> State {
             use_imported: false,
         },
     }
+}
+
+/// The stored entries that may hold this login, with encrypted usernames.
+fn candidates<'a>(existing: &'a [String], item: &ImportItem) -> Vec<&'a String> {
+    let (folder, _) = naming::private_name(item);
+    let mut found: Vec<&'a String> = in_site(existing, &folder).collect();
+    // Without a URL, a login titled with its address may be stored under that address.
+    if item.title_account().is_some() && naming::host_of(&item.url).is_none() {
+        found.extend(in_site(existing, &naming::safe_part(&item.title)));
+    }
+    found
 }
 
 /// The entries directly in a site's folder, and the site's own entry (`folder.gpg`).
