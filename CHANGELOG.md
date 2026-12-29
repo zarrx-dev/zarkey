@@ -5,6 +5,8 @@
 ### Changed
 
 - **site**: The privacy policy and the security model describe what the extension reads, sends and keeps when it offers to save a login.
+- **mobile**: QR codes are read by an open-source library instead of Google's.
+- **mobile**: Google's Install Referrer library and its permission are no longer in the app.
 - **mobile**: Search is now behind an icon.
 - **mobile**: Moving a login keeps its site folder.
 - **mobile**: Inside a site's folder the login name is on top.

@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["ZarkeyScannerModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.zarkeyscanner.ZarkeyScannerModule"]
+  }
+}

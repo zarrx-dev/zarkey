@@ -1,7 +1,10 @@
-import { CameraView, useCameraPermissions } from "expo-camera";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Animated, Easing, Modal, StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
+import {
+  ScannerView,
+  useCameraPermission,
+} from "../../../modules/zarkey-scanner";
 import { Button } from "../../components/button";
 import { EmptyState } from "../../components/empty-state";
 import { Icon } from "../../components/icon";
@@ -49,7 +52,7 @@ export function QrScanner({
   const { colors, radii } = useTheme();
   const { noteActivity } = useSession();
   const [size, setSize] = useState({ width: 0, height: 0 });
-  const [permission, requestPermission] = useCameraPermissions();
+  const [granted, requestPermission] = useCameraPermission();
   const handled = useRef(false);
   const reduceMotion = useReduceMotion();
   const [reading, setReading] = useState(false);
@@ -57,7 +60,7 @@ export function QrScanner({
   const close = useRef(new Animated.Value(1)).current;
   const badge = useRef(new Animated.Value(0)).current;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const ready = visible && !!permission?.granted && size.width > 0;
+  const ready = visible && !!granted && size.width > 0;
 
   // The corners breathe while the scanner waits for a code.
   useEffect(() => {
@@ -172,18 +175,16 @@ export function QrScanner({
     >
       <Screen onTouchStart={noteActivity}>
         <TopBar title={title} onClose={onClose} />
-        {permission?.granted ? (
+        {granted ? (
           <View
             style={styles.camera}
             onLayout={(e) => setSize(e.nativeEvent.layout)}
           >
-            <CameraView
+            <ScannerView
               style={StyleSheet.absoluteFill}
-              facing="back"
-              barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-              onBarcodeScanned={({ data }) => {
+              onCode={(text) => {
                 if (handled.current) return;
-                const result = onCode(data);
+                const result = onCode(text);
                 if (!result) return;
                 handled.current = true;
                 if (typeof result === "function") finish(result);
