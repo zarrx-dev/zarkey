@@ -5,6 +5,11 @@ export function isDefaultLoginName(name: string): boolean {
   return /^login(-\d+)?$/i.test(name);
 }
 
+/** Whether a whole name is an email address, which tells whose login it is. */
+export function isEmailAddress(name: string): boolean {
+  return /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(name);
+}
+
 /**
  * The username of a login that has none inside: its file name, as pass users keep it. A suggested
  * name says nothing about the account, so it gives an empty string.

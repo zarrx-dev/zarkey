@@ -676,9 +676,7 @@ export function RequestScreen() {
       zone = (
         <SaveStep
           view={doubt ? { view: "update", path: doubt.path } : saveView}
-          asked={
-            doubt ? { username: doubt.username, onBack: unask } : undefined
-          }
+          asked={doubt ? { ...doubt, onBack: unask } : undefined}
           host={loaded.host}
           origin={loaded.origin}
           initialUsername={loaded.username}
@@ -859,6 +857,7 @@ export function RequestScreen() {
       <UnlockGate onBack={() => setChosen(null)} waiting={renderLayout(false)}>
         {loaded.kind === "save" ? (
           <Updater
+            host={loaded.host}
             path={chosen}
             password={secret.current}
             username={loaded.username}

@@ -45,6 +45,7 @@ async function answered(send: () => Promise<void>): Promise<boolean> {
  * not be the one meant is asked about first, with nothing written. Rendered only while unlocked.
  */
 export function Updater({
+  host,
   path,
   password,
   username,
@@ -54,6 +55,7 @@ export function Updater({
   onDone,
   onFailed,
 }: {
+  host: string;
   path: string;
   password: string;
   /** The username the browser sent. */
@@ -72,7 +74,9 @@ export function Updater({
     started.current = true;
     const run = async () => {
       const entry = await read(path);
-      const doubt = confirmed ? null : doubtAbout(path, username, entry.login);
+      const doubt = confirmed
+        ? null
+        : doubtAbout(host, path, username, entry.login);
       if (doubt) {
         onAsk(doubt);
         return;
@@ -94,6 +98,7 @@ export function Updater({
   }, [
     read,
     save,
+    host,
     path,
     password,
     username,
@@ -269,7 +274,7 @@ function NewLogin({
 type SaveStepProps = NewLoginProps & {
   view: SaveView;
   /** Set when the update view asks again about a picked entry. */
-  asked?: { username: string; onBack: () => void };
+  asked?: Pick<Doubt, "username" | "sent" | "differ"> & { onBack: () => void };
   onPick: (path: string) => void;
   onSearch: () => void;
   onSaveNew: () => void;
@@ -315,7 +320,9 @@ export function SaveStep({
   return (
     <>
       <View style={styles.askRow}>
-        <Text style={styles.question}>Update the password?</Text>
+        <Text style={styles.question}>
+          {asked?.differ ? "Usernames do not match" : "Update the password?"}
+        </Text>
         {asked ? (
           <Button
             variant="text"
@@ -327,6 +334,13 @@ export function SaveStep({
         ) : null}
       </View>
       <Group>
+        {asked ? (
+          <ListRow
+            title={asked.sent || "No username"}
+            sub="From the browser"
+            kind="globe"
+          />
+        ) : null}
         <ListRow
           title={asked?.username || nameOf(view.path)}
           sub={view.path}
@@ -339,7 +353,7 @@ export function SaveStep({
       <View style={styles.foot}>
         <Button
           variant="filled"
-          label="Update"
+          label={asked?.differ ? "Update anyway" : "Update"}
           large
           full
           onPress={() => onPick(view.path)}

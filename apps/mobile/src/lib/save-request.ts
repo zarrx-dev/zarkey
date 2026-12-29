@@ -4,7 +4,11 @@ import { defaultName } from "./default-name";
 import { matchDomain, matchesDomain } from "./entry-match";
 import { looksLikeSite, normalizeEntryPath, siteIndex } from "./entry-path";
 import { joinPath } from "./entry-type";
-import { isDefaultLoginName, usernameFromName } from "./name-username";
+import {
+  isDefaultLoginName,
+  isEmailAddress,
+  usernameFromName,
+} from "./name-username";
 
 /** What a save request opens with: one entry to update, a list to pick from, or a new login. */
 export type SaveView =
@@ -97,59 +101,80 @@ function newOrUpdate(
 }
 
 /**
+ * Whether the entry may be the account of `wanted` (lower case, as a file name writes it). Only
+ * another email address as its name says it is not: a name like `work` or `sam` may be anyone's,
+ * and `alex@mail.test` may be the account `alex` signs in to. With no username, any entry may be
+ * the one.
+ */
+function mayBeAccount(path: string, wanted: string): boolean {
+  const leaf = leafOf(path).toLowerCase();
+  return (
+    !wanted ||
+    leaf === wanted ||
+    !isEmailAddress(leaf) ||
+    leaf.split("@")[0] === wanted
+  );
+}
+
+/**
  * Whether a login typed into another app may already be one of the site's entries, so it must not
- * be saved unseen. A plain name hides whose login it is. With Encrypt usernames on the new entry
- * gets a plain name too, so a name that is the username would not clash with it either.
+ * be saved unseen. `ownPath` is where it would be saved: when that is taken, saving refuses by
+ * itself and the form can mark the name, so this says no.
  */
 export function mayHoldLogin(
   host: string,
   username: string | null | undefined,
+  ownPath: string,
   paths: string[],
-  namesEncrypted: boolean,
 ): boolean {
+  const own = normalizeEntryPath(ownPath).toLowerCase();
+  if (paths.some((path) => path.toLowerCase() === own)) return false;
   const wanted = leafOfUsername(username).toLowerCase();
-  if (!namesEncrypted && !wanted) return false;
-  return siteEntries(host, paths).some((path) => {
-    const leaf = leafOf(path);
-    return (
-      isDefaultLoginName(leaf) ||
-      (namesEncrypted && leaf.toLowerCase() === wanted)
-    );
-  });
+  return siteEntries(host, paths).some((path) => mayBeAccount(path, wanted));
 }
 
-/** An entry to ask about once more, with the username it is for ("" when nothing tells). */
-export type Doubt = { path: string; username: string };
+/** An entry to ask about once more before its password is replaced. */
+export type Doubt = {
+  path: string;
+  /** The entry's username, "" when nothing tells. */
+  username: string;
+  /** The username the browser sent, "" when it sent none. */
+  sent: string;
+  /** Both usernames are known and are not the same. */
+  differ: boolean;
+};
 
 /**
  * Whether to ask again before replacing the password of the entry at `path`, whose text holds
  * `login`. The picker shows file names only, so this is checked once the entry is read: the
  * username differs from the one the browser sent, or one of the two is missing under a plain
- * name, so the choice was blind. Null to go on.
+ * name or the site's own, so the choice was blind. Null to go on.
  */
 export function doubtAbout(
+  host: string,
   path: string,
   sent: string | undefined,
   login: string | undefined,
 ): Doubt | null {
   const inside = login?.trim();
-  const username = inside || usernameFromName(path);
+  // The site's own name is no username.
+  const siteName = !inside && namedForSite(host, path);
+  const username = inside || (siteName ? "" : usernameFromName(path));
   // A username taken from the file name is compared as a file name writes it.
   const typed = (
     inside ? (sent?.trim() ?? "") : leafOfUsername(sent)
   ).toLowerCase();
-  const doubted =
-    typed && username
-      ? typed !== username.toLowerCase()
-      : isDefaultLoginName(leafOf(path));
-  return doubted ? { path, username } : null;
+  const known = typed !== "" && username !== "";
+  const differ = known && typed !== username.toLowerCase();
+  const doubted = known ? differ : siteName || isDefaultLoginName(leafOf(path));
+  return doubted ? { path, username, sent: sent?.trim() ?? "", differ } : null;
 }
 
 /**
  * Which view a save request opens with. `lastUsed` is the entry last sent to the site. With
- * `namesEncrypted`, or an entry under a plain name, a username that matches no file name may
- * still be inside one of the site's entries, which cannot be read before an unlock, so the owner
- * is asked.
+ * `namesEncrypted`, or an entry whose name does not show whose it is, a username that matches no
+ * file name may still be that entry's, which cannot be read before an unlock, so the owner is
+ * asked.
  */
 export function chooseSaveView(
   host: string,
@@ -175,10 +200,8 @@ export function chooseSaveView(
       const others = ordered.filter((path) => !same.includes(path));
       return { view: "list", paths: [...same, ...others], tagged };
     }
-    const unnamed = entries.some(
-      (path) => namedForSite(host, path) || isDefaultLoginName(leafOf(path)),
-    );
-    if (!namesEncrypted && !unnamed) {
+    const unclear = entries.some((path) => mayBeAccount(path, wanted));
+    if (!namesEncrypted && !unclear) {
       return newOrUpdate(host, username, paths);
     }
   }

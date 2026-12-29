@@ -9,7 +9,6 @@ import {
   pathOf,
   storedPaths,
 } from "../features/vault/edit-screen";
-import { encryptNamesEnabled } from "../lib/encrypt-names";
 import { mayHoldLogin } from "../lib/save-request";
 import type { SaveResult, useVault } from "../lib/vault";
 
@@ -31,19 +30,13 @@ export async function saveLoginInBackground(
 ): Promise<SaveLoginFailure | null> {
   let result: SaveResult;
   try {
+    const form = formFromSave(request);
+    const path = pathOf(form);
     // Saved unseen, this could become a second login for an account the site already has.
-    if (
-      mayHoldLogin(
-        request.path,
-        request.username,
-        storedPaths(),
-        encryptNamesEnabled(),
-      )
-    ) {
+    if (mayHoldLogin(request.path, request.username, path, storedPaths())) {
       return "hasLogin";
     }
-    const form = formFromSave(request);
-    result = await save(entryFromForm(form), pathOf(form), null);
+    result = await save(entryFromForm(form), path, null);
   } catch {
     return "failed";
   }

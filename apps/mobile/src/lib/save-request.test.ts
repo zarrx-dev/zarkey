@@ -98,9 +98,11 @@ describe("chooseSaveView", () => {
     });
   });
 
-  it("starts a new login for an unknown username", () => {
+  it("lists the site's logins for an unknown username", () => {
     expect(chooseSaveView(HOST, "zk-test-charlie", PATHS, null)).toEqual({
-      view: "new",
+      view: "list",
+      paths: ["web/github.com/zk-test-alpha", "web/github.com/zk-test-bravo"],
+      tagged: null,
     });
   });
 
@@ -165,91 +167,257 @@ describe("chooseSaveView with a plain name, Encrypt usernames off", () => {
   });
 });
 
-describe("mayHoldLogin", () => {
-  const holds = (
-    paths: string[],
-    username: string | null,
-    encrypted: boolean,
-  ) => mayHoldLogin(HOST, username, paths, encrypted);
+/** Names that do not show whose login they are, for the username "alex". */
+const UNCLEAR = [
+  "github.com/login",
+  "github.com/login-2",
+  "github.com/Work",
+  "github.com/sam",
+  "github.com",
+  "web/github.com",
+  "github.com/alex@localhost",
+  "github.com/alex @mail.test",
+  "github.com/a@b@mail.test",
+];
 
-  it.each([true, false])(
-    "counts a plain name for a known username (setting %s)",
-    (encrypted) => {
-      expect(holds(["github.com/login-2"], "alex", encrypted)).toBe(true);
-    },
-  );
+const OTHER_EMAILS = [
+  "github.com/sam@mail.test",
+  "web/github.com/Work@Example.co.in",
+];
 
-  it("counts a plain name without a username only with the setting on", () => {
-    expect(holds(["github.com/login"], null, true)).toBe(true);
-    expect(holds(["github.com/login"], null, false)).toBe(false);
+const OTHER_SITES = ["example.org/login", "example.org/alex", "example.org"];
+
+describe("an entry whose name does not show whose it is", () => {
+  it.each(UNCLEAR)("%s is listed for a browser save, setting off", (path) => {
+    expect(chooseSaveView(HOST, "alex", [path], null)).toEqual({
+      view: "list",
+      paths: [path],
+      tagged: null,
+    });
   });
 
-  it("counts a name that is the username only with the setting on", () => {
-    // Off, the path clashes on its own.
-    expect(holds(["github.com/Alex"], "alex", true)).toBe(true);
-    expect(holds(["github.com/Alex"], "alex", false)).toBe(false);
+  it.each(UNCLEAR)("%s is listed for a browser save, setting on", (path) => {
+    expect(chooseSaveView(HOST, "alex", [path], null, true)).toEqual({
+      view: "list",
+      paths: [path],
+      tagged: null,
+    });
   });
 
-  it("leaves other accounts and other sites alone", () => {
-    const paths = ["github.com/sam", "example.org/login", "example.org/alex"];
-    expect(holds(paths, "alex", true)).toBe(false);
-    expect(holds(paths, "alex", false)).toBe(false);
-    expect(holds([], "alex", true)).toBe(false);
+  it.each(UNCLEAR)("%s stops an unseen save from an app", (path) => {
+    // The path the new login gets with the setting off, then with it on.
+    for (const own of ["github.com/alex", "github.com/login-9"]) {
+      expect(mayHoldLogin(HOST, "alex", own, [path])).toBe(true);
+    }
+  });
+
+  it("is enough among email addresses of others", () => {
+    const paths = [...OTHER_EMAILS, "github.com/Work"];
+    expect(chooseSaveView(HOST, "alex", paths, null)).toMatchObject({
+      view: "list",
+    });
+    expect(mayHoldLogin(HOST, "alex", "github.com/alex", paths)).toBe(true);
+  });
+});
+
+describe("email addresses of others", () => {
+  it("give a new login with the setting off", () => {
+    expect(chooseSaveView(HOST, "alex", OTHER_EMAILS, null)).toEqual({
+      view: "new",
+    });
+    expect(mayHoldLogin(HOST, "alex", "github.com/alex", OTHER_EMAILS)).toBe(
+      false,
+    );
+  });
+
+  it("are still listed for a browser save with the setting on", () => {
+    expect(
+      chooseSaveView(HOST, "alex", OTHER_EMAILS, null, true),
+    ).toMatchObject({ view: "list" });
+    expect(mayHoldLogin(HOST, "alex", "github.com/login", OTHER_EMAILS)).toBe(
+      false,
+    );
+  });
+});
+
+describe("an email address that starts with the username", () => {
+  const paths = ["github.com/Alex@Mail.test"];
+
+  it.each([true, false])("may be that account (%s)", (encrypted) => {
+    expect(chooseSaveView(HOST, "alex", paths, null, encrypted)).toEqual({
+      view: "list",
+      paths,
+      tagged: null,
+    });
+    // The path the new login gets with the setting off, then with it on.
+    const own = encrypted ? "github.com/login" : "github.com/alex";
+    expect(mayHoldLogin(HOST, "alex", own, paths)).toBe(true);
+  });
+
+  it("counts only the whole part before the @", () => {
+    for (const username of ["ale", "alex@other.test"]) {
+      expect(chooseSaveView(HOST, username, paths, null)).toEqual({
+        view: "new",
+      });
+      expect(mayHoldLogin(HOST, username, "github.com/login", paths)).toBe(
+        false,
+      );
+    }
+  });
+});
+
+describe("a name that is the username", () => {
+  it.each([true, false])("is updated by a browser save (%s)", (encrypted) => {
+    const paths = ["github.com/Work", "github.com/Alex@Mail.test"];
+    expect(
+      chooseSaveView(HOST, "alex@mail.test", paths, null, encrypted),
+    ).toEqual({ view: "update", path: "github.com/Alex@Mail.test" });
+  });
+
+  it("stops an app save that would get another path", () => {
+    const paths = ["github.com/alex@mail.test"];
+    expect(
+      mayHoldLogin(HOST, "Alex@mail.test", "github.com/login", paths),
+    ).toBe(true);
+    expect(
+      mayHoldLogin(HOST, "alex", "github.com/alex", ["web/github.com/alex"]),
+    ).toBe(true);
+  });
+
+  it("is left to the save when the own path is taken", () => {
+    const paths = ["github.com/Alex", "github.com/Work"];
+    expect(mayHoldLogin(HOST, "alex", "github.com/alex", paths)).toBe(false);
+  });
+});
+
+describe("mayHoldLogin without a username", () => {
+  it.each([...UNCLEAR, ...OTHER_EMAILS])("counts %s", (path) => {
+    expect(mayHoldLogin(HOST, null, "github.com/login-9", [path])).toBe(true);
+  });
+
+  it("is left to the save when the own path is taken", () => {
+    const paths = ["github.com", "github.com/Work"];
+    expect(mayHoldLogin(HOST, null, "github.com", paths)).toBe(false);
+  });
+});
+
+describe("the first login of a site", () => {
+  it.each([true, false])("asks nothing (setting %s)", (encrypted) => {
+    for (const username of ["alex", undefined]) {
+      expect(
+        chooseSaveView(HOST, username, OTHER_SITES, null, encrypted),
+      ).toEqual({ view: "new" });
+      expect(
+        mayHoldLogin(HOST, username, "github.com/login", OTHER_SITES),
+      ).toBe(false);
+    }
   });
 
   it("looks at an app's folder by its name", () => {
-    expect(mayHoldLogin("My App", "alex", ["My App/login"], true)).toBe(true);
+    expect(
+      mayHoldLogin("My App", "alex", "My App/alex", ["My App/login"]),
+    ).toBe(true);
+    expect(
+      mayHoldLogin("My App", "alex", "My App/alex", ["Other App/login"]),
+    ).toBe(false);
   });
 });
 
 describe("doubtAbout", () => {
   const plain = "github.com/login-2";
   const named = "github.com/alex";
+  const about = (path: string, sent?: string, login?: string) =>
+    doubtAbout(HOST, path, sent, login);
 
   it("goes on when the usernames agree, ignoring case and spaces", () => {
-    expect(doubtAbout(plain, " Alex ", "alex")).toBeNull();
-    expect(doubtAbout(named, "ALEX", undefined)).toBeNull();
-    expect(doubtAbout("github.com/a-b", "a/b", undefined)).toBeNull();
+    expect(about(plain, " Alex ", "alex")).toBeNull();
+    expect(about(named, "ALEX")).toBeNull();
+    expect(about("github.com/a-b", "a/b")).toBeNull();
   });
 
   it("asks when the username differs", () => {
-    expect(doubtAbout(plain, "sam", "alex")).toEqual({
+    expect(about(plain, " Sam ", "alex")).toEqual({
       path: plain,
       username: "alex",
+      sent: "Sam",
+      differ: true,
     });
-    expect(doubtAbout(named, "sam", undefined)).toEqual({
+    expect(about(named, "sam")).toEqual({
       path: named,
       username: "alex",
+      sent: "sam",
+      differ: true,
     });
     // The username inside counts, not the file name.
-    expect(doubtAbout(named, "alex", "alex@mail.test")).toEqual({
+    expect(about(named, "alex", "alex@mail.test")).toEqual({
       path: named,
       username: "alex@mail.test",
+      sent: "alex",
+      differ: true,
     });
   });
 
-  it("asks when the choice under a plain name was blind", () => {
-    expect(doubtAbout(plain, undefined, "alex")).toEqual({
-      path: plain,
-      username: "alex",
-    });
-    expect(doubtAbout(plain, " ", "alex")).toEqual({
-      path: plain,
-      username: "alex",
-    });
-    expect(doubtAbout(plain, "alex", undefined)).toEqual({
+  it("does not say they differ when the browser sent none", () => {
+    for (const sent of [undefined, " "]) {
+      expect(about(plain, sent, "alex")).toEqual({
+        path: plain,
+        username: "alex",
+        sent: "",
+        differ: false,
+      });
+    }
+  });
+
+  it("does not say they differ when the entry has none", () => {
+    for (const login of [undefined, " "]) {
+      expect(about(plain, "alex", login)).toEqual({
+        path: plain,
+        username: "",
+        sent: "alex",
+        differ: false,
+      });
+    }
+    expect(about(plain)).toEqual({
       path: plain,
       username: "",
+      sent: "",
+      differ: false,
     });
-    expect(doubtAbout(plain, undefined, " ")).toEqual({
-      path: plain,
-      username: "",
+  });
+
+  it.each(["github.com", "web/github.com", "web/GitHub.com"])(
+    "takes no username from the site's own name, %s",
+    (path) => {
+      for (const sent of ["alex", undefined]) {
+        expect(about(path, sent)).toEqual({
+          path,
+          username: "",
+          sent: sent ?? "",
+          differ: false,
+        });
+      }
+    },
+  );
+
+  it("takes the username inside an entry named for the site", () => {
+    expect(about("github.com", "alex", "alex")).toBeNull();
+    expect(about("github.com", "sam", "alex")).toMatchObject({
+      username: "alex",
+      differ: true,
+    });
+  });
+
+  it("takes a name with a dot as a username", () => {
+    expect(about("github.com/alex.smith", "alex.smith")).toBeNull();
+    expect(about("github.com/alex.smith", "sam")).toMatchObject({
+      username: "alex.smith",
+      differ: true,
     });
   });
 
   it("goes on for a telling name when the browser sent no username", () => {
-    expect(doubtAbout(named, undefined, undefined)).toBeNull();
-    expect(doubtAbout(named, undefined, "alex")).toBeNull();
+    expect(about(named)).toBeNull();
+    expect(about(named, undefined, "alex")).toBeNull();
   });
 });
 
@@ -281,7 +449,7 @@ describe("namedLoginEntry", () => {
 
 describe("hosts that do not look like a website", () => {
   it.each(["127.0.0.1", "192.168.1.10", "localhost", "nas", "[::1]"])(
-    "offers an update or a new login for %s",
+    "offers an update or the list for %s",
     (host) => {
       const paths = [`${host}/edit-test`];
       expect(chooseSaveView(host, "Edit-Test", paths, null)).toEqual({
@@ -289,7 +457,9 @@ describe("hosts that do not look like a website", () => {
         path: `${host}/edit-test`,
       });
       expect(chooseSaveView(host, "other", paths, null)).toEqual({
-        view: "new",
+        view: "list",
+        paths,
+        tagged: null,
       });
       expect(chooseSaveView(host, undefined, paths, null)).toEqual({
         view: "list",

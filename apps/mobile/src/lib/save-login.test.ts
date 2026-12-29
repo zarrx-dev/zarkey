@@ -7,18 +7,19 @@ const state = vi.hoisted(() => ({
 }));
 
 // The form is built by a screen, which cannot load here.
+// Its path is the one the real form gives: the username, the site alone, or a plain name.
 vi.mock("../features/vault/edit-screen", () => ({
   entryFromForm: () => ({}),
-  formFromSave: () => ({}),
-  pathOf: () => "github.com/new",
+  formFromSave: (from: { username: string | null }) => from,
+  pathOf: ({ username }: { username: string | null }) => {
+    if (state.encryptNames) return "github.com/login-9";
+    return username ? `github.com/${username}` : "github.com";
+  },
   storedPaths: () => state.entries,
 }));
 vi.mock("../../modules/zarkey-keystore", () => ({
   indexRemember: vi.fn(),
   showToast: vi.fn(),
-}));
-vi.mock("./encrypt-names", () => ({
-  encryptNamesEnabled: () => state.encryptNames,
 }));
 
 const request = {
@@ -41,30 +42,43 @@ describe("saveLoginInBackground", () => {
   });
 
   it.each([
-    ["on", true, "github.com/login"],
-    ["on", true, "github.com/alex"],
-    ["off", false, "github.com/login"],
-  ])(
-    "saves nothing with the setting %s when the site has %s",
-    async (_, on, entry) => {
-      state.encryptNames = on;
-      state.entries = [entry];
-      const save = saved();
+    [true, "github.com/login"],
+    [true, "github.com/alex"],
+    [true, "github.com/Work"],
+    [true, "github.com"],
+    [false, "github.com/login"],
+    [false, "github.com/Work"],
+    [false, "github.com"],
+  ])("saves nothing (setting %s) when the site has %s", async (on, entry) => {
+    state.encryptNames = on;
+    state.entries = [entry];
+    const save = saved();
 
-      expect(await saveLoginInBackground(request, save)).toBe("hasLogin");
-      expect(save).not.toHaveBeenCalled();
-    },
-  );
+    expect(await saveLoginInBackground(request, save)).toBe("hasLogin");
+    expect(save).not.toHaveBeenCalled();
+  });
 
   it.each([true, false])(
-    "saves beside another account (setting %s)",
+    "saves beside another email address and other sites (setting %s)",
     async (on) => {
       state.encryptNames = on;
-      state.entries = ["github.com/sam"];
+      state.entries = ["github.com/sam@mail.test", "example.org/login"];
       const save = saved();
 
       expect(await saveLoginInBackground(request, save)).toBeNull();
       expect(save).toHaveBeenCalledTimes(1);
     },
   );
+
+  it.each([
+    ["alex", "github.com/Alex"],
+    [null, "github.com"],
+  ])("reports a taken path for the username %s", async (username, entry) => {
+    state.entries = [entry, "github.com/Work"];
+    const save = vi.fn<Save>(async () => ({ ok: false, reason: "exists" }));
+
+    expect(await saveLoginInBackground({ ...request, username }, save)).toBe(
+      "exists",
+    );
+  });
 });
