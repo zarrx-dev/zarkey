@@ -113,7 +113,11 @@ export type SyncState = {
 
 export type SaveResult =
   | { ok: true; path: string }
-  | { ok: false; reason: "exists" | "invalid" | "failed"; message?: string };
+  | {
+      ok: false;
+      reason: "exists" | "invalid" | "recipients" | "failed";
+      message?: string;
+    };
 
 /** What `undoMove` needs to take a move back. */
 export type MoveRecord = {
@@ -453,6 +457,11 @@ export function VaultProvider({ children }: { children: ReactNode }) {
           originalPath !== null &&
           originalPath.toLowerCase() === path.toLowerCase();
         if (!own) return { ok: false, reason: "exists" };
+      }
+      // A new path must not change which keys can open the entry. The check does not
+      // throw: a .gpg-id it cannot read counts as different.
+      if (renamed && !storeRecipientCheck()(originalPath, path)) {
+        return { ok: false, reason: "recipients" };
       }
       try {
         const write = async () => {

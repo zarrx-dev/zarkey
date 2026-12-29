@@ -20,9 +20,10 @@ type Save = ReturnType<typeof useVault>["save"];
  * Save to Zarkey came for the account whose password Zarkey generated a moment ago. Instead of the
  * New entry form, the one entry is corrected in the background from public keys only: the
  * username is added and a placeholder name becomes `<site>/<username>`. If that name is taken by
- * another entry the current name stays and only the content changes. An entry that could not be
- * saved at generation time is created now. No other entry is touched. It runs in the transparent
- * autofill activity, which closes afterwards, so the screen the user came from stays in front.
+ * another entry, or would change which keys can open the entry, the current name stays and only
+ * the content changes. An entry that could not be saved at generation time is created now. No
+ * other entry is touched. It runs in the transparent autofill activity, which closes afterwards,
+ * so the screen the user came from stays in front.
  */
 export async function updateGeneratedEntry(
   request: UpdateGeneratedRequest,
@@ -49,7 +50,8 @@ export async function updateGeneratedEntry(
           publicKeyOnly: true,
         });
         if (renamed.ok) path = renamed.path;
-        else if (renamed.reason !== "exists") return;
+        else if (renamed.reason !== "exists" && renamed.reason !== "recipients")
+          return;
       }
       if (path === null) {
         const kept = await save(
