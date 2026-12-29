@@ -5,7 +5,9 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
+  checkText,
   cleanText,
+  filesToCheck,
   fillTemplate,
   licenceFiles,
   makeEntry,
@@ -111,6 +113,32 @@ function nativeEntries(packages) {
   return entries;
 }
 
+/**
+ * The entry of one crate from `cargo metadata`. Its inner licence files, those
+ * of code it vendors, are checked too.
+ */
+export function crateEntry(pkg, problems, approvals) {
+  const dir = dirname(pkg.manifest_path);
+  const named = pkg.license_file ? [join(dir, pkg.license_file)] : [];
+  const files = licenceFiles(dir);
+  // Shown files are judged as they ship, so they are not checked twice.
+  const checkOnly = [...filesToCheck(dir, true), ...named.filter(existsSync)];
+  return makeEntry(
+    {
+      name: pkg.name,
+      version: pkg.version,
+      licence: pkg.license,
+      files,
+      checkOnly: checkOnly.filter((path) => !files.includes(path)),
+      dir,
+      authors: pkg.authors,
+    },
+    problems,
+    undefined,
+    approvals,
+  );
+}
+
 function crateEntries(problems) {
   const metadata = JSON.parse(
     run("cargo", [
@@ -153,16 +181,7 @@ function crateEntries(problems) {
     }
     // No source means a crate of this repository.
     if (!pkg.source) continue;
-    const entry = makeEntry(
-      {
-        name: pkg.name,
-        version: pkg.version,
-        licence: pkg.license,
-        files: licenceFiles(dirname(pkg.manifest_path)),
-        authors: pkg.authors,
-      },
-      problems,
-    );
+    const entry = crateEntry(pkg, problems);
     if (entry) entries.push(entry);
   }
 
@@ -250,14 +269,16 @@ function standardLibraryEntries(problems) {
   if (!deps.length) {
     problems.push(`Rust standard library: no dependencies found in ${doc}`);
   }
-  const entries = deps.map((dep) =>
-    dep.texts.length
+  const entries = deps.map((dep) => {
+    const label = `${dep.name} ${dep.version}, COPYRIGHT-library.html`;
+    for (const text of dep.texts) checkText(dep.name, label, text, problems);
+    return dep.texts.length
       ? makeEntry(
           { name: dep.name, version: dep.version, licence: dep.licence },
           problems,
         ) && { ...dep }
-      : makeEntry(dep, problems),
-  );
+      : makeEntry(dep, problems);
+  });
   return [std, ...entries.filter(Boolean)];
 }
 

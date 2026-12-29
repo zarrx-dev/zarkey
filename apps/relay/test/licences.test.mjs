@@ -32,6 +32,7 @@ import {
   textStore,
 } from "../../../scripts/licences/lib.mjs";
 import {
+  crateEntry,
   headerComment,
   parseTree,
   stdDependencies,
@@ -353,6 +354,96 @@ describe("JavaScript packages", () => {
         texts: ["Copyright Demo"],
       },
     ]);
+  });
+});
+
+describe("texts of JavaScript packages and crates", () => {
+  const gpl = "GNU GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007\n";
+  const lgpl =
+    "GNU LESSER GENERAL PUBLIC LICENSE\nVersion 2.1, February 1999\n";
+  const mit = standardText("MIT");
+
+  /** A bundled package that declares MIT, with these files. */
+  const bundled = (name, files) => {
+    const at = (path, content) =>
+      file(`${name}/node_modules/${name}/${path}`, content);
+    at(
+      "package.json",
+      JSON.stringify({ name, version: "1.0.0", license: "MIT" }),
+    );
+    for (const [path, content] of Object.entries(files)) at(path, content);
+    return at("dist/vendor/a.js", "");
+  };
+  const problemsOf = (module) => {
+    const problems = [];
+    jsEntries({ modules: [module] }, problems);
+    return problems;
+  };
+
+  it("stops at a GPL text under a declared MIT", () => {
+    const [problem, ...more] = problemsOf(bundled("sly", { LICENSE: gpl }));
+    expect(more).toEqual([]);
+    expect(problem).toMatch(/sly 1\.0\.0, LICENSE: holds a GPL-3\.0 text/);
+    expect(problem).toContain('"found": "GPL-3.0"');
+    expect(problemsOf(bundled("plain", { LICENSE: mit }))).toEqual([]);
+  });
+
+  it("checks vendored code and licence folders", () => {
+    const problems = problemsOf(
+      bundled("outer", {
+        LICENSE: mit,
+        "dist/vendor/COPYING": gpl,
+        "LICENSES/other.txt": lgpl,
+      }),
+    );
+    expect(problems.join("\n")).toMatch(/dist\/vendor\/COPYING.*GPL-3\.0/);
+    expect(problems.join("\n")).toMatch(/LICENSES\/other\.txt.*LGPL/);
+  });
+
+  it("passes an approval only for what it names", () => {
+    const check = (text, found) => {
+      const problems = [];
+      const license = file("approved/LICENSE", text);
+      const approvals = { a: { found, licence: "MIT", source: "read" } };
+      makeEntry(
+        { name: "a", licence: "MIT", files: [license] },
+        problems,
+        {},
+        approvals,
+      );
+      return problems;
+    };
+    expect(check(gpl, "GPL-3.0")).toEqual([]);
+    expect(check(lgpl, "GPL-3.0")[0]).toContain("LGPL");
+    const both = `${lgpl}\n${gpl}`;
+    expect(check(both, "LGPL")[0]).toContain('["LGPL","GPL-3.0"]');
+    expect(check(both, ["LGPL", "GPL-3.0"])).toEqual([]);
+  });
+
+  it("judges a cut text on what ships", () => {
+    const license = file("cut/LICENSE", `${mit}\n# Tools\n${gpl}`);
+    const problems = [];
+    makeEntry(
+      { name: "cut", licence: "MIT", files: [license] },
+      problems,
+      { cut: { ownPartBefore: "# Tools" } },
+      {},
+    );
+    expect(problems).toEqual([]);
+  });
+
+  it("checks a crate's own and vendored licence files", () => {
+    const manifest = file("crate/Cargo.toml", "");
+    file("crate/LICENSE-MIT", mit);
+    file("crate/vendor/c/COPYING", gpl);
+    const problems = [];
+    crateEntry(
+      { name: "c", version: "2.0.0", license: "MIT", manifest_path: manifest },
+      problems,
+      {},
+    );
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(/c 2\.0\.0, vendor\/c\/COPYING.*GPL-3\.0/);
   });
 });
 

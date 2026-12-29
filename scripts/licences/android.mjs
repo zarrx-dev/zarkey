@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { classifyLicence, isGoogleTermsText } from "./classify.mjs";
 import {
   byName,
+  checkText,
   cleanText,
   fallbackTexts,
   here,
@@ -155,23 +156,6 @@ export function artifactNotices(file) {
 /** A short licence name for a text that comes without one. */
 export function guessLicence(text) {
   return classifyLicence(text).label;
-}
-
-/**
- * Stops the build on a copyleft or non-free text, unless overrides.json says why
- * it may ship. Returns the licence to show.
- */
-function checkText(key, where, text, problems, table) {
-  const found = classifyLicence(text);
-  const blocked = isGoogleTermsText(text) ? "Google terms" : found.blocked;
-  if (!blocked) return found.label;
-  const override = table?.[key];
-  if (override?.found === blocked && override.licence && override.source) {
-    return override.licence;
-  }
-  const problem = `${where}: holds a ${blocked} text. Check it, then add "${key}" under "thirdParty" in scripts/licences/overrides.json with "found": "${blocked}", "licence" and "source".`;
-  if (!problems.includes(problem)) problems.push(problem);
-  return found.label;
 }
 
 function nativeData() {

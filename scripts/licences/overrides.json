@@ -17,7 +17,13 @@
       "source": "Copyright headers in the crate's source files; neither the crate nor its repository has a licence file."
     }
   },
-  "thirdParty": {},
+  "thirdParty": {
+    "libgit2-sys": {
+      "found": "LGPL",
+      "licence": "MIT OR Apache-2.0",
+      "source": "libgit2/deps/winhttp/COPYING.LGPL covers the MinGW header for Windows HTTP beside it (winhttp.h, from Wine). The crate's build.rs never names deps/winhttp and the header is guarded for MinGW, so none of it is in an Android build."
+    }
+  },
   "android": {
     "com.parse.bolts:bolts-tasks": {
       "licence": "BSD-3-Clause",
