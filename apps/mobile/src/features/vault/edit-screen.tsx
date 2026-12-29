@@ -1,4 +1,4 @@
-import { type EntryView, totpNow } from "@zarkey/native";
+import { type EntryView, listEntries, totpNow } from "@zarkey/native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -26,6 +26,8 @@ import { SwitchRow } from "../../components/switch-row";
 import { TextField } from "../../components/text-field";
 import { TopBar } from "../../components/top-bar";
 import { pasteText } from "../../lib/clipboard";
+import { defaultName } from "../../lib/default-name";
+import { encryptNamesEnabled } from "../../lib/encrypt-names";
 import { extraFields } from "../../lib/entry-fields";
 import { isTypeFolder, normalizeEntryPath } from "../../lib/entry-path";
 import {
@@ -48,7 +50,10 @@ import {
 } from "../../lib/entry-type";
 import { fieldLabel, isMultiline } from "../../lib/field-label";
 import { describeError } from "../../lib/git-sync";
+import { isDefaultLoginName } from "../../lib/name-username";
+import { appPaths } from "../../lib/paths";
 import { takePendingSave } from "../../lib/pending-save";
+import { holdPhoneLock } from "../../lib/unlocked-notice";
 import { type SaveResult, useVault } from "../../lib/vault";
 import { folderList } from "../../lib/vault-list";
 import { GeneratorSheet } from "./generator-sheet";
@@ -138,6 +143,7 @@ function newForm(
   kind: EntryKind,
   doc: string | undefined,
   folder: string | undefined,
+  encrypt: boolean,
 ): Form {
   const idDoc = kind === "id" ? (idDocumentOf(doc) ?? "Other") : "";
   const start = startPath(kind, doc, folder);
@@ -147,6 +153,7 @@ function newForm(
     return {
       ...EMPTY,
       kind,
+      encrypt,
       path: keepSlash ? start : normalizeEntryPath(start),
     };
   }
@@ -286,10 +293,13 @@ function formFromEntry(path: string, entry: EntryView): Form {
     (fieldValue(entry.fields, key) ?? "").trim() !== "";
   const segments = path.split("/").filter(Boolean).length;
   // The switch starts as the entry is stored. A single-segment name has no
-  // room for a username in it, so it stays a name.
+  // room for a username in it, so it stays a name, and so does a suggested
+  // name such as "login", which says nothing about the account.
   const encrypt =
     kind === "login"
-      ? entry.login !== undefined || segments < 2
+      ? entry.login !== undefined ||
+        segments < 2 ||
+        isDefaultLoginName(lastSegment(path))
       : kind === "wifi"
         ? fieldValue(entry.fields, "ssid") !== undefined
         : kind === "bank"
@@ -440,9 +450,20 @@ export function entryFromForm(form: Form): EntryView {
   };
 }
 
+/** The paths on disk; the background save runs before any list has been loaded. */
+function storedPaths(): string[] {
+  try {
+    return listEntries(appPaths.store);
+  } catch {
+    return [];
+  }
+}
+
 /**
  * The New entry form for a login typed into another app. With a username the path is the site
- * (or app name) and the username is the file name; without one the site is the file name.
+ * (or app name) and the username is the file name; without one the site is the file name. With
+ * Encrypt usernames on the path is the site, the file name is a plain one and the username is
+ * inside.
  */
 export function formFromSave(request: SaveLoginRequest): Form {
   const site = normalizeEntryPath(request.path);
@@ -454,6 +475,15 @@ export function formFromSave(request: SaveLoginRequest): Form {
       ? [{ id: 0, key: "app", value: request.appPackage }]
       : [],
   };
+  if (encryptNamesEnabled()) {
+    return {
+      ...base,
+      path: site,
+      login: request.username ?? "",
+      encrypt: true,
+      name: defaultName("login", site, storedPaths()),
+    };
+  }
   if (request.username) {
     return { ...base, path: site, login: request.username };
   }
@@ -482,6 +512,8 @@ function Editor({
   fromRequest,
   saveError,
 }: EditorProps) {
+  // The phone locking must not take away what is typed here.
+  useEffect(() => holdPhoneLock(), []);
   const router = useRouter();
   const vault = useVault();
   const [form, setForm] = useState<Form>(initial);
@@ -507,11 +539,42 @@ function Editor({
   const nextId = useRef(initial.extras.length);
   const baseline = useRef(JSON.stringify(initial));
 
+  // Encrypt usernames: a new entry's Name is suggested, and follows the Path, until one is typed.
+  const [suggestNames] = useState(
+    () => original === null && encryptNamesEnabled(),
+  );
+  const [nameTyped, setNameTyped] = useState(false);
+  const suggested =
+    suggestNames && !nameTyped && hasSwitch(form.kind) && form.encrypt;
+  /** The form as shown and saved; `form` holds only what was typed or prefilled. */
+  const shown = suggested
+    ? {
+        ...form,
+        name: defaultName(
+          form.kind,
+          form.path,
+          vault.entries.map((entry) => entry.path),
+        ),
+      }
+    : form;
+  const { reload } = vault;
+  // The form can open before the vault list was read (a link, or Save to Zarkey).
+  useEffect(() => {
+    if (suggestNames) reload();
+  }, [suggestNames, reload]);
+
   const dirty = useMemo(
     () => JSON.stringify(form) !== baseline.current,
     [form],
   );
-  const canSave = isComplete(form) && !saving;
+  // A suggested name alone is not a login: something has to be typed or prefilled.
+  const untouched =
+    suggested &&
+    form.kind === "login" &&
+    form.path === initial.path &&
+    form.login.trim() === "" &&
+    form.password === "";
+  const canSave = isComplete(shown) && !untouched && !saving;
   const [showCvv, setShowCvv] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -569,7 +632,7 @@ function Editor({
     setSaving(true);
     let result: SaveResult;
     try {
-      result = await vault.save(entryFromForm(form), pathOf(form), original);
+      result = await vault.save(entryFromForm(shown), pathOf(shown), original);
     } catch (error) {
       result = { ok: false, reason: "failed", message: describeError(error) };
     } finally {
@@ -587,6 +650,11 @@ function Editor({
       }
       return;
     }
+    // The list now holds this entry: keep the saved name on screen instead of the next one.
+    setForm(shown);
+    setNameTyped(true);
+    // Leave the form without the discard prompt.
+    baseline.current = JSON.stringify(shown);
     // A login saved from another app: remember the app with its signing certificate, as Search
     // Zarkey does (the `app:` line was saved with the entry).
     if (rememberFor && original === null) {
@@ -596,8 +664,6 @@ function Editor({
         // The entry is saved; the index catches up the next time it is read.
       }
     }
-    // Leave the form without the discard prompt.
-    baseline.current = JSON.stringify(form);
     if (fromRequest || (original === null && fromSave)) {
       leave();
     } else if (original === null) {
@@ -707,7 +773,7 @@ function Editor({
           ? "Encrypt customer ID"
           : null;
   const nameShown = !hasSwitch(form.kind) || form.encrypt;
-  const slashError = segmentOf(form).includes("/")
+  const slashError = segmentOf(shown).includes("/")
     ? "Cannot contain a slash"
     : undefined;
   // Path is typed first when it still needs its last folder; otherwise the name field is.
@@ -724,15 +790,19 @@ function Editor({
   ) => (
     <TextField
       label={label}
-      value={form[key]}
+      value={shown[key]}
       mono={key === "customerId"}
-      autoFocus={nameFocus && isLast}
+      // A suggested Name is already filled in: typing starts at the field it hides.
+      autoFocus={
+        nameFocus && (suggestNames && initial.encrypt ? key !== "name" : isLast)
+      }
       keyboardType="visible-password"
       autoCapitalize="none"
       autoCorrect={false}
       error={isLast ? (nameError ?? slashError) : undefined}
       onChangeText={(value) => {
         update({ [key]: value });
+        if (key === "name") setNameTyped(true);
         if (nameError) setNameError(undefined);
       }}
     />
@@ -803,7 +873,16 @@ function Editor({
                 title={switchTitle}
                 value={form.encrypt}
                 onValueChange={(on) => {
-                  setForm((current) => switchMode(current, on));
+                  // A name nobody typed is not carried into the username or back.
+                  const untyped = suggestNames && !nameTyped;
+                  setForm((current) =>
+                    switchMode(
+                      untyped ? { ...current, name: "" } : current,
+                      on,
+                    ),
+                  );
+                  // Off drops a typed name when there is a username: suggest again after.
+                  if (!on && identityOfForm(form).trim()) setNameTyped(false);
                   setNameError(undefined);
                 }}
               />
@@ -1276,7 +1355,9 @@ export function EditScreen() {
   );
   const initial = useMemo(
     () =>
-      saved ? formFromSave(saved) : newForm(kindOfParam(type), doc, folder),
+      saved
+        ? formFromSave(saved)
+        : newForm(kindOfParam(type), doc, folder, encryptNamesEnabled()),
     [saved, type, doc, folder],
   );
   if (saved) {

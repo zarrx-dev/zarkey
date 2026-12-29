@@ -63,6 +63,53 @@ pub fn entry_name(item: &ImportItem) -> String {
     }
 }
 
+/// Folder and file name for an item whose username is kept inside the entry, so the path never
+/// carries it. The folder is the host (or the title when there is none). The file name is the
+/// file's own title, or `login` when the title only repeats the site or names the account.
+pub fn private_name(item: &ImportItem) -> (String, String) {
+    let host = host_of(&item.url);
+    let title = safe_part(&item.title);
+    let account = names_account(&item.title, &item.username);
+    let mut folder = match &host {
+        Some(host) => safe_part(host),
+        None if account => String::new(),
+        None => title.clone(),
+    };
+    if folder.is_empty() {
+        folder = "unnamed".to_owned();
+    }
+    let only_site = title.to_lowercase() == folder.to_lowercase()
+        || host.is_some_and(|host| is_host(&item.title, &host));
+    let leaf = if title.is_empty() || only_site || account {
+        "login".to_owned()
+    } else {
+        title
+    };
+    (folder, leaf)
+}
+
+/// Whether a title is just the host, written with or without a scheme, `www.` or a slash.
+fn is_host(title: &str, host: &str) -> bool {
+    let title = title.trim();
+    let rest = title.split_once("://").map_or(title, |(_, rest)| rest);
+    let rest = rest.trim_end_matches('/');
+    !rest.contains(['/', ' ']) && host_of(rest).as_deref() == Some(host)
+}
+
+/// Whether the text is the username, or holds it as a word of its own, as in `Site (alex)`.
+fn names_account(text: &str, username: &str) -> bool {
+    let text = safe_part(text).to_lowercase();
+    let user = safe_part(username).to_lowercase();
+    if user.is_empty() {
+        return false;
+    }
+    let edge = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric());
+    text == user
+        || text.match_indices(&user).any(|(at, found)| {
+            edge(text[..at].chars().next_back()) && edge(text[at + found.len()..].chars().next())
+        })
+}
+
 /// Names for all items, unique inside the import: a repeat gets `-2`, `-3`, and so on.
 pub fn unique_names(items: &[ImportItem]) -> Vec<String> {
     let mut taken = HashSet::new();

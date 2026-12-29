@@ -29,6 +29,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { privateCodeName, separateName } from "../../lib/code-name";
+import { encryptNamesEnabled } from "../../lib/encrypt-names";
 import { readTextFile } from "../../lib/files";
 import { describeError, loadRemote, pushRemote } from "../../lib/git-sync";
 import { appPaths } from "../../lib/paths";
@@ -107,25 +109,6 @@ export type OpenResult =
 
 const EMPTY_SCAN: ScanState = { codes: 0, skipped: 0, batch: null };
 
-const SEPARATOR_CHARS = /[\\/:*?"<>|]|\p{Cc}/gu;
-
-function safePart(text: string): string {
-  let flat = text.trim().replace(SEPARATOR_CHARS, "_");
-  while (flat.includes("..")) flat = flat.replace("..", "_");
-  return flat
-    .replace(/^\.+/, "")
-    .replace(/[. ]+$/, "")
-    .slice(0, 120);
-}
-
-/** `issuer-in-lower-case/account`, as the core names a codes-only entry. */
-function separateName(code: AuthCodeView): string {
-  const issuer = safePart(code.issuer.toLowerCase());
-  const account = safePart(code.account);
-  if (issuer && account) return `${issuer}/${account}`;
-  return issuer || account || "authenticator";
-}
-
 type ImportFlow = {
   /** Where the entries come from. */
   kind: ImportKind;
@@ -169,8 +152,14 @@ type ImportFlow = {
   pickTarget: (index: number, entry: string | null) => void;
   /** Make the session for the matched codes; false when it failed. */
   buildCodesSession: () => boolean;
-  /** Decrypt the duplicates and sort them; false when it failed. */
-  resolve: () => Promise<boolean>;
+  /** Keep usernames out of entry names, for this import. */
+  encryptNames: boolean;
+  /** Change it; what was compared is dropped. */
+  changeEncryptNames: (on: boolean) => void;
+  /** Whether, with encrypted usernames, entries have to be read before importing. */
+  needsCompare: () => boolean;
+  /** Decrypt the duplicates and sort them; null when it failed. */
+  resolve: () => Promise<DuplicateReport | null>;
   dismissUnlock: () => void;
   setChoice: (name: string, useImported: boolean) => void;
   setAllChoices: (useImported: boolean) => void;
@@ -247,6 +236,7 @@ export function ImportProvider({ children }: { children: ReactNode }) {
   const [fileProtected, setFileProtected] = useState(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
   const [kind, setKind] = useState<ImportKind>("passwords");
+  const [encryptNames, setEncryptNames] = useState(false);
   const [scan, setScan] = useState<ScanState>(EMPTY_SCAN);
   const [targets, setTargets] = useState<CodeTarget[] | null>(null);
   const [picks, setPicks] = useState<ReadonlyMap<number, string | null>>(
@@ -279,6 +269,15 @@ export function ImportProvider({ children }: { children: ReactNode }) {
     setOutcome(null);
     setPushFailed(false);
     setPhase("encrypting");
+  }, []);
+
+  /** Take a new session, starting from the choice in Security. */
+  const adoptSession = useCallback((next: ImportSessionLike) => {
+    const on = encryptNamesEnabled();
+    next.setEncryptNames(on);
+    parsed.current = next;
+    setEncryptNames(on);
+    setPreview(next.preview());
   }, []);
 
   const clearScan = useCallback(() => {
@@ -395,8 +394,7 @@ export function ImportProvider({ children }: { children: ReactNode }) {
           );
           clearSession();
           clearScan();
-          parsed.current = next;
-          setPreview(next.preview());
+          adoptSession(next);
           setKind("passwords");
           discardPending();
           return "passwords";
@@ -421,7 +419,7 @@ export function ImportProvider({ children }: { children: ReactNode }) {
         return "failed";
       }
     },
-    [clearSession, clearScan, adopt, discardPending],
+    [clearSession, clearScan, adopt, discardPending, adoptSession],
   );
 
   const chooseAuthenticatorFile = useCallback(async (): Promise<PickResult> => {
@@ -511,9 +509,11 @@ export function ImportProvider({ children }: { children: ReactNode }) {
   const buildCodesSession = useCallback((): boolean => {
     const current = collection.current;
     if (!targets || !current) return false;
+    const hidden = encryptNamesEnabled();
     const taken = new Set(entryPaths.map((e) => e.path.toLowerCase()));
+    // With encrypted usernames every new entry is named here, so the core's names are not held.
     for (const target of targets) {
-      if (target.tag === CodeTarget_Tags.NewEntry) {
+      if (!hidden && target.tag === CodeTarget_Tags.NewEntry) {
         taken.add(target.inner.entry.toLowerCase());
       }
     }
@@ -521,31 +521,37 @@ export function ImportProvider({ children }: { children: ReactNode }) {
     for (const [index, target] of targets.entries()) {
       const code = codeViews.current[index];
       if (!code) return false;
+      const pick = picks.get(index);
+      const separate =
+        target.tag === CodeTarget_Tags.Choose &&
+        (pick === undefined || pick === null);
       let entry: string;
-      if (target.tag === CodeTarget_Tags.Choose) {
-        const pick = picks.get(index);
-        if (pick === undefined || pick === null) {
-          const base = separateName(code);
-          entry = base;
-          for (let n = 2; taken.has(entry.toLowerCase()); n += 1) {
-            entry = `${base}-${n}`;
-          }
-          taken.add(entry.toLowerCase());
-        } else entry = pick;
+      if (hidden && (separate || target.tag === CodeTarget_Tags.NewEntry)) {
+        entry = privateCodeName(code.issuer, code.account, [...taken]);
+        taken.add(entry.toLowerCase());
+      } else if (separate) {
+        const base = separateName(code.issuer, code.account);
+        entry = base;
+        for (let n = 2; taken.has(entry.toLowerCase()); n += 1) {
+          entry = `${base}-${n}`;
+        }
+        taken.add(entry.toLowerCase());
+      } else if (target.tag === CodeTarget_Tags.Choose) {
+        if (!pick) return false;
+        entry = pick;
       } else entry = target.inner.entry;
       entries.push(entry);
     }
     try {
       const next = current.session(appPaths.store, entries);
       clearSession();
-      parsed.current = next;
-      setPreview(next.preview());
+      adoptSession(next);
       setKind("codes");
       return true;
     } catch {
       return false;
     }
-  }, [targets, picks, entryPaths, clearSession]);
+  }, [targets, picks, entryPaths, clearSession, adoptSession]);
 
   const choosePasswordFile = useCallback(async (): Promise<PickResult> => {
     let picked: DocumentPicker.DocumentPickerResult;
@@ -585,22 +591,38 @@ export function ImportProvider({ children }: { children: ReactNode }) {
         }
       }
       reset();
-      parsed.current = next;
+      adoptSession(next);
       fileUri.current = asset.uri;
       setFileName(asset.name);
       setFileDeletable(asset.uri.startsWith("content://"));
-      setPreview(next.preview());
       return { kind: "ok" };
     } catch (error) {
       return { kind: "failed", text: failureText(error) };
     }
-  }, [reset, holdProtected]);
+  }, [reset, holdProtected, adoptSession]);
 
-  const resolve = useCallback(async (): Promise<boolean> => {
+  const changeEncryptNames = useCallback((on: boolean) => {
+    const current = parsed.current;
+    if (!current) return;
+    current.setEncryptNames(on);
+    setEncryptNames(on);
+    setReport(null);
+    setImported(new Set());
+    setUnlockDismissed(false);
+    setCompareFailed(false);
+    setPreview(current.preview());
+  }, []);
+
+  const needsCompare = useCallback(
+    () => parsed.current?.needsCompare() ?? false,
+    [],
+  );
+
+  const resolve = useCallback(async (): Promise<DuplicateReport | null> => {
     const current = parsed.current;
     const live = sessionRef.current;
     const passphrase = live.getPassphrase();
-    if (!current || passphrase === null) return false;
+    if (!current || passphrase === null) return null;
     setCompareFailed(false);
     try {
       const keys = await live.readSecretKeys();
@@ -611,10 +633,12 @@ export function ImportProvider({ children }: { children: ReactNode }) {
       );
       setReport(result);
       setImported(new Set());
-      return true;
+      // With encrypted usernames the counts are known only now.
+      setPreview(current.preview());
+      return result;
     } catch {
       setCompareFailed(true);
-      return false;
+      return null;
     }
   }, []);
 
@@ -727,6 +751,9 @@ export function ImportProvider({ children }: { children: ReactNode }) {
       matching,
       pickTarget,
       buildCodesSession,
+      encryptNames,
+      changeEncryptNames,
+      needsCompare,
       resolve,
       dismissUnlock,
       setChoice,
@@ -762,6 +789,9 @@ export function ImportProvider({ children }: { children: ReactNode }) {
       fileProtected,
       deleteFailed,
       choosePasswordFile,
+      encryptNames,
+      changeEncryptNames,
+      needsCompare,
       resolve,
       dismissUnlock,
       setChoice,

@@ -27,6 +27,7 @@ import {
   readBrowserSecrets,
   setBrowserClient,
 } from "../../lib/browsers";
+import { encryptNamesEnabled } from "../../lib/encrypt-names";
 import { hostOfOrigin, matchDomain } from "../../lib/entry-match";
 import { markRequestFinished } from "../../lib/finished-request";
 import {
@@ -35,6 +36,7 @@ import {
   recentLoginFor,
   setLastUsed,
 } from "../../lib/last-used";
+import { usernameFromName } from "../../lib/name-username";
 import { isEnded, timeLeftLabel } from "../../lib/pairing-time";
 import { dismissSignIn } from "../../lib/push";
 import {
@@ -48,7 +50,7 @@ import { useVault } from "../../lib/vault";
 import { sans, type Theme, useStyles } from "../../theme";
 import { UnlockGate } from "../vault/unlock-gate";
 import { VaultSearch } from "../vault/vault-list";
-import { AccountRows, nameOf } from "./account-rows";
+import { AccountRows } from "./account-rows";
 import { type SaveDone, SaveStep, Updater } from "./save-step";
 import { type SignupDone, SignupStep } from "./signup-step";
 
@@ -138,7 +140,8 @@ function Sender({
       } else {
         body = sealAnswer(loaded.pairing, q, {
           status: "approved",
-          username: entry.login?.trim() || nameOf(path),
+          // Empty when there is none: the answer has to carry the key.
+          username: entry.login?.trim() || usernameFromName(path),
           password: entry.password,
         });
       }
@@ -305,6 +308,7 @@ export function RequestScreen() {
         loaded.username,
         entries.map((e) => e.path),
         lastUsedFor(loaded.host),
+        encryptNamesEnabled(),
       ),
     );
   }, [loaded, saveView, entries]);

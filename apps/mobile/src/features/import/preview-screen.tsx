@@ -1,3 +1,4 @@
+import type { DuplicateReport } from "@zarkey/native";
 import { Redirect, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
@@ -7,6 +8,7 @@ import { SettingRow } from "../../components/setting-row";
 import { Sheet } from "../../components/sheet";
 import { SiteTile } from "../../components/site-tile";
 import { Snackbar } from "../../components/snackbar";
+import { SwitchRow } from "../../components/switch-row";
 import { TextField } from "../../components/text-field";
 import type { UnlockResult } from "../../lib/session";
 import { sans, type Theme, useStyles } from "../../theme";
@@ -17,39 +19,71 @@ import { countText } from "./labels";
 
 /** Preview of a password file, and the one unlock that compares duplicates. */
 export function PreviewScreen() {
+  const router = useRouter();
   const flow = useImport();
+  // Encrypt usernames: Import was tapped and the entries are being read first.
+  const [importing, setImporting] = useState(false);
   if (!flow.preview) return <Redirect href="/import" />;
+
+  const start = () => {
+    if (flow.needsCompare()) setImporting(true);
+    else router.push("/import/progress");
+  };
+  // With encrypted usernames a password file is compared when Import is tapped, not before.
+  const atImport = flow.kind === "passwords" && flow.encryptNames;
   const needsUnlock =
-    flow.preview.duplicates > 0 && !flow.report && !flow.unlockDismissed;
-  if (!needsUnlock) return <PreviewBody />;
+    !atImport &&
+    flow.preview.duplicates > 0 &&
+    !flow.report &&
+    !flow.unlockDismissed;
+  if (!importing && !needsUnlock) return <PreviewBody onImport={start} />;
+  const cancel = importing ? () => setImporting(false) : flow.dismissUnlock;
+  const waiting = <PreviewBody busy onImport={start} />;
   return (
     <UnlockGate
-      onBack={flow.dismissUnlock}
-      waiting={<PreviewBody busy />}
+      onBack={cancel}
+      waiting={waiting}
       renderPrompt={({ onSubmit }) => (
         <>
-          <PreviewBody busy />
-          <UnlockSheet onSubmit={onSubmit} onClose={flow.dismissUnlock} />
+          {waiting}
+          <UnlockSheet onSubmit={onSubmit} onClose={cancel} />
         </>
       )}
     >
-      <Comparing />
+      <Comparing
+        onDone={(report) => {
+          if (!importing) {
+            if (!report) flow.dismissUnlock();
+            return;
+          }
+          setImporting(false);
+          if (!report) return;
+          router.push(
+            report.conflicts.length > 0
+              ? "/import/conflicts"
+              : "/import/progress",
+          );
+        }}
+      />
     </UnlockGate>
   );
 }
 
 /** Rendered once unlocked: reads the duplicates, then the preview shows the result. */
-function Comparing() {
-  const flow = useImport();
-  const { resolve, dismissUnlock } = flow;
+function Comparing({
+  onDone,
+}: {
+  onDone: (report: DuplicateReport | null) => void;
+}) {
+  const { resolve } = useImport();
   const started = useRef(false);
+  const done = useRef(onDone);
+  done.current = onDone;
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    void resolve().then((ok) => {
-      if (!ok) dismissUnlock();
-    });
-  }, [resolve, dismissUnlock]);
+    void resolve().then((report) => done.current(report));
+  }, [resolve]);
   return <PreviewBody busy />;
 }
 
@@ -115,7 +149,13 @@ function UnlockSheet({ onSubmit, onClose }: UnlockSheetProps) {
   );
 }
 
-function PreviewBody({ busy }: { busy?: boolean }) {
+function PreviewBody({
+  busy,
+  onImport,
+}: {
+  busy?: boolean;
+  onImport?: () => void;
+}) {
   const router = useRouter();
   const flow = useImport();
   const styles = useStyles(makeStyles);
@@ -153,7 +193,7 @@ function PreviewBody({ busy }: { busy?: boolean }) {
             large
             full
             disabled={busy || preview.total === 0}
-            onPress={() => router.push("/import/progress")}
+            onPress={onImport}
           />
         </>
       }
@@ -231,6 +271,16 @@ function PreviewBody({ busy }: { busy?: boolean }) {
             />
           ) : null}
         </Group>
+        {flow.kind === "passwords" ? (
+          <Group>
+            <SwitchRow
+              icon="lock"
+              title="Encrypt usernames"
+              value={flow.encryptNames}
+              onValueChange={busy ? undefined : flow.changeEncryptNames}
+            />
+          </Group>
+        ) : null}
       </Body>
     </PageFrame>
   );

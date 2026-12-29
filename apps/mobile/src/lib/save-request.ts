@@ -1,7 +1,9 @@
 import type { EntryView, Field } from "@zarkey/native";
 import { generatedPath, leafOfUsername } from "../autofill/generated-entry";
+import { defaultName } from "./default-name";
 import { matchDomain, matchesDomain } from "./entry-match";
 import { looksLikeSite, normalizeEntryPath, siteIndex } from "./entry-path";
+import { joinPath } from "./entry-type";
 
 /** What a save request opens with: one entry to update, a list to pick from, or a new login. */
 export type SaveView =
@@ -20,6 +22,35 @@ function leafOf(path: string): string {
 export function writtenLogin(path: string, username: string): string | null {
   const login = username.trim();
   return login && login !== leafOf(path) ? login : null;
+}
+
+/** Where a new login goes with Encrypt usernames on: the username is not part of the path. */
+export function defaultLoginPath(host: string, paths: string[]): string {
+  const folder = normalizeEntryPath(host);
+  return joinPath(folder, defaultName("login", folder, paths));
+}
+
+/** A new login with its username inside, written as the entry form's encrypt switch writes it. */
+export function namedLoginEntry(
+  password: string,
+  username: string,
+  url: string,
+  appPackage: string | null = null,
+): EntryView {
+  const login = username.trim();
+  return {
+    password,
+    login: undefined,
+    url: undefined,
+    otpUri: undefined,
+    fields: [
+      ...(login ? [{ key: "username", value: login }] : []),
+      { key: "url", value: url },
+      ...(appPackage ? [{ key: "app", value: appPackage }] : []),
+    ],
+    notes: [],
+    raw: "",
+  };
 }
 
 /**
@@ -64,12 +95,17 @@ function newOrUpdate(
   return taken ? { view: "update", path: taken } : { view: "new" };
 }
 
-/** Which view a save request opens with. `lastUsed` is the entry last sent to the site. */
+/**
+ * Which view a save request opens with. `lastUsed` is the entry last sent to the site. With
+ * `namesEncrypted` a username that matches no file name may still be inside one of the site's
+ * entries, which cannot be read before an unlock, so the owner is asked.
+ */
 export function chooseSaveView(
   host: string,
   username: string | undefined,
   paths: string[],
   lastUsed: string | null,
+  namesEncrypted = false,
 ): SaveView {
   const entries = siteEntries(host, paths);
   const tagged = lastUsed && entries.includes(lastUsed) ? lastUsed : null;
@@ -88,7 +124,7 @@ export function chooseSaveView(
       const others = ordered.filter((path) => !same.includes(path));
       return { view: "list", paths: [...same, ...others], tagged };
     }
-    if (!entries.some((path) => namedForSite(host, path))) {
+    if (!namesEncrypted && !entries.some((path) => namedForSite(host, path))) {
       return newOrUpdate(host, username, paths);
     }
   }

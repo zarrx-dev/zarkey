@@ -10,9 +10,20 @@
 - **mobile**: Inside a site's folder the login name is on top.
 - **mobile**: The "New entry" button is now "New".
 - **site**: The privacy policy says the app keeps the names of your last five opened entries, and how to turn that off.
+- **mobile**: Settings is grouped into Vault, Passwords and App. Theme, Vault list, Icons and Recently used moved to a new Appearance page.
+- **mobile**: On a save request from a paired browser, you can see the password before saving or updating.
+- **mobile**: The vault has a smaller title with a logo that shows whether it is locked or unlocked. Tap it to lock.
 
 ### Added
 
+- **mobile**: A notification shows while Zarkey is unlocked. Tap it to lock.
+- **mobile**: Zarkey locks when the phone locks, unless a new entry or edit form is open.
+- **mobile**: A card on the vault offers autofill when it is off, or when a browser does not use it, and Autofill settings lists your browsers.
+- **mobile**: When Google Play has a newer version, Zarkey offers the update in its own dialog.
+
+- **mobile**: "Encrypt usernames" in Security, off by default. New entries then keep the username, network name, customer ID or server user inside the encrypted entry, under a plain name such as "login".
+- **mobile**: An "Encrypt usernames" switch when importing a password file. New logins are then named after the site and their title in the file, with the username inside the entry.
+- **mobile**: With "Encrypt usernames" on, new entries from authenticator codes keep the account inside the entry.
 - **site**: Docs page "Save logins from the browser". The pairing guide describes the new steps.
 - **mobile**: Move logins and folders as in a file manager, and make new folders.
 - **mobile**: Rename a folder.
@@ -23,6 +34,9 @@
 
 ### Fixed
 
+- **mobile**: A login named "login" without a username no longer shows "login" as its username in the edit form.
+- **extension**: A login without a username no longer clears the username already typed on the page.
+- **mobile**: Zarkey now locks by itself while it is in the background, not only when you return to it. Android may run this a few minutes late.
 - **mobile**: Moving, renaming a folder, Undo and changing the path of a login in its form are refused when they would change which keys can open a login.
 - **mobile**: On a request from a paired browser, the keyboard no longer covers the vault search and its results, or the sign-up and save forms.
 - **mobile**: When you choose a login or code to send to a paired browser, the site's address now stays on screen, also while you search.

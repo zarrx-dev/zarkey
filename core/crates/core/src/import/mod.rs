@@ -85,6 +85,16 @@ impl ImportItem {
     /// The entry in `pass` layout: password on line 1, then `login`, `url`, the code, the
     /// other fields and the notes.
     pub fn to_entry(&self) -> Entry {
+        self.entry_with("login")
+    }
+
+    /// The same entry with the username as a `username:` line, as the app's form writes it
+    /// when the username is not part of the path.
+    pub(crate) fn to_named_entry(&self) -> Entry {
+        self.entry_with("username")
+    }
+
+    fn entry_with(&self, user_key: &str) -> Entry {
         let mut entry = Entry::new(&one_line(&self.password));
         let mut used: Vec<String> = Vec::new();
         let push = |entry: &mut Entry, key: &str, value: &str| {
@@ -96,7 +106,9 @@ impl ImportItem {
             entry.push_field(key, value);
         };
         if !self.username.is_empty() {
-            push(&mut entry, "login", &self.username);
+            push(&mut entry, user_key, &self.username);
+            // Another column of that name must not look like a second username.
+            used.push(user_key.to_owned());
         }
         if !self.url.is_empty() {
             push(&mut entry, "url", &self.url);

@@ -1,7 +1,7 @@
 //! One import in progress: named items, what is new and what exists already, how the
 //! duplicates were resolved, and the write into the store.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use super::{
     ImportItem, naming,
@@ -18,6 +18,9 @@ enum State {
     New,
     /// Exists in the store; not read yet.
     Unresolved,
+    /// Encrypt usernames: the site has entries, and only reading them tells whether this account
+    /// is one of them.
+    Unchecked,
     /// Could not be read; left alone.
     Failed(String),
     Identical,
@@ -44,6 +47,11 @@ pub struct Batch {
     source: String,
     skipped: usize,
     rows: Vec<Row>,
+    /// The store's entry names when the import started.
+    existing: Vec<String>,
+    /// The caller chose the names, so they stay as they are.
+    caller_named: bool,
+    encrypt_names: bool,
 }
 
 /// What the preview shows.
@@ -116,6 +124,7 @@ impl Batch {
             names.into_iter().zip(items).collect(),
             skipped,
             existing_names,
+            false,
         )
     }
 
@@ -138,7 +147,7 @@ impl Batch {
                 fresh
             })
             .collect();
-        Batch::build(source, named, skipped, existing_names)
+        Batch::build(source, named, skipped, existing_names, true)
     }
 
     fn build(
@@ -146,30 +155,96 @@ impl Batch {
         named: Vec<(String, ImportItem)>,
         skipped: usize,
         existing_names: &[String],
+        caller_named: bool,
     ) -> Batch {
-        let names: Vec<String> = named.iter().map(|(n, _)| n.clone()).collect();
-        let statuses = plan::classify(&names, existing_names);
-        let stored = plan::stored_names(&names, existing_names);
-        let rows = named
+        let (names, items): (Vec<String>, Vec<ImportItem>) = named.into_iter().unzip();
+        let rows = items
             .into_iter()
-            .zip(statuses)
-            .zip(stored)
-            .map(|(((name, item), status), stored)| Row {
+            .map(|item| Row {
+                name: String::new(),
                 entry: item.to_entry(),
-                state: match status {
-                    Status::New => State::New,
-                    Status::Duplicate => State::Unresolved,
-                },
-                // A duplicate goes by the stored spelling, so reads and writes hit that entry.
-                name: stored.unwrap_or(name),
+                state: State::New,
                 item,
             })
             .collect();
-        Batch {
+        let mut batch = Batch {
             source: source.to_owned(),
             skipped,
             rows,
+            existing: existing_names.to_vec(),
+            caller_named,
+            encrypt_names: false,
+        };
+        batch.sort_by_name(names);
+        batch
+    }
+
+    /// Give each row its name and sort it against the store's names.
+    fn sort_by_name(&mut self, names: Vec<String>) {
+        let statuses = plan::classify(&names, &self.existing);
+        let stored = plan::stored_names(&names, &self.existing);
+        for (((row, name), status), stored) in
+            self.rows.iter_mut().zip(names).zip(statuses).zip(stored)
+        {
+            row.state = match status {
+                Status::New => State::New,
+                Status::Duplicate => State::Unresolved,
+            };
+            // A duplicate goes by the stored spelling, so reads and writes hit that entry.
+            row.name = stored.unwrap_or(name);
         }
+    }
+
+    /// Keep usernames inside the entries and out of their names: new rows are named for the
+    /// site and written with a `username:` line. Changing it starts the comparison over, so
+    /// `resolve` and the conflict choices have to be done again. Names chosen by the caller
+    /// (`with_names`) stay; only the line written differs.
+    pub fn set_encrypt_names(&mut self, on: bool) {
+        if on == self.encrypt_names {
+            return;
+        }
+        self.encrypt_names = on;
+        if self.caller_named {
+            return;
+        }
+        if on {
+            self.name_privately();
+        } else {
+            let items: Vec<ImportItem> = self.rows.iter().map(|r| r.item.clone()).collect();
+            self.sort_by_name(naming::unique_names(&items));
+        }
+    }
+
+    fn name_privately(&mut self) {
+        for row in &mut self.rows {
+            let (folder, _) = naming::private_name(&row.item);
+            row.state = if in_site(&self.existing, &folder).next().is_some() {
+                State::Unchecked
+            } else {
+                State::New
+            };
+        }
+        self.number_new_rows();
+    }
+
+    /// Names for the rows that will be added: free in the store and in this import, ignoring
+    /// case.
+    fn number_new_rows(&mut self) {
+        let mut taken: HashSet<String> = self.existing.iter().map(|n| n.to_lowercase()).collect();
+        for row in &mut self.rows {
+            if matches!(row.state, State::New | State::Unchecked) {
+                let (folder, leaf) = naming::private_name(&row.item);
+                row.name = naming::make_unique(format!("{folder}/{leaf}"), &mut taken);
+            }
+        }
+    }
+
+    /// Whether `resolve` has entries to read before it is known which rows are new. Only with
+    /// encrypted usernames; otherwise `duplicate_names` tells.
+    pub fn needs_compare(&self) -> bool {
+        self.rows
+            .iter()
+            .any(|r| matches!(r.state, State::Unchecked))
     }
 
     /// The source name, for the commit message.
@@ -177,11 +252,12 @@ impl Batch {
         &self.source
     }
 
+    /// Rows that need `resolve` first count as new until then.
     pub fn counts(&self) -> BatchCounts {
         let duplicates = self
             .rows
             .iter()
-            .filter(|r| !matches!(r.state, State::New))
+            .filter(|r| !matches!(r.state, State::New | State::Unchecked))
             .count();
         BatchCounts {
             total: self.rows.len(),
@@ -206,7 +282,7 @@ impl Batch {
     pub fn duplicate_names(&self) -> Vec<String> {
         self.rows
             .iter()
-            .filter(|r| !matches!(r.state, State::New))
+            .filter(|r| !matches!(r.state, State::New | State::Unchecked))
             .map(|r| r.name.clone())
             .collect()
     }
@@ -214,31 +290,100 @@ impl Batch {
     /// Read each duplicate with `read` (which decrypts the stored entry) and work out how it
     /// combines with the import. A duplicate that cannot be read is listed and left alone;
     /// calling again tries those again.
+    ///
+    /// With encrypted usernames the stored entry is found by its username instead of its name:
+    /// the entries of the row's site folder are read (no others).
     pub fn resolve(&mut self, read: &mut dyn FnMut(&str) -> Result<Entry>) -> ResolveSummary {
-        for row in &mut self.rows {
-            if !matches!(row.state, State::Unresolved | State::Failed(_)) {
-                continue;
+        if self.encrypt_names && !self.caller_named {
+            self.resolve_by_account(read);
+        } else {
+            for row in &mut self.rows {
+                if !matches!(row.state, State::Unresolved | State::Failed(_)) {
+                    continue;
+                }
+                row.state = match read(&row.name) {
+                    Err(e) => State::Failed(e.to_string()),
+                    Ok(existing) => combine(existing, &row.entry),
+                };
             }
-            row.state = match read(&row.name) {
-                Err(e) => State::Failed(e.to_string()),
-                Ok(existing) => match plan::resolve_duplicate(&existing, &row.entry) {
-                    Resolution::Identical => State::Identical,
-                    Resolution::MergeOnly { merged } => State::Merge { merged },
-                    Resolution::Conflict {
-                        differing_field_keys,
-                        merged_keep_current,
-                        merged_use_imported,
-                    } => State::Conflict {
-                        existing,
-                        keys: differing_field_keys,
-                        keep: merged_keep_current,
-                        imported: merged_use_imported,
-                        use_imported: false,
-                    },
-                },
-            };
         }
         self.summary()
+    }
+
+    fn resolve_by_account(&mut self, read: &mut dyn FnMut(&str) -> Result<Entry>) {
+        for row in &mut self.rows {
+            if matches!(row.state, State::Failed(_)) {
+                row.state = State::Unchecked;
+            }
+        }
+        // A stored entry stands for one row only.
+        let mut claimed: HashSet<String> = self
+            .rows
+            .iter()
+            .filter(|r| {
+                matches!(
+                    r.state,
+                    State::Identical | State::Merge { .. } | State::Conflict { .. }
+                )
+            })
+            .map(|r| r.name.clone())
+            .collect();
+        let mut stored: HashMap<String, std::result::Result<Entry, String>> = HashMap::new();
+        // Rows that are the same as an entry take it first, so a second password for the same
+        // account is the one that gets compared or added.
+        for only_identical in [true, false] {
+            for row in &mut self.rows {
+                if !matches!(row.state, State::Unchecked) {
+                    continue;
+                }
+                let (folder, leaf) = naming::private_name(&row.item);
+                for path in in_site(&self.existing, &folder) {
+                    if claimed.contains(path) {
+                        continue;
+                    }
+                    let entry = stored
+                        .entry(path.clone())
+                        .or_insert_with(|| read(path).map_err(|e| e.to_string()));
+                    let user = row.item.username.trim();
+                    let inside = entry.as_ref().ok().and_then(username_inside);
+                    let file = path.rsplit_once('/').map(|(_, file)| file);
+                    let same = if user.is_empty() {
+                        // Nothing names the account: the entry must be the same, or be named
+                        // as this row would be.
+                        inside.is_none()
+                            && (only_identical
+                                || file.is_none_or(|f| !is_suggested(f) && same_text(f, &leaf)))
+                    } else {
+                        match inside {
+                            Some(inside) => same_text(inside, user),
+                            None => file.is_some_and(|f| {
+                                !is_suggested(f) && same_text(f, &naming::safe_part(user))
+                            }),
+                        }
+                    };
+                    if !same {
+                        continue;
+                    }
+                    let state = match entry {
+                        Ok(existing) => combine(existing.clone(), &row.entry),
+                        Err(message) => State::Failed(message.clone()),
+                    };
+                    if only_identical && !matches!(state, State::Identical) {
+                        continue;
+                    }
+                    claimed.insert(path.clone());
+                    row.name = path.clone();
+                    row.state = state;
+                    break;
+                }
+            }
+        }
+        for row in &mut self.rows {
+            if matches!(row.state, State::Unchecked) {
+                row.state = State::New;
+            }
+        }
+        self.number_new_rows();
     }
 
     /// The current state of the duplicates (after `resolve`).
@@ -253,7 +398,7 @@ impl Batch {
                     keys: keys.clone(),
                 }),
                 State::Failed(message) => out.failed.push((row.name.clone(), message.clone())),
-                State::New | State::Unresolved => {}
+                State::New | State::Unresolved | State::Unchecked => {}
             }
         }
         out
@@ -310,12 +455,14 @@ impl Batch {
         let mut report = ApplyReport::default();
         for row in &self.rows {
             let outcome: Result<()> = match &row.state {
-                State::New => store
-                    .add(&row.name, &row.entry, keyring, trusted)
-                    .map(|()| {
+                State::New => {
+                    let named = self.encrypt_names.then(|| row.item.to_named_entry());
+                    let entry = named.as_ref().unwrap_or(&row.entry);
+                    store.add(&row.name, entry, keyring, trusted).map(|()| {
                         report.added += 1;
-                    }),
-                State::Unresolved => {
+                    })
+                }
+                State::Unresolved | State::Unchecked => {
                     report.unresolved += 1;
                     Ok(())
                 }
@@ -372,4 +519,59 @@ impl Batch {
         let noun = if count == 1 { "entry" } else { "entries" };
         format!("Import {count} {noun} from {}", self.source)
     }
+}
+
+/// How the stored entry and the imported one combine.
+fn combine(existing: Entry, imported: &Entry) -> State {
+    match plan::resolve_duplicate(&existing, imported) {
+        Resolution::Identical => State::Identical,
+        Resolution::MergeOnly { merged } => State::Merge { merged },
+        Resolution::Conflict {
+            differing_field_keys,
+            merged_keep_current,
+            merged_use_imported,
+        } => State::Conflict {
+            existing,
+            keys: differing_field_keys,
+            keep: merged_keep_current,
+            imported: merged_use_imported,
+            use_imported: false,
+        },
+    }
+}
+
+/// The entries directly in a site's folder, and the site's own entry (`folder.gpg`).
+fn in_site<'a>(existing: &'a [String], folder: &str) -> impl Iterator<Item = &'a String> {
+    let folder = folder.to_lowercase();
+    existing.iter().filter(move |name| {
+        let name = name.to_lowercase();
+        name == folder
+            || name
+                .rsplit_once('/')
+                .is_some_and(|(parent, _)| parent == folder)
+    })
+}
+
+/// The username an entry holds, under any of the keys it may be spelled with.
+fn username_inside(entry: &Entry) -> Option<&str> {
+    ["login", "username", "user"]
+        .iter()
+        .filter_map(|key| entry.field(key))
+        .map(str::trim)
+        .find(|value| !value.is_empty())
+}
+
+/// `login`, `login-2`, ...: a file name that says nothing about the account.
+fn is_suggested(file: &str) -> bool {
+    let file = file.to_lowercase();
+    file.strip_prefix("login").is_some_and(|rest| {
+        rest.is_empty()
+            || rest
+                .strip_prefix('-')
+                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    })
+}
+
+fn same_text(a: &str, b: &str) -> bool {
+    a.to_lowercase() == b.to_lowercase()
 }

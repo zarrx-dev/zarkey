@@ -64,6 +64,8 @@ export function Snackbar({
           <Pressable
             accessibilityRole="button"
             onPress={action.onPress}
+            // 48 dp to the finger without making the bar taller.
+            hitSlop={{ top: 4, bottom: 4 }}
             style={styles.action}
           >
             <Text style={styles.actionText}>{action.label}</Text>

@@ -2,6 +2,8 @@ import type { EntryView } from "@zarkey/native";
 import { describe, expect, it } from "vitest";
 import {
   chooseSaveView,
+  defaultLoginPath,
+  namedLoginEntry,
   siteEntries,
   withNewPassword,
   writtenLogin,
@@ -110,6 +112,59 @@ describe("chooseSaveView", () => {
     expect(chooseSaveView(HOST, undefined, [], PATHS[0] ?? null)).toEqual({
       view: "new",
     });
+  });
+});
+
+describe("chooseSaveView with encrypted usernames", () => {
+  const paths = ["github.com/login", "github.com/work"];
+
+  it("asks which login when the username matches no name", () => {
+    expect(
+      chooseSaveView(HOST, "zk-test-alpha", paths, "github.com/work", true),
+    ).toEqual({
+      view: "list",
+      paths: ["github.com/work", "github.com/login"],
+      tagged: "github.com/work",
+    });
+  });
+
+  it("still offers a matching name directly", () => {
+    expect(chooseSaveView(HOST, "Work", paths, null, true)).toEqual({
+      view: "update",
+      path: "github.com/work",
+    });
+  });
+
+  it("starts a new login when the site has none", () => {
+    expect(chooseSaveView(HOST, "zk-test-alpha", [], null, true)).toEqual({
+      view: "new",
+    });
+  });
+});
+
+describe("defaultLoginPath", () => {
+  it("is site/login, then numbered", () => {
+    expect(defaultLoginPath(HOST, [])).toBe("github.com/login");
+    expect(defaultLoginPath(HOST, ["GitHub.com/Login"])).toBe(
+      "github.com/login-2",
+    );
+  });
+});
+
+describe("namedLoginEntry", () => {
+  it("writes the username inside, as the entry form does", () => {
+    const view = namedLoginEntry("pw", " zk-test-alpha ", "https://github.com");
+    expect(view.login).toBeUndefined();
+    expect(view.fields).toEqual([
+      { key: "username", value: "zk-test-alpha" },
+      { key: "url", value: "https://github.com" },
+    ]);
+  });
+
+  it("writes no empty username line", () => {
+    expect(namedLoginEntry("pw", " ", "https://github.com").fields).toEqual([
+      { key: "url", value: "https://github.com" },
+    ]);
   });
 });
 

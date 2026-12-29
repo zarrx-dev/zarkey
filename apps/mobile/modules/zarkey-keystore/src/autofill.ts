@@ -90,6 +90,13 @@ export type LaunchRequest = SaveLoginRequest | { kind: "route"; route: string };
 
 export type RememberedApp = { packageName: string; path: string };
 
+/** An installed browser and whether it hands its forms to the autofill service; null: unknown. */
+export type BrowserAutofillState = {
+  packageName: string;
+  label: string;
+  state: "on" | "off" | null;
+};
+
 type RawLaunchRequest =
   | {
       kind: "save";
@@ -126,6 +133,8 @@ type ZarkeyAutofillNative = {
   requestAutofillService(): void;
   disableAutofillService(): void;
   openChrome(): boolean;
+  getBrowserAutofillStates(): Promise<BrowserAutofillState[]>;
+  openBrowserAutofillSettings(packageName: string): boolean;
   moveTaskToBack(): boolean;
   showToast(text: string): boolean;
   takeLaunchRequest(): RawLaunchRequest | null;
@@ -307,6 +316,26 @@ export function disableAutofillService(): void {
 export function openChrome(): boolean {
   try {
     return autofillNative()?.openChrome() ?? false;
+  } catch {
+    return false;
+  }
+}
+
+/** The installed browsers Zarkey trusts, with their autofill setting; [] when it cannot tell. */
+export async function getBrowserAutofillStates(): Promise<
+  BrowserAutofillState[]
+> {
+  try {
+    return (await autofillNative()?.getBrowserAutofillStates()) ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/** Opens that browser's own autofill settings; false when it cannot. */
+export function openBrowserAutofillSettings(packageName: string): boolean {
+  try {
+    return autofillNative()?.openBrowserAutofillSettings(packageName) ?? false;
   } catch {
     return false;
   }

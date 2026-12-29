@@ -5,8 +5,11 @@ import { Button } from "../../components/button";
 import { Group } from "../../components/group";
 import { ListRow } from "../../components/list-row";
 import { TextField } from "../../components/text-field";
+import { encryptNamesEnabled } from "../../lib/encrypt-names";
 import { describeEntry, normalizeEntryPath } from "../../lib/entry-path";
 import {
+  defaultLoginPath,
+  namedLoginEntry,
   type SaveView,
   withNewPassword,
   writtenLogin,
@@ -75,6 +78,31 @@ export function Updater({
   return null;
 }
 
+/**
+ * The password from the browser, hidden until asked for. The shown state lives only as long as
+ * this field, so it ends with the step.
+ */
+function PasswordField({ password }: { password: string }) {
+  const [shown, setShown] = useState(false);
+  return (
+    <TextField
+      // A new input for each state: a long password wraps when shown, so all of it can be read.
+      key={shown ? "shown" : "hidden"}
+      label="Password"
+      value={password}
+      mono={shown}
+      multiline={shown}
+      secureTextEntry={!shown}
+      editable={false}
+      trailing={{
+        icon: shown ? "eye-off" : "eye",
+        label: shown ? "Hide password" : "Show password",
+        onPress: () => setShown((current) => !current),
+      }}
+    />
+  );
+}
+
 type NewLoginProps = {
   host: string;
   /** The page's origin, kept as the entry's url. */
@@ -99,10 +127,19 @@ function NewLogin({
   const styles = useStyles(makeStyles);
   const { entries, save } = useVault();
   const [username, setUsername] = useState(() => initialUsername?.trim() ?? "");
-  const [path, setPath] = useState(() =>
+  const [encryptNames] = useState(encryptNamesEnabled);
+  const [typedPath, setPath] = useState(() =>
     generatedPath(host, username, new Date()),
   );
   const [pathEdited, setPathEdited] = useState(false);
+  // With Encrypt usernames on the path follows what the vault holds, not the username.
+  const path =
+    encryptNames && !pathEdited
+      ? defaultLoginPath(
+          host,
+          entries.map((e) => e.path),
+        )
+      : typedPath;
   const [busy, setBusy] = useState(false);
   const [rejected, setRejected] = useState(false);
 
@@ -127,13 +164,18 @@ function NewLogin({
     if (!ready || busy) return;
     setBusy(true);
     onBusy(true);
+    // Keep the path on screen: the saved entry would otherwise move the suggestion on.
+    setPath(path);
+    setPathEdited(true);
     const result = await save(
-      generatedEntry(
-        password,
-        writtenLogin(normalized, username),
-        origin,
-        null,
-      ),
+      encryptNames
+        ? namedLoginEntry(password, username, origin)
+        : generatedEntry(
+            password,
+            writtenLogin(normalized, username),
+            origin,
+            null,
+          ),
       normalized,
       null,
     );
@@ -167,12 +209,7 @@ function NewLogin({
         autoCorrect={false}
         returnKeyType="next"
       />
-      <TextField
-        label="Password"
-        value={password}
-        secureTextEntry
-        editable={false}
-      />
+      <PasswordField password={password} />
       <TextField
         label="Saved as"
         mono
@@ -225,6 +262,7 @@ export function SaveStep({
   if (view.view === "list") {
     return (
       <>
+        <PasswordField password={newLogin.password} />
         <View style={styles.questionRow}>
           <Text style={styles.question}>Update which login?</Text>
           <Button
@@ -254,6 +292,7 @@ export function SaveStep({
           icon={{ path: view.path }}
         />
       </Group>
+      <PasswordField password={newLogin.password} />
       <View style={styles.foot}>
         <Button
           variant="filled"
@@ -281,6 +320,7 @@ const makeStyles = ({ colors }: Theme) =>
       alignItems: "center",
       justifyContent: "space-between",
       gap: 12,
+      marginTop: 14,
     },
     foot: { marginTop: 18 },
   });
