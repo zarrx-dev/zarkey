@@ -44,24 +44,49 @@ The app, the extension and the relay each speak a protocol version, and the vers
 
 Zarkey does not save to a GPG key that has expired. Entries you already have still open. While a key in the store has expired, you cannot add a device either, or remove another one.
 
-If the key is still in use, extend it on the computer that holds it. First list the key and its subkeys. Each `sub` line has its own fingerprint below it:
+If the key is still in use, extend it on the computer that holds it. The codes below are examples from a made-up key called "Old laptop". Use the name from the message on your phone, and the codes of your own key.
+
+**1. Find the codes of the key.** List it by its name:
 
 ```bash title="Terminal"
-gpg --list-options show-unusable-subkeys --with-subkey-fingerprint --list-keys FINGERPRINT
+# Use your own key name instead of Old laptop
+gpg --list-options show-unusable-subkeys --with-subkey-fingerprint \
+  --list-keys "Old laptop"
 ```
 
-Then set a new end date, two years from now, for the key and for each subkey that has expired. Name the subkeys one by one, because `gpg` skips expired ones when you use `'*'`:
+The long code under `pub` is the key code, also called the fingerprint. Each `sub` line has its own subkey code under it:
+
+```text title="Result"
+pub   ed25519 2025-12-01 [SC] [expired: 2025-12-31]
+      B13377D83829F45C80BC3FFA30B44293BA5D200E   # key code
+uid           [ expired] Old laptop <old-laptop@example.com>
+sub   cv25519 2025-12-01 [E] [expired: 2025-12-31]
+      06D4E80BCF47AEAB72DBDE25A468E0C1DC41823C   # subkey code
+```
+
+**2. Set a new end date.** `2y` means two years from now. The first command extends the key, the second extends its subkey:
 
 ```bash title="Terminal"
-gpg --quick-set-expire FINGERPRINT 2y
-gpg --quick-set-expire FINGERPRINT 2y SUBKEY_FINGERPRINT
+# Extend the key: use your own key code
+gpg --quick-set-expire B13377D83829F45C80BC3FFA30B44293BA5D200E 2y
+
+# Extend the subkey: use your own key code, then your own subkey code
+gpg --quick-set-expire B13377D83829F45C80BC3FFA30B44293BA5D200E 2y \
+  06D4E80BCF47AEAB72DBDE25A468E0C1DC41823C
 ```
 
-Then put the new copy in the store, commit it and push:
+Run the second command for each subkey that has expired. Name them one by one, because `gpg` skips expired ones when you use `'*'`.
+
+**3. Put the new copy in the store.** Run this in the store's folder, usually `~/.password-store`. The file is named after the key code:
 
 ```bash title="Terminal"
-gpg --armor --export-options export-minimal --export FINGERPRINT > .public-keys/FINGERPRINT.asc
+# Use your own key code in both places
+gpg --armor --export-options export-minimal \
+  --export B13377D83829F45C80BC3FFA30B44293BA5D200E \
+  > .public-keys/B13377D83829F45C80BC3FFA30B44293BA5D200E.asc
 ```
+
+Then commit the file and push.
 
 Sync on the phone. The new date counts for the phone's own key too, without importing it again.
 
