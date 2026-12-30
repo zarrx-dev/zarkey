@@ -5,35 +5,21 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { isAutofillEnabled } from "../../../modules/zarkey-keystore";
 import { Group } from "../../components/group";
 import { Screen } from "../../components/screen";
+import { SectionLabel } from "../../components/section-label";
 import { SettingRow } from "../../components/setting-row";
 import { TopBar } from "../../components/top-bar";
 import { listBrowsers } from "../../lib/browsers";
 import { appPaths } from "../../lib/paths";
-import {
-  preferenceToTheme,
-  themeToPreference,
-  useSettings,
-} from "../../lib/settings";
+import { themeToPreference, useSettings } from "../../lib/settings";
 import { timeAgo } from "../../lib/time-ago";
-import { gap, type ThemePreference } from "../../theme";
+import { gap } from "../../theme";
 import { appCommit, appVersion } from "./app-info";
-import { labelOf, lockSummary, vaultListOptions } from "./format";
-import { IconsSheet, iconsSummary } from "./icons-sheet";
+import { labelOf, lockSummary, themeOptions } from "./format";
 import { keysSummary, loadKeysInfo } from "./keys-data";
-import { OptionSheet } from "./option-sheet";
-
-const appearanceOptions: { value: ThemePreference; label: string }[] = [
-  { value: "system", label: "System" },
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
-];
 
 export function SettingsScreen() {
   const router = useRouter();
-  const { settings, update, hasRemote, refreshRemote } = useSettings();
-  const [appearanceOpen, setAppearanceOpen] = useState(false);
-  const [iconsOpen, setIconsOpen] = useState(false);
-  const [vaultListOpen, setVaultListOpen] = useState(false);
+  const { settings, hasRemote, refreshRemote } = useSettings();
   const [keys, setKeys] = useState("This phone");
   const [synced, setSynced] = useState<string | null>(null);
   const [autofillOn, setAutofillOn] = useState(false);
@@ -62,7 +48,7 @@ export function SettingsScreen() {
     }, [hasRemote, refreshRemote]),
   );
 
-  const preference = themeToPreference(settings.theme);
+  const theme = labelOf(themeOptions, themeToPreference(settings.theme));
   const generator = settings.generator;
   const generatorValue =
     generator.mode === GeneratorMode.Chars
@@ -78,6 +64,7 @@ export function SettingsScreen() {
     <Screen bottom>
       <TopBar title="Settings" onBack={() => router.back()} />
       <ScrollView contentContainerStyle={styles.content}>
+        <SectionLabel text="Vault" />
         <View style={styles.block}>
           <Group>
             <SettingRow
@@ -87,9 +74,26 @@ export function SettingsScreen() {
               onPress={() => router.push("/settings/store")}
             />
             <SettingRow
+              icon="key"
+              title="Keys"
+              value={keys}
+              onPress={() => router.push("/settings/keys")}
+            />
+            <SettingRow
               icon="import"
               title="Import"
               onPress={() => router.push("/import")}
+            />
+          </Group>
+        </View>
+        <SectionLabel text="Passwords" />
+        <View style={styles.block}>
+          <Group>
+            <SettingRow
+              icon="user"
+              title="Autofill"
+              value={autofillOn ? "On" : "Off"}
+              onPress={() => router.push("/settings/autofill")}
             />
             <SettingRow
               icon="laptop"
@@ -98,11 +102,16 @@ export function SettingsScreen() {
               onPress={() => router.push("/browsers")}
             />
             <SettingRow
-              icon="key"
-              title="Keys"
-              value={keys}
-              onPress={() => router.push("/settings/keys")}
+              icon="dice"
+              title="Password generator"
+              value={generatorValue}
+              onPress={() => router.push("/settings/generator")}
             />
+          </Group>
+        </View>
+        <SectionLabel text="App" />
+        <View style={styles.block}>
+          <Group>
             <SettingRow
               icon="lock"
               title="Security"
@@ -110,36 +119,10 @@ export function SettingsScreen() {
               onPress={() => router.push("/settings/security")}
             />
             <SettingRow
-              icon="user"
-              title="Autofill"
-              value={autofillOn ? "On" : "Off"}
-              onPress={() => router.push("/settings/autofill")}
-            />
-            <SettingRow
-              icon="dice"
-              title="Password generator"
-              value={generatorValue}
-              onPress={() => router.push("/settings/generator")}
-            />
-            <SettingRow
               icon="sun"
               title="Appearance"
-              value={
-                appearanceOptions.find((o) => o.value === preference)?.label
-              }
-              onPress={() => setAppearanceOpen(true)}
-            />
-            <SettingRow
-              icon="globe"
-              title="Icons"
-              value={iconsSummary(settings.appIcons, settings.siteIcons)}
-              onPress={() => setIconsOpen(true)}
-            />
-            <SettingRow
-              icon="vault"
-              title="Vault list"
-              value={labelOf(vaultListOptions, settings.vaultListStyle)}
-              onPress={() => setVaultListOpen(true)}
+              value={`${theme} theme`}
+              onPress={() => router.push("/settings/appearance")}
             />
             <SettingRow
               icon="info"
@@ -152,29 +135,6 @@ export function SettingsScreen() {
           </Group>
         </View>
       </ScrollView>
-      <OptionSheet
-        visible={appearanceOpen}
-        title="Appearance"
-        options={appearanceOptions}
-        value={preference}
-        onSelect={(value) => update({ theme: preferenceToTheme(value) })}
-        onClose={() => setAppearanceOpen(false)}
-      />
-      <OptionSheet
-        visible={vaultListOpen}
-        title="Vault list"
-        options={vaultListOptions}
-        value={settings.vaultListStyle}
-        onSelect={(value) => update({ vaultListStyle: value })}
-        onClose={() => setVaultListOpen(false)}
-      />
-      <IconsSheet
-        visible={iconsOpen}
-        appIcons={settings.appIcons}
-        siteIcons={settings.siteIcons}
-        onChange={update}
-        onClose={() => setIconsOpen(false)}
-      />
     </Screen>
   );
 }

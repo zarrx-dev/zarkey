@@ -13,10 +13,6 @@ type PathSheetProps = {
   value: string;
   folders: FolderCount[];
   onDone: (path: string) => void;
-  /** Title of the sheet. */
-  title?: string;
-  /** Label of the button that confirms. */
-  actionLabel?: string;
 };
 
 /** Picker of the vault's folders; a path that is not listed makes a new folder. */
@@ -26,8 +22,6 @@ export function PathSheet({
   value,
   folders,
   onDone,
-  title = "Path",
-  actionLabel = "Done",
 }: PathSheetProps) {
   const [text, setText] = useState(value);
 
@@ -49,11 +43,11 @@ export function PathSheet({
     <Sheet
       visible={visible}
       onClose={onClose}
-      title={title}
+      title="Path"
       actions={
         <Button
           variant="filled"
-          label={actionLabel}
+          label="Done"
           onPress={() => {
             onDone(text.trim());
             onClose();

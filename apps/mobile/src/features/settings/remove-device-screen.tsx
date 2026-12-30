@@ -15,7 +15,7 @@ import { ProgressPanel } from "../../components/progress-panel";
 import { Result } from "../../components/result";
 import { SettingRow } from "../../components/setting-row";
 import { TextField } from "../../components/text-field";
-import { loadRemote, pushRemote } from "../../lib/git-sync";
+import { describeError, loadRemote, pushRemote } from "../../lib/git-sync";
 import { appPaths } from "../../lib/paths";
 import { useSession } from "../../lib/session";
 import { removePath, useSettings } from "../../lib/settings";
@@ -35,7 +35,7 @@ type Phase =
   | { name: "passphrase"; error?: string }
   | { name: "working"; done: number; total: number }
   | { name: "done"; failed: number; total: number; pushed: boolean | null }
-  | { name: "failed"; kind: string };
+  | { name: "failed"; kind: string; message?: string };
 
 function errorKind(error: unknown): string {
   if (FfiError.instanceOf(error)) return error.inner.kind;
@@ -136,7 +136,12 @@ export function RemoveDeviceScreen() {
         } else if (errorKind(error) === "wrong-passphrase") {
           setPhase({ name: "passphrase", error: "Wrong passphrase" });
         } else {
-          setPhase({ name: "failed", kind: errorKind(error) });
+          const kind = errorKind(error);
+          setPhase({
+            name: "failed",
+            kind,
+            message: kind === "key-expired" ? describeError(error) : undefined,
+          });
         }
       } finally {
         abort.current = null;
@@ -285,8 +290,8 @@ export function RemoveDeviceScreen() {
           <Result
             state="failed"
             title="Could not remove the device"
-            text={phase.kind}
-            monoText
+            text={phase.message ?? phase.kind}
+            monoText={!phase.message}
           />
         </Body>
       </PageFrame>

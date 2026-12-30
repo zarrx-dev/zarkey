@@ -1,6 +1,6 @@
 {
   "name": "@zarkey/protocol",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Zarkey wire messages and cryptography shared by the extension, the relay and the phone app",
   "type": "module",
@@ -18,9 +18,9 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@noble/ciphers": "2.4.0",
-    "@noble/curves": "2.4.0",
-    "@noble/hashes": "2.4.0",
+    "@noble/ciphers": "2.5.0",
+    "@noble/curves": "2.5.2",
+    "@noble/hashes": "2.5.1",
     "zod": "4.6.7"
   },
   "devDependencies": {

@@ -1,37 +1,41 @@
 import { VaultListStyle } from "@zarkey/native";
-import { Redirect, useRouter } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { Redirect, useIsFocused, useRouter } from "expo-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { StyleSheet, View } from "react-native";
 import { Banner } from "../../components/banner";
 import { Button } from "../../components/button";
 import { Chip } from "../../components/chip";
 import { Dialog } from "../../components/dialog";
 import { EmptyState } from "../../components/empty-state";
-import { Fab, useFabCollapse } from "../../components/fab";
+import { FAB_SPACE, Fab, useFabCollapse } from "../../components/fab";
 import { IconButton } from "../../components/icon-button";
-import { LargeTitle } from "../../components/large-title";
 import { ProgressBar } from "../../components/progress-bar";
 import { Screen } from "../../components/screen";
-import { SearchBar } from "../../components/search-bar";
+import { Snackbar } from "../../components/snackbar";
 import { useSettings } from "../../lib/settings";
 import { useVault } from "../../lib/vault";
 import { buildFlat, buildFolder, buildGroups } from "../../lib/vault-list";
-import { useTheme } from "../../theme";
+import { gap, useTheme } from "../../theme";
 import { groupFingerprint } from "../settings/format";
-import { MoveSnackbar } from "./move-notice";
+import { useArrival } from "./arrival";
+import { AutofillCard } from "./autofill-card";
+import { MoveSnackbar, useMoveNoticeShowing } from "./move-notice";
 import { NewEntrySheet } from "./new-entry-sheet";
-import { PathSheet } from "./path-sheet";
 import { SyncButton } from "./sync-button";
-import { moveTitle, useMove } from "./use-move";
+import { useAppUpdate } from "./use-app-update";
+import { useFolderActions } from "./use-folder-actions";
+import { useMove } from "./use-move";
 import { useSelection } from "./use-selection";
 import {
+  BrowseSearch,
   ListTop,
   SelectionBar,
   useOpenEntry,
   useOpenFolder,
   useSyncRefresh,
   VaultItems,
-  VaultSearch,
 } from "./vault-list";
+import { VaultTitle } from "./vault-title";
 
 /** Home screen: the vault (design 2026-12-07-09). */
 export function VaultScreen() {
@@ -44,6 +48,7 @@ export function VaultScreen() {
   const [details, setDetails] = useState(false);
   const [picker, setPicker] = useState(false);
   const fab = useFabCollapse();
+  const noticeShowing = useMoveNoticeShowing();
   const refreshControl = useSyncRefresh();
   const openEntry = useOpenEntry();
   const openFolder = useOpenFolder();
@@ -55,12 +60,26 @@ export function VaultScreen() {
   const style = settings.vaultListStyle;
   const items = useMemo(() => {
     if (style === VaultListStyle.Groups) return buildGroups(vault.entries);
-    if (style === VaultListStyle.Folders) return buildFolder(vault.entries, []);
+    if (style === VaultListStyle.Folders) {
+      return buildFolder(vault.entries, [], vault.localFolders);
+    }
     return buildFlat(vault.entries);
-  }, [vault.entries, style]);
+  }, [vault.entries, vault.localFolders, style]);
 
   const selection = useSelection(items);
   const move = useMove(items, selection, "");
+  // Flat and Groups list no folders, so a new one is opened to be seen.
+  const actions = useFolderActions(
+    items,
+    selection,
+    "",
+    style === VaultListStyle.Folders ? undefined : openFolder,
+  );
+  const closeSearch = useCallback(() => setSearching(false), []);
+  const arrival = useArrival("");
+  const focused = useIsFocused();
+  const topLevel = focused && !searching && !selection.selecting;
+  const appUpdate = useAppUpdate(topLevel);
 
   if (vault.loaded && !vault.hasStore) return <Redirect href="/setup" />;
 
@@ -78,22 +97,56 @@ export function VaultScreen() {
       />
     );
 
-  const empty = vault.loaded && vault.entries.length === 0;
+  // Empty folders are something to show in the Folders style only.
+  const empty =
+    vault.loaded &&
+    vault.entries.length === 0 &&
+    (style !== VaultListStyle.Folders || vault.localFolders.length === 0);
+  const fabShown = !searching && !empty && !selection.selecting;
+  // One bar at a time at the bottom: the move message goes first.
+  const restartShown = appUpdate.downloaded && !searching && !noticeShowing;
+  // The autofill card gives way to every other card.
+  const autofillCardShown =
+    !selection.selecting &&
+    vault.entries.length > 0 &&
+    phase !== "failed" &&
+    !firstNewKey &&
+    !appUpdate.security;
+  // Never over another dialog or sheet.
+  const updateOffered =
+    appUpdate.offer && topLevel && !picker && !details && !actions.open;
 
   return (
     <Screen bottom>
       {searching ? (
-        <VaultSearch
+        <BrowseSearch
           entries={vault.entries}
-          onClose={() => setSearching(false)}
+          localFolders={vault.localFolders}
+          base=""
+          onClose={closeSearch}
           onOpen={openEntry}
+          onOpenFolder={openFolder}
         />
       ) : (
         <>
           {selection.selecting ? (
-            <SelectionBar selection={selection} onMove={move.open} />
+            <SelectionBar
+              selection={selection}
+              onMove={move}
+              onRename={actions.rename}
+              onRemove={actions.remove}
+            />
           ) : (
-            <LargeTitle text="Zarkey">
+            <VaultTitle>
+              <IconButton
+                icon="search"
+                label="Search"
+                color={colors.primary}
+                onPress={() => {
+                  selection.clear();
+                  setSearching(true);
+                }}
+              />
               {status}
               <IconButton
                 icon="gear"
@@ -101,47 +154,59 @@ export function VaultScreen() {
                 color={colors.primary}
                 onPress={() => router.push("/settings")}
               />
-            </LargeTitle>
+            </VaultTitle>
           )}
-          {phase === "failed" ? (
-            <Banner tone="error" icon="alert" title="Could not sync">
-              <Button
-                variant="text"
-                label="Details"
-                small
-                onPress={() => setDetails(true)}
-              />
-              <Button
-                variant="text"
-                label="Try again"
-                small
-                onPress={() => void vault.syncNow()}
-              />
-            </Banner>
-          ) : null}
-          {firstNewKey ? (
-            <Banner
-              icon="key"
-              title={
-                vault.newKeys.length > 1
-                  ? `${vault.newKeys.length} new keys in your store`
-                  : "New key in your store"
-              }
-              text={`${firstNewKey.name}, ${groupFingerprint(firstNewKey.fingerprint).split(" ").slice(0, 4).join(" ")}`}
-            >
-              <Button
-                variant="text"
-                label="Review"
-                small
-                onPress={() =>
-                  router.push({
-                    pathname: "/settings/new-key",
-                    params: { fingerprint: firstNewKey.fingerprint },
-                  })
+          <View style={styles.cards}>
+            {phase === "failed" ? (
+              <Banner tone="error" icon="alert" title="Could not sync">
+                <Button
+                  variant="text"
+                  label="Details"
+                  small
+                  onPress={() => setDetails(true)}
+                />
+                <Button
+                  variant="text"
+                  label="Try again"
+                  small
+                  onPress={() => void vault.syncNow()}
+                />
+              </Banner>
+            ) : null}
+            {firstNewKey ? (
+              <Banner
+                icon="key"
+                title={
+                  vault.newKeys.length > 1
+                    ? `${vault.newKeys.length} new keys in your store`
+                    : "New key in your store"
                 }
-              />
-            </Banner>
-          ) : null}
+                text={`${firstNewKey.name}, ${groupFingerprint(firstNewKey.fingerprint).split(" ").slice(0, 4).join(" ")}`}
+              >
+                <Button
+                  variant="text"
+                  label="Review"
+                  small
+                  onPress={() =>
+                    router.push({
+                      pathname: "/settings/new-key",
+                      params: { fingerprint: firstNewKey.fingerprint },
+                    })
+                  }
+                />
+              </Banner>
+            ) : null}
+            {appUpdate.security ? (
+              <Banner compact icon="shield" title="Security update">
+                <Button
+                  variant="filled"
+                  label="Update"
+                  onPress={appUpdate.updateCritical}
+                />
+              </Banner>
+            ) : null}
+            <AutofillCard visible={autofillCardShown} />
+          </View>
           {phase === "syncing" ? <ProgressBar value={55} /> : null}
           {empty ? (
             <EmptyState title="Your vault is empty" kind="vault">
@@ -164,12 +229,6 @@ export function VaultScreen() {
             </EmptyState>
           ) : (
             <>
-              <SearchBar
-                onPress={() => {
-                  selection.clear();
-                  setSearching(true);
-                }}
-              />
               <ListTop />
               <VaultItems
                 items={items}
@@ -178,30 +237,65 @@ export function VaultScreen() {
                 refreshControl={refreshControl}
                 selection={selection}
                 onScroll={fab.onScroll}
+                arrival={arrival}
+                raised={fabShown && (noticeShowing || restartShown)}
               />
-              {selection.selecting ? null : (
+              {fabShown ? (
                 <Fab
-                  label="New entry"
+                  label="New"
                   icon="plus"
                   compact={fab.compact}
                   onPress={newEntry}
                 />
-              )}
+              ) : null}
             </>
           )}
         </>
       )}
-      <NewEntrySheet visible={picker} onClose={() => setPicker(false)} />
-      <PathSheet
-        visible={move.sheet}
-        onClose={move.close}
-        value=""
-        folders={move.folders}
-        title={moveTitle(selection.picked.size)}
-        actionLabel="Move"
-        onDone={(path) => void move.run(path)}
+      <NewEntrySheet
+        visible={picker}
+        onClose={() => setPicker(false)}
+        onNewFolder={actions.newFolder}
       />
-      <MoveSnackbar />
+      {actions.dialogs}
+      <MoveSnackbar folder="" aboveFab={fabShown} />
+      {/* No onDismiss: it stays until Restart. */}
+      <Snackbar
+        visible={restartShown}
+        text="Update ready"
+        offset={fabShown ? FAB_SPACE : 0}
+        action={{ label: "Restart", onPress: appUpdate.restart }}
+      />
+      <Dialog
+        visible={updateOffered}
+        onClose={appUpdate.later}
+        icon="sync"
+        iconTone="primary"
+        title="Update available"
+        stacked
+        actions={
+          <>
+            <Button
+              variant="filled"
+              label="Update now"
+              full
+              onPress={appUpdate.updateNow}
+            />
+            <Button
+              variant="text"
+              label="Remind me later"
+              full
+              onPress={appUpdate.later}
+            />
+            <Button
+              variant="text"
+              label="Skip this version"
+              full
+              onPress={appUpdate.skip}
+            />
+          </>
+        }
+      />
       <Dialog
         visible={details}
         onClose={() => setDetails(false)}
@@ -218,3 +312,7 @@ export function VaultScreen() {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  cards: { paddingHorizontal: gap.g4 },
+});

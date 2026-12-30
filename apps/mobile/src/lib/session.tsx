@@ -39,6 +39,7 @@ import {
 import { readOtherSecretKeys } from "./other-keys";
 import { appPaths, PASSPHRASE_ALIAS } from "./paths";
 import { useSettings } from "./settings";
+import { holdUnlocked, noteUnlockedUse } from "./unlocked-notice";
 
 const UNLOCK_PROMPT = {
   title: "Unlock Zarkey",
@@ -89,8 +90,11 @@ export type Session = {
   /** Keeps screenshots blocked until the returned function is called, whatever the setting says. */
   holdScreenSecure: () => () => void;
   lock: () => void;
-  /** Why the session last locked: "idle" after no touch for too long; null for any other lock. */
-  lockedBy: "idle" | null;
+  /**
+   * The last lock wants open gated screens closed instead of asking to unlock: nothing was
+   * touched for too long, or the unlocked notification was tapped.
+   */
+  closeOnLock: boolean;
   /** Records a touch; the idle lock counts from the last one. Cheap: no re-render. */
   noteActivity: () => void;
 };
@@ -222,23 +226,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void detectProtection();
   }, [detectProtection]);
 
-  const [lockedBy, setLockedBy] = useState<"idle" | null>(null);
+  const [closeOnLock, setCloseOnLock] = useState(false);
   const lastActivity = useRef(monotonicNow());
 
   const noteActivity = useCallback(() => {
     lastActivity.current = monotonicNow();
+    noteUnlockedUse();
   }, []);
 
   const lock = useCallback(() => {
     passphrase.current = null;
-    setLockedBy(null);
+    setCloseOnLock(false);
     setUnlocked(false);
   }, []);
 
-  /** Locks because nothing was touched for too long; open screens then close instead of asking. */
-  const lockIdle = useCallback(() => {
+  /** Locks without asking again: open gated screens close. */
+  const lockAndClose = useCallback(() => {
     passphrase.current = null;
-    setLockedBy("idle");
+    setCloseOnLock(true);
     setUnlocked(false);
   }, []);
 
@@ -340,9 +345,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => subscription.remove();
   }, [lock, checkRemembered]);
 
+  // While unlocked, this session counts for the notification and the background alarm, which
+  // lock it when JavaScript timers would not run. Leaving the screen tree ends the count.
+  const { lockAfter } = settings;
+  useEffect(() => {
+    if (!unlocked) return;
+    return holdUnlocked({
+      lockAfterMs: parseLockAfter(lockAfter) ?? DEFAULT_LOCK_MS,
+      // A tap asks for nothing back; asking for the fingerprint would undo it.
+      lock: (reason) => (reason === "tap" ? lockAndClose() : lock()),
+    });
+  }, [unlocked, lockAfter, lock, lockAndClose]);
+
   // Auto-lock by no touch: while unlocked in the foreground, lock once the last touch is older
   // than the limit. One timer, set for the time that is left, so a touch costs nothing.
-  const { lockAfter } = settings;
   useEffect(() => {
     if (!unlocked || !foreground) return;
     const limit = idleLimitMs(lockAfter);
@@ -351,14 +367,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const check = () => {
       const left = idleRemainingMs(lastActivity.current, monotonicNow(), limit);
       if (left <= 0) {
-        lockIdle();
+        lockAndClose();
         return;
       }
       timer = setTimeout(check, left);
     };
     timer = setTimeout(check, limit);
     return () => clearTimeout(timer);
-  }, [unlocked, foreground, lockAfter, lockIdle]);
+  }, [unlocked, foreground, lockAfter, lockAndClose]);
 
   const readSecretKey = useCallback(
     () => readTextFile(appPaths.phoneSecretKey),
@@ -378,7 +394,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         return false;
       }
       passphrase.current = await loadSecret(PASSPHRASE_ALIAS, UNLOCK_PROMPT);
-      setLockedBy(null);
+      setCloseOnLock(false);
       setUnlocked(true);
       return true;
     } catch (error) {
@@ -400,7 +416,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         await importSecretKey(key, typed);
         await detectProtection(true);
         passphrase.current = typed;
-        setLockedBy(null);
+        setCloseOnLock(false);
         setUnlocked(true);
         return "ok";
       } catch (error) {
@@ -479,7 +495,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       replacePassphrase,
       holdScreenSecure,
       lock,
-      lockedBy,
+      closeOnLock,
       noteActivity,
     }),
     [
@@ -497,7 +513,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       replacePassphrase,
       holdScreenSecure,
       lock,
-      lockedBy,
+      closeOnLock,
       noteActivity,
     ],
   );

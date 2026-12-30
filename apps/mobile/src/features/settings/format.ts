@@ -5,8 +5,15 @@ import {
   WordSeparator,
 } from "@zarkey/native";
 import type { SyncMode } from "../../lib/settings";
+import type { ThemePreference } from "../../theme";
 
 export type Option<T> = { value: T; label: string };
+
+export const themeOptions: Option<ThemePreference>[] = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
 
 export const lockAfterOptions: Option<string>[] = [
   { value: "0", label: "Not at all" },

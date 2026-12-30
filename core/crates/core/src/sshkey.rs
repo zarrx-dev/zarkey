@@ -2,8 +2,8 @@
 //!
 //! The private key is OpenSSH text, which `git::Auth::SshKey` takes straight from memory.
 
-use rand::rngs::OsRng;
-use ssh_key::{Algorithm, LineEnding, PrivateKey};
+// ssh-key still takes the older `rand_core` generator, so it comes from its own re-export.
+use ssh_key::{Algorithm, LineEnding, PrivateKey, rand_core::OsRng};
 use zeroize::Zeroizing;
 
 use crate::error::{Error, Result};

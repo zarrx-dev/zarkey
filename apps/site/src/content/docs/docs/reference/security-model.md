@@ -14,7 +14,7 @@ Your logins stay encrypted in a store you own. A login leaves the phone only whe
 | Phone | Everything in your store, once you unlock. The site address and request type the browser sends, the username and password of a login you choose to save, and the browser and extension version. | Anything else on the page. |
 | Push services (Expo, Google Firebase Cloud Messaging) | A device token, the app id, random request ids, the time and the kind of message. | The site, the username, anything secret. Older app versions send the fixed text "Sign-in request" and "Open Zarkey to review it". |
 | Git host | Encrypted entries, entry names and folder paths in plain text, public keys, with the name and email you gave them, commit author and time, your IP address. | What is inside an entry. |
-| Sites you have logins for | Your phone's IP address when the app fetches their icon. Turn this off in **Settings**, **Icons**, **Download site icons**. | Anything else. |
+| Sites you have logins for | Your phone's IP address when the app fetches their icon. Turn this off in **Settings**, **Appearance**, **Icons**, **Download site icons**. | Anything else. |
 
 The hosted relay and this website sit behind Cloudflare, which sees IP addresses and encrypted relay traffic. A relay you run is run by you. The relay's own logs hold no IP addresses, but a proxy in front of it might.
 
@@ -60,7 +60,7 @@ Extension version 0.1.0 cannot save a login this way. Its request to create a lo
 - **A compromised phone.** Or someone who holds your unlocked phone and can pass the fingerprint prompt. The prompt also accepts your phone's screen lock.
 - **A look-alike site.** Check the site address on the phone before you approve. Zarkey lists the logins for the site shown, and **Search** lets you send any entry.
 - **A paired browser.** It can send requests until its pairing ends. You approve each one.
-- **Entry names.** As with `pass`, your git host and anyone with access to the repository can see entry names.
+- **Entry names.** As with `pass`, your git host and anyone with access to the repository can see entry names. [Encrypt usernames](/docs/start/organize#encrypt-usernames) keeps the username out of the names of new entries. The site's name stays readable.
 - **Metadata.** The relay and the push services can tell when requests happen.
 - **A weak passphrase.** The key is encrypted with its passphrase. A key imported without one is not.
 - **Lost keys.** Zarkey cannot recover your key, your passphrase or your store.

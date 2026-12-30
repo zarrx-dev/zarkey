@@ -41,6 +41,7 @@ import {
 } from "../../lib/entry-type";
 import { fieldLabel, isMultiline, valueLines } from "../../lib/field-label";
 import { appPaths } from "../../lib/paths";
+import { noteRecent } from "../../lib/recent";
 import { timeAgo } from "../../lib/time-ago";
 import { useVault } from "../../lib/vault";
 import {
@@ -140,6 +141,8 @@ function EntryContent({ path }: { path: string }) {
   const [changed, setChanged] = useState<number | null>(null);
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { read, readWithPassword, isPasswordOpened } = vault;
+
+  useEffect(() => noteRecent(path), [path]);
 
   // Read on every focus, so an edit shows when the editor closes.
   useFocusEffect(
@@ -303,7 +306,7 @@ function EntryContent({ path }: { path: string }) {
     );
   }
 
-  const kind = entryKind(entry.fields, path);
+  const kind = entryKind(entry.fields, path, entry.otpUri);
   const extras =
     kind === "login" ? extraFields(entry) : untypedFields(entry.fields, kind);
   const notes = entry.notes.join("\n").trim();

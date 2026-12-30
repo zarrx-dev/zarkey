@@ -3,7 +3,7 @@
     "name": "Zarkey",
     "slug": "zarkey",
     "scheme": "zarkey",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "com.zarrx.zarkey",
-      "versionCode": 6,
+      "versionCode": 7,
       "adaptiveIcon": {
         "backgroundColor": "#0F2A2E",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -25,7 +25,8 @@
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_EXTERNAL_STORAGE",
-        "android.permission.WRITE_EXTERNAL_STORAGE"
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE"
       ]
     },
     "plugins": [
@@ -34,7 +35,8 @@
         "expo-build-properties",
         {
           "android": {
-            "buildArchs": ["arm64-v8a"]
+            "buildArchs": ["arm64-v8a"],
+            "extraProguardRules": "-dontwarn com.android.installreferrer.**"
           }
         }
       ],
@@ -73,6 +75,7 @@
       "expo-router",
       "expo-notifications",
       "./plugins/with-firebase-no-auto-init.ts",
+      "./plugins/with-no-install-referrer.ts",
       [
         "expo-splash-screen",
         {
@@ -83,12 +86,6 @@
             "image": "./assets/splash-icon-dark.png",
             "backgroundColor": "#0F2A2E"
           }
-        }
-      ],
-      [
-        "expo-camera",
-        {
-          "recordAudioAndroid": false
         }
       ],
       [

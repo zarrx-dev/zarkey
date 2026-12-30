@@ -1,0 +1,30 @@
+[
+  {
+    "name": "EFF large wordlist",
+    "licence": "CC BY 4.0",
+    "source": "https://www.eff.org/dice (licence: https://www.eff.org/copyright)",
+    "files": ["texts/eff-wordlist.txt", "../standard/CC-BY-4.0.txt"],
+    "targets": ["app", "extension"]
+  },
+  {
+    "name": "Roboto Flex",
+    "licence": "SIL Open Font Licence 1.1",
+    "source": "https://github.com/google/fonts/tree/main/ofl/robotoflex",
+    "files": ["texts/ofl-roboto-flex.txt"],
+    "targets": ["app", "extension"]
+  },
+  {
+    "name": "Roboto Mono",
+    "licence": "SIL Open Font Licence 1.1",
+    "source": "https://github.com/googlefonts/robotomono",
+    "files": ["texts/ofl-roboto-mono.txt"],
+    "targets": ["app"]
+  },
+  {
+    "name": "Simple Icons",
+    "licence": "CC0-1.0",
+    "source": "https://github.com/simple-icons/simple-icons",
+    "files": ["texts/simple-icons.txt", "../standard/CC0-1.0.txt"],
+    "targets": ["app"]
+  }
+]

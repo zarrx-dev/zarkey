@@ -2,9 +2,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, dev]
   push:
-    branches: [main]
+    branches: [main, dev]
 
 permissions:
   contents: read
@@ -74,6 +74,57 @@ jobs:
 
       # The Android app typecheck is not run here: it needs the generated
       # @zarkey/native bindings, which come from the Android Rust build.
+
+  # The app's third-party licence check, which release builds run too. Nothing is
+  # compiled, so two private or generated files are replaced by stand-ins.
+  licences:
+    name: Licences
+    # For the JDK 17 and Android SDK that come with it.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # The Android target is for the list of standard library parts.
+      - name: Install Rust
+        run: |
+          set -eu
+          channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$channel" --profile minimal --target aarch64-linux-android --no-self-update
+          echo "RUSTUP_TOOLCHAIN=$channel" >> "$GITHUB_ENV"
+
+      - name: Cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Stand-ins
+        run: |
+          set -eu
+          mkdir -p packages/zarkey-native/src
+          cp scripts/licences/ci/native-stand-in.tsx packages/zarkey-native/src/index.tsx
+          cp scripts/licences/ci/google-services.json apps/mobile/google-services.json
+
+      - name: Android project
+        working-directory: apps/mobile
+        run: pnpm exec expo prebuild --platform android --no-install
+
+      - name: Licences
+        run: |
+          set -eu
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          node scripts/licences/app.mjs
 
   rust:
     name: Rust

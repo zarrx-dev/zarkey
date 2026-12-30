@@ -8,8 +8,8 @@ use pgp::{
         SignedPublicKey, SignedPublicSubKey, SignedSecretKey, TheRing,
     },
     crypto::sym::SymmetricKeyAlgorithm,
-    packet::{PublicKeyEncryptedSessionKey, SignatureType},
-    types::{KeyDetails, Password},
+    packet::{PublicKeyEncryptedSessionKey, Signature, SignatureType, SubpacketData},
+    types::{KeyDetails, Password, Tag, Timestamp},
 };
 use zeroize::Zeroizing;
 
@@ -151,14 +151,25 @@ impl Keyring {
         &self.public
     }
 
-    /// Add already parsed public keys (replacing a key with the same fingerprint).
+    /// Add already parsed public keys (replacing a key with the same fingerprint). They are
+    /// not verified, so nothing is merged from them or into them.
     pub(crate) fn add_extra_keys(&mut self, keys: &[SignedPublicKey]) {
         for key in keys {
-            self.insert_public(key.clone());
+            self.replace_public(key.clone());
         }
     }
 
-    fn insert_public(&mut self, key: SignedPublicKey) {
+    /// Add a verified key. It replaces a key with the same fingerprint, taking over that
+    /// copy's signatures (see `keep_signatures`).
+    fn insert_public(&mut self, mut key: SignedPublicKey) {
+        let fp = key.fingerprint();
+        if let Some(old) = self.public.iter().find(|k| k.fingerprint() == fp) {
+            keep_signatures(&mut key, old);
+        }
+        self.replace_public(key);
+    }
+
+    fn replace_public(&mut self, key: SignedPublicKey) {
         let fp = key.fingerprint();
         if let Some(existing) = self.public.iter_mut().find(|k| k.fingerprint() == fp) {
             *existing = key;
@@ -209,6 +220,35 @@ impl Keyring {
     /// check of `find_recipients`.
     pub fn first_match(&self, spec: &str) -> Option<&SignedPublicKey> {
         self.public.iter().find(|key| key_matches_spec(key, spec))
+    }
+}
+
+/// Give `key` the signatures that another copy of it has and it lacks, so that the copy
+/// loaded last cannot undo an extended expiry or a revocation. Subkeys and user ids that only
+/// `old` has are not taken over: entries must not go to a subkey this copy does not hold.
+fn keep_signatures(key: &mut SignedPublicKey, old: &SignedPublicKey) {
+    fn add(to: &mut Vec<Signature>, from: &[Signature]) {
+        for sig in from {
+            if !to.contains(sig) {
+                to.push(sig.clone());
+            }
+        }
+    }
+    let (new, was) = (&mut key.details, &old.details);
+    add(&mut new.revocation_signatures, &was.revocation_signatures);
+    add(&mut new.direct_signatures, &was.direct_signatures);
+    for user in &mut new.users {
+        for other in was.users.iter().filter(|o| o.id.id() == user.id.id()) {
+            add(&mut user.signatures, &other.signatures);
+        }
+    }
+    for sub in &mut key.public_subkeys {
+        let fp = sub.key.fingerprint();
+        for other in &old.public_subkeys {
+            if other.key.fingerprint() == fp {
+                add(&mut sub.signatures, &other.signatures);
+            }
+        }
     }
 }
 
@@ -406,21 +446,136 @@ fn key_matches_id(key: &SignedPublicKey, hex: &str) -> bool {
     id_matches(key, hex) || key.public_subkeys.iter().any(|sub| id_matches(sub, hex))
 }
 
-fn subkey_can_encrypt(sub: &SignedPublicSubKey) -> bool {
-    if !sub.key.algorithm().can_encrypt() {
-        return false;
-    }
-    if sub
-        .signatures
+fn created_secs(sig: &Signature) -> u32 {
+    sig.created().map_or(0, |t| t.as_secs())
+}
+
+fn allows_encryption(sig: &Signature) -> bool {
+    let flags = sig.key_flags();
+    flags.encrypt_comms() || flags.encrypt_storage()
+}
+
+/// Whether a key created at `created` has expired by `now`, under the key expiration that
+/// `sig` states.
+pub(crate) fn key_expired(sig: &Signature, created: Timestamp, now: u32) -> bool {
+    // No subpacket, or no seconds (which is how zero reads), means the key never expires.
+    sig.key_expiration_time()
+        .and_then(|life| life.as_secs())
+        .is_some_and(|secs| created.as_secs().saturating_add(secs) <= now)
+}
+
+/// The newest direct key signature that the primary key made and that verifies.
+pub(crate) fn newest_direct_signature(key: &SignedPublicKey) -> Option<&Signature> {
+    key.details
+        .direct_signatures
         .iter()
-        .any(|s| s.typ() == Some(SignatureType::SubkeyRevocation))
-    {
-        return false;
+        .filter(|s| s.typ() == Some(SignatureType::Key) && s.verify_key(&key.primary_key).is_ok())
+        .max_by_key(|s| created_secs(s))
+}
+
+/// The newest valid self-certification of the primary user id.
+fn primary_certification(key: &SignedPublicKey) -> Option<&Signature> {
+    key.details
+        .users
+        .iter()
+        .filter_map(|user| {
+            user.signatures
+                .iter()
+                .filter(|s| {
+                    matches!(
+                        s.typ(),
+                        Some(
+                            SignatureType::CertGeneric
+                                | SignatureType::CertPersona
+                                | SignatureType::CertCasual
+                                | SignatureType::CertPositive
+                        )
+                    ) && s
+                        .verify_certification(&key.primary_key, Tag::UserId, &user.id)
+                        .is_ok()
+                })
+                .max_by_key(|s| created_secs(s))
+        })
+        .max_by_key(|s| (s.is_primary(), created_secs(s)))
+}
+
+/// Whether the primary key may be encrypted to: its key flags allow it, or it states none (old
+/// keys). Read the way gpg does: from the newest direct key signature, else from the newest
+/// self-certification of the primary user id.
+fn primary_may_encrypt(key: &SignedPublicKey) -> bool {
+    fn has_flags(sig: &Signature) -> bool {
+        sig.config().is_some_and(|c| {
+            c.hashed_subpackets()
+                .any(|p| matches!(p.data, SubpacketData::KeyFlags(_)))
+        })
     }
-    sub.signatures.iter().any(|s| {
-        let flags = s.key_flags();
-        flags.encrypt_comms() || flags.encrypt_storage()
-    })
+    let direct = newest_direct_signature(key).filter(|s| has_flags(s));
+    let certification = || primary_certification(key).filter(|s| has_flags(s));
+    direct.or_else(certification).is_none_or(allows_encryption)
+}
+
+/// Whether the primary key has expired, read like its flags: from the newest direct key
+/// signature that states an expiration, else from the primary user id's self-certification.
+fn primary_expired(key: &SignedPublicKey, now: u32) -> bool {
+    newest_direct_signature(key)
+        .filter(|s| s.key_expiration_time().is_some())
+        .or_else(|| primary_certification(key))
+        .is_some_and(|s| key_expired(s, key.primary_key.created_at(), now))
+}
+
+/// What a message to one recipient is encrypted to.
+enum Target<'a> {
+    Subkey(&'a SignedPublicSubKey),
+    Primary,
+}
+
+/// The newest-created subkey that may be encrypted to, else the primary key if it may be. An
+/// expired primary key makes the whole key expired. Subkey bindings are not verified here:
+/// that happens when a key enters a `Keyring`.
+fn encryption_target(key: &SignedPublicKey, now: u32) -> Result<Target<'_>> {
+    let expired =
+        || Error::KeyExpired(primary_user_id(key).unwrap_or_else(|| fingerprint_hex(key)));
+    if primary_expired(key, now) {
+        return Err(expired());
+    }
+    let mut newest: Option<&SignedPublicSubKey> = None;
+    let mut left_out_expired = false;
+    for sub in &key.public_subkeys {
+        let revoked = sub
+            .signatures
+            .iter()
+            .any(|s| s.typ() == Some(SignatureType::SubkeyRevocation));
+        if revoked || !sub.key.algorithm().can_encrypt() {
+            continue;
+        }
+        // Only the newest binding counts: it may extend or shorten the subkey's life.
+        let binding = sub
+            .signatures
+            .iter()
+            .filter(|s| s.typ() == Some(SignatureType::SubkeyBinding))
+            .max_by_key(|s| created_secs(s));
+        let Some(binding) = binding.filter(|s| allows_encryption(s)) else {
+            continue;
+        };
+        if key_expired(binding, sub.key.created_at(), now) {
+            left_out_expired = true;
+        } else if newest.is_none_or(|n| sub.key.created_at() >= n.key.created_at()) {
+            newest = Some(sub);
+        }
+    }
+    match newest {
+        Some(sub) => Ok(Target::Subkey(sub)),
+        None if key.primary_key.algorithm().can_encrypt() && primary_may_encrypt(key) => {
+            Ok(Target::Primary)
+        }
+        None if left_out_expired => Err(expired()),
+        None => Err(Error::NoEncryptionKey(hex_of(key.fingerprint().as_bytes()))),
+    }
+}
+
+/// The error `encrypt` would give for this recipient, without encrypting anything.
+pub(crate) fn check_can_encrypt(key: &SignedPublicKey) -> Result<()> {
+    encryption_target(key, Timestamp::now().as_secs()).map(|_| ())
 }
 
 /// Encrypt `plaintext` to every key in `recipients`: ASCII-armored OpenPGP (like `gpg --armor`,
@@ -437,29 +592,20 @@ pub fn encrypt_binary(plaintext: &[u8], recipients: &[&SignedPublicKey]) -> Resu
 
 fn encrypt_as(plaintext: &[u8], recipients: &[&SignedPublicKey], armored: bool) -> Result<Vec<u8>> {
     let mut builder = MessageBuilder::from_bytes("", plaintext.to_vec())
-        .seipd_v1(rand::thread_rng(), SymmetricKeyAlgorithm::AES256);
+        .seipd_v1(&mut rand::rng(), SymmetricKeyAlgorithm::AES256);
 
+    let now = Timestamp::now().as_secs();
     for key in recipients {
-        let sub = key
-            .public_subkeys
-            .iter()
-            .filter(|s| subkey_can_encrypt(s))
-            .max_by_key(|s| s.key.created_at());
-        match sub {
-            Some(sub) => builder.encrypt_to_key(rand::thread_rng(), sub)?,
-            None if key.primary_key.algorithm().can_encrypt() => {
-                builder.encrypt_to_key(rand::thread_rng(), *key)?
-            }
-            None => {
-                return Err(Error::NoEncryptionKey(hex_of(key.fingerprint().as_bytes())));
-            }
+        match encryption_target(key, now)? {
+            Target::Subkey(sub) => builder.encrypt_to_key(&mut rand::rng(), sub)?,
+            Target::Primary => builder.encrypt_to_key(&mut rand::rng(), *key)?,
         };
     }
     if armored {
-        let text = builder.to_armored_string(rand::thread_rng(), ArmorOptions::default())?;
+        let text = builder.to_armored_string(&mut rand::rng(), ArmorOptions::default())?;
         Ok(text.into_bytes())
     } else {
-        Ok(builder.to_vec(rand::thread_rng())?)
+        Ok(builder.to_vec(&mut rand::rng())?)
     }
 }
 
@@ -677,15 +823,15 @@ mod tests {
     fn compressed_message(plain: &[u8], password: &str) -> Vec<u8> {
         use pgp::types::{CompressionAlgorithm, StringToKey};
         let mut builder = MessageBuilder::from_bytes("", plain.to_vec())
-            .seipd_v1(rand::thread_rng(), SymmetricKeyAlgorithm::AES256);
+            .seipd_v1(&mut rand::rng(), SymmetricKeyAlgorithm::AES256);
         builder.compression(CompressionAlgorithm::ZLIB);
         builder
             .encrypt_with_password(
-                StringToKey::new_default(rand::thread_rng()),
+                StringToKey::new_default(&mut rand::rng()),
                 &Password::from(password),
             )
             .unwrap();
-        builder.to_vec(rand::thread_rng()).unwrap()
+        builder.to_vec(&mut rand::rng()).unwrap()
     }
 
     #[test]

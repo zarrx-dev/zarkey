@@ -37,7 +37,7 @@ Early development. Android comes first; iOS comes later.
 
 The relay is optional to run yourself. It is a small Node.js server that stores only encrypted messages and push tokens in a SQLite file.
 
-Image: `ghcr.io/zarrx-dev/zarkey-relay:0.2.0` (linux/amd64 and linux/arm64). To build it yourself instead: `docker build -f apps/relay/Dockerfile -t zarkey-relay .`
+Image: `ghcr.io/zarrx-dev/zarkey-relay:0.3.0` (linux/amd64 and linux/arm64). To build it yourself instead: `docker build -f apps/relay/Dockerfile -t zarkey-relay .`
 
 Copy [apps/relay/compose.example.yml](apps/relay/compose.example.yml), then:
 
@@ -134,6 +134,4 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## License
 
-[GNU AGPL v3](LICENSE) (AGPL-3.0-only).
-
-Designed and developed by Zarrx Technologies.
+[GNU AGPL v3](LICENSE) (AGPL-3.0-only), with an [additional permission](LICENSE-EXCEPTION.md) for the Google libraries in the Android app.

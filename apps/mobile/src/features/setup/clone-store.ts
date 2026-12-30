@@ -46,5 +46,7 @@ export function takeClonedStore(incoming: string): void {
   replaceStore(incoming, appPaths.store);
   // The trusted list belonged to the store that was replaced; seed it as for a first clone.
   removeIfPresent(appPaths.trustedKeys);
+  removeIfPresent(appPaths.localFolders);
+  removeIfPresent(appPaths.recent);
   ensureTrustedSeeded();
 }

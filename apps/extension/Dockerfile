@@ -21,6 +21,8 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
     pnpm install --filter @zarkey/extension... --frozen-lockfile --ignore-scripts
 COPY packages/protocol packages/protocol
 COPY apps/extension apps/extension
+# The build writes the third-party licences into the extension.
+COPY scripts/licences scripts/licences
 RUN pnpm --filter @zarkey/extension run build
 
 FROM node:24-slim

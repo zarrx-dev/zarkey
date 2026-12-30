@@ -1,0 +1,6 @@
+EFF large wordlist
+By the Electronic Frontier Foundation
+https://www.eff.org/dice
+
+Licensed under the Creative Commons Attribution 4.0 International License.
+Changes made: the dice numbers were removed.

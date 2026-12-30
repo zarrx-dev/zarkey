@@ -16,20 +16,20 @@ const CODE: &str = "1234-5678-9012-3456-7890-1234-5678-9012-3456";
 
 fn wrap(plain: &[u8], code: &str, armored: bool) -> Vec<u8> {
     let mut builder = MessageBuilder::from_bytes("", plain.to_vec())
-        .seipd_v1(rand::thread_rng(), SymmetricKeyAlgorithm::AES256);
+        .seipd_v1(&mut rand::rng(), SymmetricKeyAlgorithm::AES256);
     builder
         .encrypt_with_password(
-            StringToKey::new_default(rand::thread_rng()),
+            StringToKey::new_default(&mut rand::rng()),
             &Password::from(code),
         )
         .unwrap();
     if armored {
         builder
-            .to_armored_string(rand::thread_rng(), ArmorOptions::default())
+            .to_armored_string(&mut rand::rng(), ArmorOptions::default())
             .unwrap()
             .into_bytes()
     } else {
-        builder.to_vec(rand::thread_rng()).unwrap()
+        builder.to_vec(&mut rand::rng()).unwrap()
     }
 }
 
@@ -106,7 +106,7 @@ fn bare_key() -> SignedSecretKey {
         .primary_user_id("Bare <bare@zarkey.test>".to_owned())
         .build()
         .unwrap();
-    params.generate(rand::rngs::OsRng).unwrap()
+    params.generate(&mut rand::rng()).unwrap()
 }
 
 #[test]

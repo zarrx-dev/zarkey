@@ -9,7 +9,13 @@ import {
 } from "@zarkey/protocol";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import {
+  BackHandler,
+  KeyboardAvoidingView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { moveTaskToBack } from "../../../modules/zarkey-keystore";
 import { currentCode } from "../../autofill/fill-values";
@@ -27,6 +33,7 @@ import {
   readBrowserSecrets,
   setBrowserClient,
 } from "../../lib/browsers";
+import { encryptNamesEnabled } from "../../lib/encrypt-names";
 import { hostOfOrigin, matchDomain } from "../../lib/entry-match";
 import { markRequestFinished } from "../../lib/finished-request";
 import {
@@ -35,6 +42,7 @@ import {
   recentLoginFor,
   setLastUsed,
 } from "../../lib/last-used";
+import { usernameFromName } from "../../lib/name-username";
 import { isEnded, timeLeftLabel } from "../../lib/pairing-time";
 import { dismissSignIn } from "../../lib/push";
 import {
@@ -43,12 +51,17 @@ import {
   postProgress,
   RelayRequestError,
 } from "../../lib/relay-client";
-import { chooseSaveView, type SaveView } from "../../lib/save-request";
+import {
+  chooseSaveView,
+  type Doubt,
+  type SaveView,
+} from "../../lib/save-request";
+import { useSession } from "../../lib/session";
 import { useVault } from "../../lib/vault";
 import { sans, type Theme, useStyles } from "../../theme";
 import { UnlockGate } from "../vault/unlock-gate";
 import { VaultSearch } from "../vault/vault-list";
-import { AccountRows, nameOf } from "./account-rows";
+import { AccountRows } from "./account-rows";
 import { type SaveDone, SaveStep, Updater } from "./save-step";
 import { type SignupDone, SignupStep } from "./signup-step";
 
@@ -138,7 +151,8 @@ function Sender({
       } else {
         body = sealAnswer(loaded.pairing, q, {
           status: "approved",
-          username: entry.login?.trim() || nameOf(path),
+          // Empty when there is none: the answer has to carry the key.
+          username: entry.login?.trim() || usernameFromName(path),
           password: entry.password,
         });
       }
@@ -173,6 +187,19 @@ export function RequestScreen() {
   /** A sign-up or a new login is being saved: the request must not expire under it. */
   const [writing, setWriting] = useState(false);
   const [saveView, setSaveView] = useState<SaveView | null>(null);
+  const { unlocked } = useSession();
+  /** The question before a password is replaced; holds the decrypted username. */
+  const [doubt, setDoubt] = useState<(Doubt & { searched: boolean }) | null>(
+    null,
+  );
+  /** A question was asked: the owner is answering, so the request no longer expires. */
+  const [held, setHeld] = useState(false);
+  /** The chosen entry was confirmed: it is written without asking again. */
+  const [confirmed, setConfirmed] = useState(false);
+  /** Where the last save pick came from, to go back there. */
+  const searched = useRef(false);
+  const searchedFor = useRef("");
+  const [searchStart, setSearchStart] = useState("");
   /** The password of a save request, held only until the request ends. */
   const secret = useRef("");
   const chosenRef = useRef<string | null>(null);
@@ -259,7 +286,9 @@ export function RequestScreen() {
   }, [q, rid]);
 
   const active = loaded !== null && outcome === null;
-  const waiting = active && chosen === null && !writing;
+  /** Nothing is being read or written, so the request can still be denied. */
+  const open = active && chosen === null && !writing;
+  const waiting = open && !held;
 
   useEffect(() => {
     if (!active) return;
@@ -286,8 +315,63 @@ export function RequestScreen() {
   useEffect(() => {
     if (!ended) return;
     secret.current = "";
+    setDoubt(null);
     if (q) void dismissSignIn(q);
   }, [ended, q]);
+
+  // A locked vault takes the decrypted username with it, and the request can expire again.
+  useEffect(() => {
+    if (unlocked || (!doubt && !held)) return;
+    setDoubt(null);
+    setHeld(false);
+  }, [unlocked, doubt, held]);
+
+  const choose = (path: string) => {
+    searched.current = false;
+    setConfirmed(false);
+    setChosen(path);
+  };
+
+  const chooseFound = (path: string, query: string) => {
+    choose(path);
+    searched.current = true;
+    searchedFor.current = query;
+  };
+
+  const confirmPick = (path: string) => {
+    setDoubt(null);
+    setConfirmed(true);
+    setChosen(path);
+  };
+
+  const onAsk = useCallback((next: Doubt) => {
+    setDoubt({ ...next, searched: searched.current });
+    setHeld(true);
+    setChosen(null);
+  }, []);
+
+  const unask = useCallback(() => {
+    if (doubt?.searched) {
+      setSearchStart(searchedFor.current);
+      setSearching(true);
+    }
+    setDoubt(null);
+  }, [doubt]);
+
+  // The system back gesture answers the question like its Back button.
+  useFocusEffect(
+    useCallback(() => {
+      if (!doubt) return;
+      const subscription = BackHandler.addEventListener(
+        "hardwareBackPress",
+        () => {
+          unask();
+          return true;
+        },
+      );
+      return () => subscription.remove();
+    }, [doubt, unask]),
+  );
 
   // While this finished request is in front, a new one replaces it.
   useFocusEffect(
@@ -305,6 +389,7 @@ export function RequestScreen() {
         loaded.username,
         entries.map((e) => e.path),
         lastUsedFor(loaded.host),
+        encryptNamesEnabled(),
       ),
     );
   }, [loaded, saveView, entries]);
@@ -496,8 +581,11 @@ export function RequestScreen() {
       : `Nothing was sent to ${loaded.host}.`
     : undefined;
 
+  // The site is named wherever an entry is picked: the block above can be cropped by the keyboard.
   const heading =
-    loaded?.kind === "code" ? "Send which code?" : "Send which account?";
+    loaded?.kind === "code"
+      ? `Send which code to ${loaded.host}?`
+      : `Send which account to ${loaded?.host}?`;
 
   /** The screen; `sending` once unlocked and the answer is on its way, else the account list stays. */
   const renderLayout = (sending: boolean) => {
@@ -587,7 +675,8 @@ export function RequestScreen() {
     } else if (loaded?.kind === "save" && saveView) {
       zone = (
         <SaveStep
-          view={saveView}
+          view={doubt ? { view: "update", path: doubt.path } : saveView}
+          asked={doubt ? { ...doubt, onBack: unask } : undefined}
           host={loaded.host}
           origin={loaded.origin}
           initialUsername={loaded.username}
@@ -595,9 +684,15 @@ export function RequestScreen() {
           send={sendSaved}
           onBusy={setWriting}
           onDone={onSaveDone}
-          onPick={setChosen}
-          onSearch={() => setSearching(true)}
-          onSaveNew={() => setSaveView({ view: "new" })}
+          onPick={doubt ? confirmPick : choose}
+          onSearch={() => {
+            setSearchStart("");
+            setSearching(true);
+          }}
+          onSaveNew={() => {
+            setDoubt(null);
+            setSaveView({ view: "new" });
+          }}
         />
       );
     } else if (loaded && loaded.kind !== "save" && !matched) {
@@ -645,7 +740,7 @@ export function RequestScreen() {
           </>
         ) : (
           <>
-            <Text style={styles.question}>{heading}</Text>
+            <Text style={[styles.question, styles.noShrink]}>{heading}</Text>
             <View style={styles.search}>
               <SearchBar
                 placeholder="Search the vault"
@@ -688,7 +783,7 @@ export function RequestScreen() {
                 : "shield"
           }
         >
-          {waiting ? (
+          {open ? (
             <Button
               variant="outlined"
               label="Deny"
@@ -697,30 +792,39 @@ export function RequestScreen() {
             />
           ) : null}
         </TopBar>
-        <View style={styles.blockArea}>
-          {loaded ? (
-            <RequestBlock
-              site={loaded.host}
-              kind={loaded.kind}
-              device={
-                typeof loaded.expiresAt === "number"
-                  ? `${loaded.browserName} · ${timeLeftLabel(loaded.expiresAt, Date.now())} left`
-                  : loaded.browserName
-              }
-              seconds={finished ? null : seconds}
-              expired={outcome?.kind === "expired"}
-            />
-          ) : null}
-        </View>
-        <View
-          style={[
-            styles.zone,
-            { paddingBottom: 22 + insets.bottom },
-            centered && styles.zoneResult,
-          ]}
+        {/* The offset leaves the zone's bottom inset behind the keyboard, which already covers the gesture bar. */}
+        <KeyboardAvoidingView
+          behavior="padding"
+          keyboardVerticalOffset={-insets.bottom}
+          style={styles.flex}
         >
-          {zone}
-        </View>
+          <View style={styles.blockArea}>
+            {loaded ? (
+              <View style={styles.block}>
+                <RequestBlock
+                  site={loaded.host}
+                  kind={loaded.kind}
+                  device={
+                    typeof loaded.expiresAt === "number"
+                      ? `${loaded.browserName} · ${timeLeftLabel(loaded.expiresAt, Date.now())} left`
+                      : loaded.browserName
+                  }
+                  seconds={finished || held ? null : seconds}
+                  expired={outcome?.kind === "expired"}
+                />
+              </View>
+            ) : null}
+          </View>
+          <View
+            style={[
+              styles.zone,
+              { paddingBottom: 22 + insets.bottom },
+              centered && styles.zoneResult,
+            ]}
+          >
+            {zone}
+          </View>
+        </KeyboardAvoidingView>
       </Screen>
     );
   };
@@ -730,10 +834,18 @@ export function RequestScreen() {
       <Screen>
         <VaultSearch
           entries={entries}
+          heading={
+            <Text style={[styles.question, styles.searchHeading]}>
+              {loaded?.kind === "save"
+                ? `Update which login for ${loaded.host}?`
+                : heading}
+            </Text>
+          }
+          initialQuery={searchStart}
           onClose={() => setSearching(false)}
-          onOpen={(path) => {
+          onOpen={(path, typed) => {
             setSearching(false);
-            setChosen(path);
+            chooseFound(path, typed);
           }}
         />
       </Screen>
@@ -745,8 +857,12 @@ export function RequestScreen() {
       <UnlockGate onBack={() => setChosen(null)} waiting={renderLayout(false)}>
         {loaded.kind === "save" ? (
           <Updater
+            host={loaded.host}
             path={chosen}
             password={secret.current}
+            username={loaded.username}
+            confirmed={confirmed}
+            onAsk={onAsk}
             send={sendSaved}
             onDone={onSaveDone}
             onFailed={onFailed}
@@ -770,8 +886,12 @@ export function RequestScreen() {
 
 const makeStyles = ({ colors, radii }: Theme) =>
   StyleSheet.create({
-    blockArea: { flex: 1, justifyContent: "center", paddingVertical: 12 },
+    flex: { flex: 1 },
+    blockArea: { flex: 1, justifyContent: "center", overflow: "hidden" },
+    // Padding on the child, so the area can close up completely above the keyboard.
+    block: { paddingVertical: 12 },
     zone: {
+      flexShrink: 1,
       paddingHorizontal: 16,
       paddingTop: 18,
       borderTopLeftRadius: radii.xxl,
@@ -784,6 +904,8 @@ const makeStyles = ({ colors, radii }: Theme) =>
       flexShrink: 1,
       color: colors.onSurface,
     },
+    noShrink: { flexShrink: 0 },
+    searchHeading: { flexShrink: 0, marginTop: 16, paddingHorizontal: 16 },
     questionRow: {
       flexDirection: "row",
       alignItems: "center",

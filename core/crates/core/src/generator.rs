@@ -1,8 +1,8 @@
 //! Password generator: random characters or random words (EFF large wordlist).
 //!
-//! All randomness comes from the operating system (`OsRng`).
+//! All randomness comes from the operating system (`SysRng`).
 
-use rand::{Rng, rngs::OsRng, seq::SliceRandom};
+use rand::{RngExt, rand_core::UnwrapErr, rngs::SysRng, seq::SliceRandom};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
@@ -110,14 +110,14 @@ impl WordsOptions {
     }
 }
 
-fn pick(rng: &mut OsRng, set: &[u8]) -> char {
-    char::from(set[rng.gen_range(0..set.len())])
+fn pick(rng: &mut UnwrapErr<SysRng>, set: &[u8]) -> char {
+    char::from(set[rng.random_range(0..set.len())])
 }
 
 /// Random characters, with at least one from every enabled class.
 pub fn generate_chars(options: &CharsOptions) -> Result<Zeroizing<String>> {
     options.validate()?;
-    let mut rng = OsRng;
+    let mut rng = UnwrapErr(SysRng);
     let classes: Vec<&[u8]> = [
         (options.letters, LETTERS),
         (options.digits, DIGITS),
@@ -152,11 +152,11 @@ fn capitalize(word: &str) -> String {
 /// Random words from the EFF large wordlist.
 pub fn generate_words(options: &WordsOptions) -> Result<Zeroizing<String>> {
     options.validate()?;
-    let mut rng = OsRng;
+    let mut rng = UnwrapErr(SysRng);
     let list = wordlist();
     let mut words: Vec<String> = (0..options.count)
         .map(|_| {
-            let word = list[rng.gen_range(0..list.len())];
+            let word = list[rng.random_range(0..list.len())];
             if options.capitalize {
                 capitalize(word)
             } else {
@@ -165,7 +165,7 @@ pub fn generate_words(options: &WordsOptions) -> Result<Zeroizing<String>> {
         })
         .collect();
     if options.add_number {
-        let index = rng.gen_range(0..words.len());
+        let index = rng.random_range(0..words.len());
         words[index].push(pick(&mut rng, DIGITS));
     }
     Ok(Zeroizing::new(words.join(options.separator.as_str())))

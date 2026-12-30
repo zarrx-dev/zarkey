@@ -52,6 +52,14 @@ export const appPaths = {
   browserHistory: `${filesDir}/browser-history.json`,
   /** The entry path last sent to each site, as JSON `{ "<host>": "<entry path>" }` (paths only). */
   lastUsed: `${filesDir}/last-used.json`,
+  /** Empty folders as a JSON list of paths; outside the store, so none syncs before it holds an entry. */
+  localFolders: `${filesDir}/local-folders.json`,
+  /** Recently opened entries as a JSON list of paths, newest first (paths only). */
+  recent: `${filesDir}/recent.json`,
+  /** Empty marker: "Recently used" is switched off. */
+  recentOff: `${filesDir}/recent-off.flag`,
+  /** Empty marker: "Encrypt usernames" is switched on. */
+  encryptNames: `${filesDir}/encrypt-names.flag`,
   /**
    * Recipient keys this phone trusts, as JSON `{ "fingerprints": string[], "firstSeen": { "<fingerprint>": ms } }`.
    * Kept outside the store so a push to the remote cannot change it.
@@ -59,6 +67,9 @@ export const appPaths = {
   trustedKeys: `${filesDir}/trusted-keys.json`,
   /** Empty marker: the remembered passphrase was deleted (period ended) and not yet typed again. */
   passphraseRequired: `${filesDir}/passphrase-required.flag`,
+  appUpdate: `${filesDir}/app-update.json`,
+  /** What was chosen on the vault's autofill cards, as JSON (see lib/autofill-card.ts). */
+  autofillCard: `${filesDir}/autofill-card.json`,
 } as const;
 
 /** Start of the name of a folder a store is cloned into before it takes the store's place. */

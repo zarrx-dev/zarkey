@@ -6,7 +6,9 @@
   "android": {
     "modules": [
       "expo.modules.zarkeykeystore.ZarkeyKeystoreModule",
-      "expo.modules.zarkeykeystore.autofill.ZarkeyAutofillModule"
+      "expo.modules.zarkeykeystore.autofill.ZarkeyAutofillModule",
+      "expo.modules.zarkeykeystore.lock.ZarkeyLockModule",
+      "expo.modules.zarkeykeystore.update.ZarkeyUpdateModule"
     ]
   }
 }

@@ -4,7 +4,7 @@ import {
   generatePasswordWords,
 } from "@zarkey/native";
 import { useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import {
   generatedEntry,
   generatedPath,
@@ -14,8 +14,10 @@ import { Button } from "../../components/button";
 import { SampleCard } from "../../components/sample-card";
 import { Sheet } from "../../components/sheet";
 import { TextField } from "../../components/text-field";
+import { encryptNamesEnabled } from "../../lib/encrypt-names";
 import { normalizeEntryPath } from "../../lib/entry-path";
 import { readSettings } from "../../lib/files";
+import { defaultLoginPath, namedLoginEntry } from "../../lib/save-request";
 import { useVault } from "../../lib/vault";
 import { sans, type Theme, useStyles } from "../../theme";
 import { GeneratorPanel } from "../vault/generator-panel";
@@ -61,10 +63,19 @@ export function SignupStep({
       initialUsername?.trim() ||
       `new-${placeholderStamp(new Date()).slice(0, 6)}`,
   );
-  const [path, setPath] = useState(() =>
+  const [encryptNames] = useState(encryptNamesEnabled);
+  const [typedPath, setPath] = useState(() =>
     generatedPath(host, username, new Date()),
   );
   const [pathEdited, setPathEdited] = useState(false);
+  // With Encrypt usernames on the path follows what the vault holds, not the username.
+  const path =
+    encryptNames && !pathEdited
+      ? defaultLoginPath(
+          host,
+          entries.map((e) => e.path),
+        )
+      : typedPath;
   const [password, setPassword] = useState(newPassword);
   const [options, setOptions] = useState(false);
   const [picked, setPicked] = useState("");
@@ -84,9 +95,12 @@ export function SignupStep({
 
   const normalized = normalizeEntryPath(path);
   const exists =
-    rejected ||
-    (normalized !== "" &&
-      entries.some((e) => e.path.toLowerCase() === normalized.toLowerCase()));
+    !busy &&
+    (rejected ||
+      (normalized !== "" &&
+        entries.some(
+          (e) => e.path.toLowerCase() === normalized.toLowerCase(),
+        )));
   const ready = username.trim() !== "" && normalized !== "" && !exists;
 
   const submit = async () => {
@@ -94,8 +108,14 @@ export function SignupStep({
     setBusy(true);
     onBusy(true);
     const name = username.trim();
+    const url = `https://${host}`;
+    // Keep the path on screen: the saved entry would otherwise move the suggestion on.
+    setPath(path);
+    setPathEdited(true);
     const result = await save(
-      generatedEntry(password, name, `https://${host}`, null),
+      encryptNames
+        ? namedLoginEntry(password, name, url)
+        : generatedEntry(password, name, url, null),
       normalized,
       null,
     );
@@ -126,54 +146,56 @@ export function SignupStep({
 
   return (
     <>
-      <Text style={styles.question}>Save this new login</Text>
-      <TextField
-        label="Username"
-        value={username}
-        onChangeText={changeUsername}
-        autoCapitalize="none"
-        autoCorrect={false}
-        returnKeyType="next"
-      />
-      <TextField
-        label="Saved as"
-        mono
-        value={path}
-        onChangeText={(value) => {
-          setPath(value);
-          setPathEdited(true);
-          setRejected(false);
-        }}
-        autoCapitalize="none"
-        autoCorrect={false}
-        error={exists ? "Already exists" : undefined}
-      />
-      <SampleCard text={password}>
-        <Button
-          variant="text"
-          icon="settings"
-          label="Options"
-          small
-          onPress={() => setOptions(true)}
+      <ScrollView style={styles.scroll} keyboardShouldPersistTaps="handled">
+        <Text style={styles.question}>Save this new login</Text>
+        <TextField
+          label="Username"
+          value={username}
+          onChangeText={changeUsername}
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="next"
         />
-        <Button
-          variant="text"
-          icon="sync"
-          label="Regenerate"
-          small
-          onPress={() => setPassword(newPassword())}
+        <TextField
+          label="Saved as"
+          mono
+          value={path}
+          onChangeText={(value) => {
+            setPath(value);
+            setPathEdited(true);
+            setRejected(false);
+          }}
+          autoCapitalize="none"
+          autoCorrect={false}
+          error={exists ? "Already exists" : undefined}
         />
-      </SampleCard>
-      <View style={styles.foot}>
-        <Button
-          variant="filled"
-          label="Save and send"
-          large
-          full
-          disabled={!ready || !password || busy}
-          onPress={() => void submit()}
-        />
-      </View>
+        <SampleCard text={password}>
+          <Button
+            variant="text"
+            icon="settings"
+            label="Options"
+            small
+            onPress={() => setOptions(true)}
+          />
+          <Button
+            variant="text"
+            icon="sync"
+            label="Regenerate"
+            small
+            onPress={() => setPassword(newPassword())}
+          />
+        </SampleCard>
+        <View style={styles.foot}>
+          <Button
+            variant="filled"
+            label="Save and send"
+            large
+            full
+            disabled={!ready || !password || busy}
+            onPress={() => void submit()}
+          />
+        </View>
+      </ScrollView>
       <Sheet
         visible={options}
         onClose={() => setOptions(false)}
@@ -201,6 +223,7 @@ export function SignupStep({
 
 const makeStyles = ({ colors }: Theme) =>
   StyleSheet.create({
+    scroll: { flexGrow: 0 },
     question: {
       ...sans(21, { weight: 600, axis: "title", leading: 1.2 }),
       color: colors.onSurface,

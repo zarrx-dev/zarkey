@@ -1,0 +1,41 @@
+{
+  "packages": {
+    "@react-native/*": {
+      "textOf": "react-native",
+      "source": "Same repository as react-native (github.com/facebook/react-native); these packages ship no licence file."
+    },
+    "vite": {
+      "ownPartBefore": "# Licenses of bundled dependencies",
+      "source": "Vite's LICENSE.md. Only its small module preload helper reaches the output; the rest of the file is about code inside the build tool itself."
+    },
+    "expo-router": {
+      "textOf": "expo",
+      "source": "Same repository as expo (github.com/expo/expo); the package ships no licence file."
+    },
+    "cx448": {
+      "copyright": "Copyright (c) 2016-2021 isis agora lovecruft\nCopyright (c) 2016-2019 Henry de Valence\nCopyright (c) 2020 Kevaundray Wedderburn",
+      "source": "Copyright headers in the crate's source files; neither the crate nor its repository has a licence file."
+    }
+  },
+  "thirdParty": {
+    "libgit2-sys": {
+      "found": "LGPL",
+      "licence": "MIT OR Apache-2.0",
+      "source": "libgit2/deps/winhttp/COPYING.LGPL covers the MinGW header for Windows HTTP beside it (winhttp.h, from Wine). The crate's build.rs never names deps/winhttp and the header is guarded for MinGW, so none of it is in an Android build."
+    }
+  },
+  "android": {
+    "com.parse.bolts:bolts-tasks": {
+      "licence": "BSD-3-Clause",
+      "source": "LICENSE of tag 1.4.0 at github.com/BoltsFramework/Bolts-Android; its pom only says \"BSD License\". Later versions are MIT."
+    },
+    "com.facebook.device.yearclass:yearclass": {
+      "licence": "BSD-3-Clause",
+      "source": "LICENSE at github.com/facebookarchive/device-year-class; its pom only says \"BSD License\"."
+    },
+    "androidx.camera:camera-core": {
+      "licence": "Apache-2.0",
+      "source": "Its pom lists Apache-2.0 and BSD-3-Clause; the second is for the libyuv code in its native library, which has its own row (data/native.json)."
+    }
+  }
+}

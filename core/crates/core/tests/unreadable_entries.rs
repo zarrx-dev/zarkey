@@ -33,12 +33,12 @@ fn keyring_of(key: &GeneratedKey) -> Result<Keyring, Box<dyn std::error::Error>>
 /// Encrypt with a password only, the way `gpg -c` does.
 fn password_only(plain: &[u8], password: &str) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     let mut builder = MessageBuilder::from_bytes("", plain.to_vec())
-        .seipd_v1(rand::thread_rng(), SymmetricKeyAlgorithm::AES256);
+        .seipd_v1(&mut rand::rng(), SymmetricKeyAlgorithm::AES256);
     builder.encrypt_with_password(
-        StringToKey::new_default(rand::thread_rng()),
+        StringToKey::new_default(&mut rand::rng()),
         &Password::from(password),
     )?;
-    Ok(builder.to_vec(rand::thread_rng())?)
+    Ok(builder.to_vec(&mut rand::rng())?)
 }
 
 fn store_for(key: &GeneratedKey) -> Result<(tempfile::TempDir, Store), Box<dyn std::error::Error>> {

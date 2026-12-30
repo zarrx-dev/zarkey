@@ -32,6 +32,8 @@ export type FolderItem = RowPosition & {
   path: string;
   /** Entries beneath the folder, at any depth. */
   entries: number;
+  /** Parent folder, "" at the top. Only set where the row needs it, as in search. */
+  where?: string;
 };
 
 export type HeaderItem = { type: "header"; key: string; text: string };
@@ -44,15 +46,16 @@ function byName(a: string, b: string): number {
   return collator.compare(a, b);
 }
 
-/** "3 entries", "1 entry". */
+/** "3 entries", "1 entry", "Empty". */
 export function entryCount(count: number): string {
+  if (count === 0) return "Empty";
   return count === 1 ? "1 entry" : `${count} entries`;
 }
 
 type RowText = { title: string; sub: string };
 
 /** The row of an entry as the Flat list shows it. */
-function flatText(entry: EntryDisplay): RowText {
+export function flatText(entry: EntryDisplay): RowText {
   return { title: entry.title, sub: entry.sub };
 }
 
@@ -86,11 +89,18 @@ function folderText(entry: EntryDisplay, base: string[]): RowText {
   const site = siteIndex(parts);
   const name = parts[last] ?? "";
   if (site >= base.length - 1) {
-    // The site is the folder itself or below it: it is the title, the name and other folders follow.
     const rest = parts
       .slice(base.length, last)
       .filter((p, i) => base.length + i !== site && !isTypeFolder(p))
       .join("/");
+    // The open folder is the site: repeating it as the title would say nothing.
+    if (site === base.length - 1) {
+      return {
+        title: name,
+        sub: rest ? `${entry.title}, ${rest}` : entry.title,
+      };
+    }
+    // The site is below the folder: it is the title, the name and other folders follow.
     return { title: entry.title, sub: rest ? `${name}, ${rest}` : name };
   }
   // The site is part of the folder path, or there is no site: the name is the title.
@@ -161,62 +171,106 @@ export function buildGroups(entries: EntryDisplay[]): ListItem[] {
 
 export type FolderCount = { path: string; entries: number };
 
+export type Directory = {
+  /** Entries beneath, at any depth. */
+  entries: number;
+  /** Shows as a folder row, not as the row of its only entry. */
+  isFolder: boolean;
+};
+
+/**
+ * Every directory of the vault by path. A directory is a folder when it holds several
+ * entries, a directory of its own, or is or contains a local (empty) folder.
+ * A local folder that differs only in case takes the spelling the entries use.
+ */
+export function directories(
+  entries: EntryDisplay[],
+  localFolders: string[] = [],
+): Map<string, Directory> {
+  const found = new Map<string, Directory>();
+  const spelling = new Map<string, string>();
+  const add = (path: string): Directory => {
+    let directory = found.get(path);
+    if (!directory) {
+      directory = { entries: 0, isFolder: false };
+      found.set(path, directory);
+      const lower = path.toLowerCase();
+      if (!spelling.has(lower)) spelling.set(lower, path);
+    }
+    return directory;
+  };
+  for (const { path } of entries) {
+    const parts = path.split("/");
+    let prefix = "";
+    for (let i = 0; i < parts.length - 1; i++) {
+      prefix = i === 0 ? (parts[0] ?? "") : `${prefix}/${parts[i]}`;
+      const directory = add(prefix);
+      directory.entries++;
+      if (directory.entries > 1 || i < parts.length - 2) {
+        directory.isFolder = true;
+      }
+    }
+  }
+  for (const folder of localFolders) {
+    let prefix = "";
+    for (const part of folder.split("/").filter(Boolean)) {
+      const path = prefix ? `${prefix}/${part}` : part;
+      prefix = found.has(path)
+        ? path
+        : (spelling.get(path.toLowerCase()) ?? path);
+      add(prefix).isFolder = true;
+    }
+  }
+  return found;
+}
+
 /**
  * Every directory prefix of every entry path, at any depth, with the entries beneath it.
  * ["work/aws/prod", "work/bank"] gives work (2), work/aws (1).
+ * Local folders and their parents are listed too, with 0 where nothing is inside.
  */
-export function folderList(entries: EntryDisplay[]): FolderCount[] {
-  const counts = new Map<string, number>();
-  for (const { path } of entries) {
-    const parts = path.split("/");
-    for (let i = 1; i < parts.length; i++) {
-      const folder = parts.slice(0, i).join("/");
-      counts.set(folder, (counts.get(folder) ?? 0) + 1);
-    }
-  }
-  return [...counts.keys()]
+export function folderList(
+  entries: EntryDisplay[],
+  localFolders: string[] = [],
+): FolderCount[] {
+  const found = directories(entries, localFolders);
+  return [...found.keys()]
     .sort(byName)
-    .map((path) => ({ path, entries: counts.get(path) ?? 0 }));
+    .map((path) => ({ path, entries: found.get(path)?.entries ?? 0 }));
 }
 
 /** The folders and entries directly inside `base`, in one card. */
 export function buildFolder(
   entries: EntryDisplay[],
   base: string[],
+  localFolders: string[] = [],
 ): ListItem[] {
   const prefix = base.join("/");
-  const counts = new Map<string, number>();
-  const deeper = new Set<string>();
-  const direct: EntryDisplay[] = [];
-  const under: { entry: EntryDisplay; rel: string[] }[] = [];
-  for (const entry of entries) {
-    if (base.length > 0 && !entry.path.startsWith(`${prefix}/`)) continue;
-    under.push({ entry, rel: entry.path.split("/").slice(base.length) });
+  const found = directories(entries, localFolders);
+  const direct = entries.filter((entry) => {
+    if (base.length > 0 && !entry.path.startsWith(`${prefix}/`)) return false;
+    const rel = entry.path.split("/").slice(base.length);
+    if (rel.length < 2) return true;
+    return !found.get([...base, rel[0]].join("/"))?.isFolder;
+  });
+  const children: { name: string; path: string; entries: number }[] = [];
+  for (const [path, directory] of found) {
+    const cut = path.lastIndexOf("/");
+    const parent = cut < 0 ? "" : path.slice(0, cut);
+    if (parent !== prefix || !directory.isFolder) continue;
+    children.push({
+      name: path.slice(cut + 1),
+      path,
+      entries: directory.entries,
+    });
   }
-  // A directory is a folder when it holds several entries or a directory of its own.
-  for (const { rel } of under) {
-    const name = rel[0] ?? "";
-    if (rel.length < 2) continue;
-    counts.set(name, (counts.get(name) ?? 0) + 1);
-    if (rel.length > 2) deeper.add(name);
-  }
-  const folderNames = new Set<string>();
-  for (const [name, count] of counts) {
-    if (count > 1 || deeper.has(name)) folderNames.add(name);
-  }
-  for (const { entry, rel } of under) {
-    if (rel.length < 2 || !folderNames.has(rel[0] ?? "")) direct.push(entry);
-  }
-  for (const name of [...counts.keys()]) {
-    if (!folderNames.has(name)) counts.delete(name);
-  }
-  const folders: Draft[] = [...counts.keys()].sort(byName).map((name) => ({
-    type: "folder",
-    key: `folder:${[...base, name].join("/")}`,
-    name,
-    path: [...base, name].join("/"),
-    entries: counts.get(name) ?? 0,
-  }));
+  const folders: Draft[] = children
+    .sort((a, b) => byName(a.name, b.name))
+    .map((child) => ({
+      type: "folder",
+      key: `folder:${child.path}`,
+      ...child,
+    }));
   // Entries held directly by the folder come before those of a single-entry sub-directory.
   const depth = (entry: EntryDisplay) => entry.path.split("/").length;
   const rows = [...direct]

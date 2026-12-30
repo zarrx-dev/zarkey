@@ -1,6 +1,6 @@
 {
   "name": "@zarkey/site",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Zarkey website: landing page, docs, privacy, terms and support",
   "type": "module",
@@ -18,14 +18,14 @@
   },
   "dependencies": {
     "@astrojs/sitemap": "3.7.8",
-    "@astrojs/starlight": "0.43.3",
-    "astro": "7.5.2"
+    "@astrojs/starlight": "0.43.4",
+    "astro": "7.5.3"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
     "@resvg/resvg-js": "2.6.2",
-    "@types/node": "24.19.2",
-    "satori": "0.66.1",
+    "@types/node": "24.19.5",
+    "satori": "0.67.1",
     "sharp": "0.35.6",
     "typescript": "6.0.3",
     "vitest": "5.1.2"

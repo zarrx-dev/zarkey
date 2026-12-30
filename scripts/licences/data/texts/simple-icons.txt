@@ -1,0 +1,6 @@
+Simple Icons
+https://github.com/simple-icons/simple-icons
+
+The icon data is dedicated to the public domain under CC0 1.0 Universal. The
+Amazon and AWS icons come from earlier releases of the same project. Brand names
+and logos are trademarks of their owners.
