@@ -11,10 +11,12 @@ use std::{
 use pgp::{
     composed::{
         ArmorOptions, EncryptionCaps, KeyType, SecretKeyParamsBuilder, SignedKeyDetails,
-        SignedSecretKey, SubkeyParamsBuilder,
+        SignedPublicKey, SignedSecretKey, SubkeyParamsBuilder,
     },
     crypto::{ecc_curve::ECCCurve, hash::HashAlgorithm, sym::SymmetricKeyAlgorithm},
-    packet::{KeyFlags, SecretKey, SignatureConfig, SignatureType, Subpacket, SubpacketData},
+    packet::{
+        KeyFlags, SecretKey, Signature, SignatureConfig, SignatureType, Subpacket, SubpacketData,
+    },
     ser::Serialize,
     types::{
         EncryptedSecretParams, KeyDetails, KeyVersion, Password, S2kParams, SecretParams,
@@ -171,6 +173,10 @@ fn rsa_primary() -> &'static SignedSecretKey {
 /// The public key of `rsa_primary`, its user id signed again with these key flags, or with no
 /// key flags at all.
 fn rsa_public(flags: Option<KeyFlags>) -> Vec<u8> {
+    rsa_certified(flags).to_bytes().unwrap()
+}
+
+fn rsa_certified(flags: Option<KeyFlags>) -> SignedPublicKey {
     let mut key = rsa_primary().clone();
     let primary = &key.primary_key;
     let mut config = SignatureConfig::v4(
@@ -198,7 +204,49 @@ fn rsa_public(flags: Option<KeyFlags>) -> Vec<u8> {
         )
         .unwrap();
     user.signatures = vec![signature];
-    key.to_public_key().to_bytes().unwrap()
+    key.to_public_key()
+}
+
+/// A direct key signature by `signer` over the public key of `rsa_primary`.
+fn direct_signature(signer: &SecretKey, flags: KeyFlags, created: u32) -> Signature {
+    let mut config = SignatureConfig::v4(
+        SignatureType::Key,
+        signer.algorithm(),
+        HashAlgorithm::Sha256,
+    );
+    config.hashed_subpackets = [
+        SubpacketData::SignatureCreationTime(Timestamp::from_secs(created)),
+        SubpacketData::IssuerFingerprint(signer.fingerprint()),
+        SubpacketData::KeyFlags(flags),
+    ]
+    .into_iter()
+    .map(|data| Subpacket::regular(data).unwrap())
+    .collect();
+    config
+        .sign_key(
+            signer,
+            &Password::empty(),
+            rsa_primary().primary_key.public_key(),
+        )
+        .unwrap()
+}
+
+/// `rsa_certified` with these direct key signatures.
+fn rsa_with_direct(flags: Option<KeyFlags>, direct: Vec<Signature>) -> SignedPublicKey {
+    let mut key = rsa_certified(flags);
+    key.details.direct_signatures = direct;
+    key
+}
+
+fn trimmed_copy(key: &SignedPublicKey) -> String {
+    let armored = key.to_armored_string(ArmorOptions::default()).unwrap();
+    keys::minimal_public_key_armored(&armored).unwrap()
+}
+
+fn direct_signature_count(public: &[u8]) -> usize {
+    let mut ring = Keyring::new();
+    ring.add_public_keys(public).unwrap();
+    ring.public_keys()[0].details.direct_signatures.len()
 }
 
 fn certify_and_sign() -> KeyFlags {
@@ -228,9 +276,7 @@ fn an_rsa_primary_not_meant_for_encryption_is_not_encrypted_to() {
 
 #[test]
 fn an_rsa_primary_meant_for_encryption_still_works() {
-    let mut flags = certify_and_sign();
-    flags.set_encrypt_storage(true);
-    assert_opens_with_rsa_primary(&encrypt_to(&rsa_public(Some(flags))).unwrap());
+    assert_opens_with_rsa_primary(&encrypt_to(&rsa_public(Some(allows_encryption()))).unwrap());
 }
 
 #[test]
@@ -245,6 +291,60 @@ fn an_unreadable_encryption_subkey_does_not_fall_back_to_a_signing_primary() {
     public.extend_from_slice(&[0xCE, 12, 5, 0, 0, 0, 1, 22, 0, 0, 0, 0, 0, 0]);
     let err = encrypt_to(&public).unwrap_err();
     assert_eq!(err.kind(), "no-encryption-key");
+}
+
+const OLDER: u32 = 1_600_000_000;
+const NEWER: u32 = 1_700_000_000;
+
+fn allows_encryption() -> KeyFlags {
+    let mut flags = certify_and_sign();
+    flags.set_encrypt_storage(true);
+    flags
+}
+
+#[test]
+fn a_trimmed_copy_keeps_the_flags_of_a_direct_signature() {
+    let signer = &rsa_primary().primary_key;
+    let direct = direct_signature(signer, certify_and_sign(), OLDER);
+    let key = rsa_with_direct(None, vec![direct]);
+
+    let full = encrypt_to(&key.to_bytes().unwrap()).unwrap_err();
+    assert_eq!(full.kind(), "no-encryption-key");
+    let trimmed = encrypt_to(trimmed_copy(&key).as_bytes()).unwrap_err();
+    assert_eq!(trimmed.kind(), "no-encryption-key");
+}
+
+#[test]
+fn a_trimmed_copy_keeps_only_the_newest_direct_signature() {
+    let signer = &rsa_primary().primary_key;
+    let newer = direct_signature(signer, certify_and_sign(), NEWER);
+    let older = direct_signature(signer, allows_encryption(), OLDER);
+    let trimmed = trimmed_copy(&rsa_with_direct(None, vec![newer, older]));
+
+    assert_eq!(direct_signature_count(trimmed.as_bytes()), 1);
+    let err = encrypt_to(trimmed.as_bytes()).unwrap_err();
+    assert_eq!(err.kind(), "no-encryption-key");
+}
+
+#[test]
+fn a_trimmed_copy_with_a_direct_signature_allowing_encryption_still_works() {
+    let signer = &rsa_primary().primary_key;
+    let direct = direct_signature(signer, allows_encryption(), OLDER);
+    let key = rsa_with_direct(Some(certify_and_sign()), vec![direct]);
+    let trimmed = trimmed_copy(&key);
+
+    assert_eq!(direct_signature_count(trimmed.as_bytes()), 1);
+    assert_opens_with_rsa_primary(&encrypt_to(trimmed.as_bytes()).unwrap());
+}
+
+#[test]
+fn a_trimmed_copy_drops_a_direct_signature_of_another_key() {
+    let other = unprotected_key(KeyType::ECDH(ECCCurve::Curve25519Legacy), false);
+    let foreign = direct_signature(&other.primary_key, certify_and_sign(), OLDER);
+    let trimmed = trimmed_copy(&rsa_with_direct(None, vec![foreign]));
+
+    assert_eq!(direct_signature_count(trimmed.as_bytes()), 0);
+    assert_opens_with_rsa_primary(&encrypt_to(trimmed.as_bytes()).unwrap());
 }
 
 fn gpg(home: &Path, args: &[&str], stdin: &[u8]) -> Vec<u8> {

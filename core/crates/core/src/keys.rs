@@ -18,8 +18,8 @@ use zeroize::Zeroizing;
 
 use crate::{
     crypto::{
-        fingerprint_hex, has_encryption_subkey, parse_keys, parse_message_opt, parse_secret_keys,
-        read_secret_key,
+        fingerprint_hex, has_encryption_subkey, newest_direct_signature, parse_keys,
+        parse_message_opt, parse_secret_keys, read_secret_key,
     },
     error::{Error, Result},
 };
@@ -689,10 +689,10 @@ pub fn public_key_fingerprint(data: &[u8]) -> Result<String> {
 }
 
 /// A copy of the first public key in the data holding only what another device needs to
-/// encrypt to it and verify it: the primary key, one user id with its newest valid
-/// self-signature, and each valid, unexpired, unrevoked encryption subkey with its newest
-/// binding. Third-party certifications, user attributes and older signature copies are
-/// dropped. The fingerprint is unchanged.
+/// encrypt to it and verify it: the primary key with its newest valid direct key signature,
+/// one user id with its newest valid self-signature, and each valid, unexpired, unrevoked
+/// encryption subkey with its newest binding. Third-party certifications, user attributes and
+/// older signature copies are dropped. The fingerprint is unchanged.
 pub fn minimal_public_key_armored(armored_public: &str) -> Result<String> {
     let key = parse_keys::<SignedPublicKey>(armored_public.as_bytes())?
         .into_iter()
@@ -769,7 +769,7 @@ pub fn minimal_public_key_armored(armored_public: &str) -> Result<String> {
 
     let details = SignedKeyDetails::new(
         key.details.revocation_signatures.clone(),
-        Vec::new(),
+        newest_direct_signature(&key).cloned().into_iter().collect(),
         vec![user],
         Vec::new(),
     );

@@ -423,6 +423,15 @@ fn subkey_can_encrypt(sub: &SignedPublicSubKey) -> bool {
     })
 }
 
+/// The newest direct key signature that the primary key made and that verifies.
+pub(crate) fn newest_direct_signature(key: &SignedPublicKey) -> Option<&Signature> {
+    key.details
+        .direct_signatures
+        .iter()
+        .filter(|s| s.typ() == Some(SignatureType::Key) && s.verify_key(&key.primary_key).is_ok())
+        .max_by_key(|s| s.created().map_or(0, |t| t.as_secs()))
+}
+
 /// Whether the primary key may be encrypted to: its key flags allow it, or it states none (old
 /// keys). Read the way gpg does: from the newest direct key signature, else from the newest
 /// self-certification of the primary user id.
@@ -434,13 +443,7 @@ fn primary_may_encrypt(key: &SignedPublicKey) -> bool {
         })
     }
     let created = |s: &Signature| s.created().map_or(0, |t| t.as_secs());
-    let direct = key
-        .details
-        .direct_signatures
-        .iter()
-        .filter(|s| s.typ() == Some(SignatureType::Key) && s.verify_key(&key.primary_key).is_ok())
-        .max_by_key(|s| created(s))
-        .filter(|s| has_flags(s));
+    let direct = newest_direct_signature(key).filter(|s| has_flags(s));
     let certification = || {
         key.details
             .users
