@@ -1,0 +1,92 @@
+---
+title: Organize your vault
+description: Choose the list style, search, make folders, move and rename entries, and keep usernames out of entry names.
+---
+
+import Phone from "../../../../components/Phone.astro";
+import flat from "../../../../assets/shots/organize-flat.png";
+import groups from "../../../../assets/shots/organize-groups.png";
+import folders from "../../../../assets/shots/vault.png";
+import search from "../../../../assets/shots/organize-search.png";
+import folder from "../../../../assets/shots/organize-folder.png";
+import select from "../../../../assets/shots/organize-select.png";
+import move from "../../../../assets/shots/organize-move.png";
+import security from "../../../../assets/shots/organize-security.png";
+
+Entries sit in folders, as in any `pass` store. A login usually sits in a folder named after its site, for example `github.com/alex`.
+
+## Choose the list style
+
+Go to **Settings**, **Appearance**, **Vault list** and pick one:
+
+- **Flat** shows all entries in one list, with the folder next to the username. This is the default.
+- **Groups** puts entries under a heading for their folder. Entries without a folder come first.
+- **Folders** shows folders, and you open them one by one.
+
+<div class="doc-shots" style="gap: 16px">
+  <Phone class="doc-shot" src={flat} alt="The Flat list: all entries in one list, for example amazon.in with me@mail.test, Personal/Shopping" sizes="230px" />
+  <Phone class="doc-shot" src={groups} alt="The Groups list: entries without a folder first, then headings such as Family/Parents with their entries" sizes="230px" />
+  <Phone class="doc-shot" src={folders} alt="The Folders list: the folders Family, Personal, Router and Work, then entries without a folder" sizes="230px" />
+</div>
+
+The style changes only the list on this phone, not your store. Search, moving entries and new folders work in all three. The other pictures on this page use **Folders**.
+
+## Search
+
+Tap the search icon at the top. Search finds entries and folders by name, and takes several words in any order: `alex git` finds `github.com/alex`. It does not look inside entries.
+
+Before you type, it shows **Recently used**, the last five entries you opened. Turn this off in **Settings**, **Appearance**, **Recently used**.
+
+<div class="doc-shots">
+  <Phone class="doc-shot" src={search} alt="The search with alex git typed and one result: github.com, alex@example.com" sizes="230px" />
+</div>
+
+## Folders
+
+The vault lists folders only in the **Folders** style, so use it to rename or remove one.
+
+- **Make a folder:** tap **New**, then **Folder**. An empty folder stays on this phone. It reaches your git remote when it holds an entry, because git does not keep empty folders.
+- **Go up:** the path is shown at the top of a folder. Tap a part of it to open that folder.
+- **Rename a folder:** touch and hold it, then tap the pencil.
+- **Remove an empty folder:** touch and hold it, then tap the cross.
+
+<div class="doc-shots">
+  <Phone class="doc-shot" src={folder} alt="Inside the folder Acme: the path Vault, Work, Clients, Acme at the top, and the folders Hosting, Social and Store" sizes="230px" />
+</div>
+
+## Move entries and folders
+
+1. Touch and hold an entry or a folder. Tap others to add them.
+2. Tap **Move**.
+3. Open the folder you want, or make one with **New folder**, then tap **Move here**.
+
+<div class="doc-shots">
+  <Phone class="doc-shot" src={select} alt="The vault with github.com selected and the Move button at the top" sizes="230px" />
+  <Phone class="doc-shot" src={move} alt="The Move 1 item screen inside the folder Personal, with the Move here button" sizes="230px" />
+</div>
+
+A login keeps its site folder: `github.com/alex` moved to `work` becomes `work/github.com/alex`.
+
+For a few seconds after a move or a rename, **Undo** takes it back.
+
+Zarkey refuses a move or a rename that would change which keys can open an entry. This happens only in stores where a folder has its own `.gpg-id`.
+
+## Encrypt usernames
+
+Entry names are not encrypted, so your git host can read `github.com/alex`. To keep usernames out of them, turn on **Settings**, **Security**, **Encrypt usernames**. It is off by default.
+
+New entries then get a plain name such as `github.com/login`, with the username inside the encrypted entry. The same goes for Wi-Fi network names, bank customer IDs and server users. The site's name stays readable.
+
+- **One entry:** the new-entry and edit forms have their own switch, such as **Encrypt username**.
+- **An import:** the preview of a password file has the same switch.
+- **Entries you already have** do not change. Turn the switch on in an entry's edit form to change it. The old name stays in the git history.
+
+<div class="doc-shots">
+  <Phone class="doc-shot" src={security} alt="The Security settings with the Encrypt usernames switch" sizes="230px" />
+</div>
+
+## When Zarkey locks
+
+The logo next to the title shows whether Zarkey is locked. Tap it to lock. While Zarkey is unlocked, a notification shows; tap it to lock.
+
+Zarkey also locks when the phone locks, unless a new-entry or edit form is open, and after the time set in **Settings**, **Security**, **Stay unlocked**.

@@ -130,6 +130,7 @@ export default defineConfig({
             "docs/start/pair-a-browser",
             "docs/start/save-logins",
             "docs/start/autofill-on-android",
+            "docs/start/organize",
           ],
         },
         {
