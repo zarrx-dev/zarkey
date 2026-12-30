@@ -1,5 +1,10 @@
 import type { Field } from "@zarkey/native";
-import { usernameFromName } from "./name-username";
+import { siteIndex } from "./entry-path";
+import {
+  isDefaultLoginName,
+  isEmailAddress,
+  usernameFromName,
+} from "./name-username";
 
 /**
  * Wi-Fi and card entries are plain pass text told apart by their fields, so `pass` on a
@@ -270,14 +275,37 @@ export function identityOf(
   }
 }
 
+/** File names that stand for an account on a device, such as a router's `admin`. */
+const ACCOUNT_NAMES = ["admin", "administrator", "root", "user"];
+
+/** Whether an entry with no login field still reads as a login: a code, a site, an account name. */
+function looksLikeLogin(path: string | undefined, otpUri?: string): boolean {
+  if (otpUri?.trim()) return true;
+  const parts = (path ?? "").split("/").filter(Boolean);
+  const name = parts.at(-1) ?? "";
+  return (
+    siteIndex(parts) >= 0 ||
+    isDefaultLoginName(name) ||
+    isEmailAddress(name) ||
+    ACCOUNT_NAMES.includes(name.toLowerCase())
+  );
+}
+
 /**
- * Detection, first match wins: `ssid` is Wi-Fi; a filled `number` with a filled `expiry` or `cvv`
- * is a card; `account` with `ifsc` is a bank account; `document` an ID; `host` a server;
- * a field named exactly `key` an API key; otherwise a login. A login with no username or url
- * field that lives under a `notes` folder is a secure note. Empty values count as absent
- * (except for `ssid`, which keeps its older rule).
+ * Detection, first match wins: `ssid` is Wi-Fi, and so is any `security` field under a `wifi`
+ * folder; a filled `number` with a filled `expiry` or `cvv` is a card; `account` with `ifsc` is
+ * a bank account; `document` an ID; `host` a server (or `port` under a servers folder); a field
+ * named exactly `key` an API key. What is left with no login, username, user or url field is a
+ * secure note under a `notes` folder, else Wi-Fi when `security` is one of SECURITY_OPTIONS (so a
+ * moved entry keeps its type) unless a one-time code, a website folder or an account name says
+ * login; everything else is a login. Empty values count as absent
+ * (except for `ssid` and a `security` under a `wifi` folder, which only have to be there).
  */
-export function entryKind(fields: Field[], path?: string): EntryKind {
+export function entryKind(
+  fields: Field[],
+  path?: string,
+  otpUri?: string,
+): EntryKind {
   if (fieldValue(fields, "ssid") !== undefined) return "wifi";
   const filled = (name: string) =>
     (fieldValue(fields, name) ?? "").trim() !== "";
@@ -299,8 +327,11 @@ export function entryKind(fields: Field[], path?: string): EntryKind {
   }
   if (filled("key")) return "api";
   const loginLike = ["login", "username", "user", "url"].some(filled);
-  if (path !== undefined && !loginLike && inNotesFolder(path)) return "note";
-  return "login";
+  if (loginLike) return "login";
+  if (path !== undefined && inNotesFolder(path)) return "note";
+  // Moved out of its `wifi` folder: a known security value still says Wi-Fi.
+  if (!isSecurity(fieldValue(fields, "security"))) return "login";
+  return looksLikeLogin(path, otpUri) ? "login" : "wifi";
 }
 
 /** The fields that are not part of the type: the first of each typed key is dropped. */
@@ -329,12 +360,20 @@ export function untypedFields(fields: Field[], kind: EntryKind): Field[] {
   });
 }
 
-/** The security of a Wi-Fi entry; an unknown or missing value counts as WPA2. */
-export function securityOf(value: string | undefined): Security {
-  const found = SECURITY_OPTIONS.find(
+/** The option a value names, without case and outer spaces. */
+function securityOption(value: string | undefined): Security | undefined {
+  return SECURITY_OPTIONS.find(
     (option) => option.toLowerCase() === (value ?? "").trim().toLowerCase(),
   );
-  return found ?? "WPA2";
+}
+
+function isSecurity(value: string | undefined): boolean {
+  return securityOption(value) !== undefined;
+}
+
+/** The security of a Wi-Fi entry; an unknown or missing value counts as WPA2. */
+export function securityOf(value: string | undefined): Security {
+  return securityOption(value) ?? "WPA2";
 }
 
 function escapeWifi(text: string): string {

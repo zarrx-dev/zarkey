@@ -306,7 +306,7 @@ function EntryContent({ path }: { path: string }) {
     );
   }
 
-  const kind = entryKind(entry.fields, path);
+  const kind = entryKind(entry.fields, path, entry.otpUri);
   const extras =
     kind === "login" ? extraFields(entry) : untypedFields(entry.fields, kind);
   const notes = entry.notes.join("\n").trim();
