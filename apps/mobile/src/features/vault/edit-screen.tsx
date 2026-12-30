@@ -280,7 +280,7 @@ function isOtpLink(text: string): boolean {
 }
 
 function formFromEntry(path: string, entry: EntryView): Form {
-  const kind = entryKind(entry.fields, path);
+  const kind = entryKind(entry.fields, path, entry.otpUri);
   const extras =
     kind === "login" ? extraFields(entry) : untypedFields(entry.fields, kind);
   // A secure note is the stored text as it was written.

@@ -43,6 +43,28 @@ describe("entryKind for Wi-Fi without ssid", () => {
     },
   );
 
+  it.each([
+    "router/admin",
+    "Router/Admin",
+    "router/root",
+    "work/login-2",
+    "work/alex@mail.test",
+    "github.com/alex",
+    "github.com/work/alex",
+  ])("is a login at %s", (path) => {
+    expect(entryKind(fields(["security", "WPA2"]), path)).toBe("login");
+  });
+
+  it.each([
+    ["login", "personal/HomeNet", "otpauth://totp/x?secret=A"],
+    ["wifi", "personal/HomeNet", ""],
+    ["wifi", "personal/HomeNet", undefined],
+    ["wifi", "wifi/admin", undefined],
+    ["wifi", "wifi/HomeNet", "otpauth://totp/x?secret=A"],
+  ])("is %s at %s with code %j", (kind, path, otpUri) => {
+    expect(entryKind(fields(["security", "WPA2"]), path, otpUri)).toBe(kind);
+  });
+
   it("keeps any security value inside a wifi folder", () => {
     const list = fields(["security", "WPA2-Enterprise"], ["user", "alex"]);
     expect(entryKind(list, "wi-fi/Office")).toBe("wifi");
