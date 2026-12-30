@@ -7,6 +7,7 @@ import {
   type SyncStatus,
   syncStatus,
 } from "@zarkey/native";
+import { errorDetail, keyExpiredText } from "./error-text";
 import { fileExists, readTextFile } from "./files";
 import { appPaths } from "./paths";
 
@@ -32,10 +33,13 @@ export function describeError(error: unknown): string {
   if (error instanceof SyncError) return error.message;
   if (FfiError.instanceOf(error)) {
     if (error.inner.kind === "recipient-not-found") {
-      const recipient = error.inner.message.split(": ").slice(1).join(": ");
+      const recipient = errorDetail(error.inner.message);
       return recipient
         ? `This phone doesn't have the key for ${recipient} yet. Sync on a device that has it.`
         : "This phone doesn't have all the keys for this store yet. Sync on a device that has them.";
+    }
+    if (error.inner.kind === "key-expired") {
+      return keyExpiredText(error.inner.message);
     }
     return error.inner.message;
   }

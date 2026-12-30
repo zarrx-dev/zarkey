@@ -18,7 +18,7 @@ use zeroize::Zeroizing;
 
 use crate::{
     crypto::{
-        fingerprint_hex, has_encryption_subkey, newest_direct_signature, parse_keys,
+        fingerprint_hex, has_encryption_subkey, key_expired, newest_direct_signature, parse_keys,
         parse_message_opt, parse_secret_keys, read_secret_key,
     },
     error::{Error, Result},
@@ -758,10 +758,7 @@ pub fn minimal_public_key_armored(armored_public: &str) -> Result<String> {
         if !(flags.encrypt_comms() || flags.encrypt_storage()) {
             continue;
         }
-        // No seconds means the subkey never expires.
-        if let Some(secs) = sig.key_expiration_time().and_then(|life| life.as_secs())
-            && sub.key.created_at().as_secs().saturating_add(secs) <= now
-        {
+        if key_expired(sig, sub.key.created_at(), now) {
             continue;
         }
         subkeys.push(SignedPublicSubKey::new(sub.key.clone(), vec![sig.clone()]));

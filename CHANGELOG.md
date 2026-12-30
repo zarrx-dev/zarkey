@@ -50,6 +50,7 @@
 - **mobile**: On a request from a paired browser, the keyboard no longer covers the vault search and its results, or the sign-up and save forms.
 - **mobile**: When you choose a login or code to send to a paired browser, the site's address now stays on screen, also while you search.
 - **mobile**: A Wi-Fi entry named after its network stays a Wi-Fi entry when you move it out of the wifi folder.
+- **core**, **mobile**: Logins are no longer saved to a GPG key that has expired. Saving, adding or removing a device then stops and names the key; entries you already have still open.
 
 ## 0.2.0 - 2026-12-25
 

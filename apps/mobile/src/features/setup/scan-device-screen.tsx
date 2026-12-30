@@ -15,6 +15,7 @@ import { Group } from "../../components/group";
 import { ProgressPanel } from "../../components/progress-panel";
 import { Result } from "../../components/result";
 import { SettingRow } from "../../components/setting-row";
+import { fileExists } from "../../lib/files";
 import {
   describeError,
   loadRemote,
@@ -23,7 +24,13 @@ import {
 } from "../../lib/git-sync";
 import { appPaths } from "../../lib/paths";
 import { useSession } from "../../lib/session";
-import { addTrusted, trustedFingerprints } from "../../lib/trusted-keys";
+import { removePath } from "../../lib/settings";
+import {
+  addTrusted,
+  removeTrusted,
+  trustedFingerprints,
+} from "../../lib/trusted-keys";
+import { normalizeFingerprint } from "../../lib/trusted-keys-logic";
 import { useVault } from "../../lib/vault";
 import { groupFingerprint } from "../settings/format";
 import { readPhoneKey } from "../settings/keys-data";
@@ -94,25 +101,45 @@ export function ScanDeviceScreen() {
     try {
       const remote = await loadRemote();
       if (remote) await pullRemote(remote);
+      const hadPublicKey = fileExists(
+        `${appPaths.store}/.public-keys/${found.fingerprint}.asc`,
+      );
       const fingerprint = savePublicKey(appPaths.store, found.publicKey);
+      let previous: string[] | null = null;
       if (!isStoreRecipient(appPaths.store, found.publicKey)) {
-        writeGpgId(appPaths.store, "", [
-          ...readGpgId(appPaths.store, ""),
-          fingerprint,
-        ]);
+        previous = readGpgId(appPaths.store, "");
+        writeGpgId(appPaths.store, "", [...previous, fingerprint]);
       }
       // The owner adds this key on this phone, so it is trusted before it is used.
-      addTrusted(fingerprint);
-      const report = await reencryptAll(
-        appPaths.store,
-        await session.readSecretKey(),
-        passphrase,
-        trustedFingerprints(),
-        {
-          onProgress: (done, total) =>
-            setStage({ name: "working", done, total }),
-        },
+      const wasTrusted = trustedFingerprints().includes(
+        normalizeFingerprint(fingerprint),
       );
+      addTrusted(fingerprint);
+      let report: Awaited<ReturnType<typeof reencryptAll>>;
+      try {
+        report = await reencryptAll(
+          appPaths.store,
+          await session.readSecretKey(),
+          passphrase,
+          trustedFingerprints(),
+          {
+            onProgress: (done, total) =>
+              setStage({ name: "working", done, total }),
+          },
+        );
+      } catch (error) {
+        // Put back what this run changed, so the device is not left half added.
+        try {
+          if (previous) writeGpgId(appPaths.store, "", previous);
+          if (!wasTrusted) removeTrusted(fingerprint);
+          if (!hadPublicKey) {
+            removePath(`${appPaths.store}/.public-keys/${fingerprint}.asc`);
+          }
+        } catch {
+          // The first error is the one to show.
+        }
+        throw error;
+      }
       if (remote) await pushRemote(remote, "Add device");
       vault.reload();
       setStage({ name: "done", failed: report.failed.length });
