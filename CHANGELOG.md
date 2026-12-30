@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- **mobile**: When a password made while signing up cannot be saved, for example because a GPG key has expired, Zarkey now opens the entry form with it instead of closing without a message.
+
 ## 0.3.0 - 2026-12-30
 
 ### Changed

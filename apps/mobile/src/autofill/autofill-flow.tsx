@@ -19,7 +19,7 @@ import {
 } from "./fill-values";
 import { GenerateSheet } from "./generate-sheet";
 import { PassphraseSheet } from "./passphrase-sheet";
-import { saveLoginInBackground } from "./save-login";
+import { type SaveLoginFailure, saveLoginInBackground } from "./save-login";
 import { SearchPicker } from "./search-picker";
 import { updateGeneratedEntry } from "./update-generated";
 
@@ -62,6 +62,16 @@ function FillEntry({ request }: { request: AutofillRequest }) {
   return <Clear />;
 }
 
+/** Closes after a background save, or opens the prefilled form with the reason it failed. */
+function closeOrOpenForm(saving: Promise<SaveLoginFailure | null>): void {
+  void saving
+    .then((failure) => {
+      if (failure === null) cancelAutofill();
+      else openSaveForm(failure);
+    })
+    .catch(() => cancelAutofill());
+}
+
 /**
  * Save to Zarkey, answered here instead of in the app's own screen so nothing visible appears: the
  * login is saved (or the generated entry corrected) from public keys, a toast says so and the
@@ -100,11 +110,28 @@ function BackgroundSave({ request }: { request: AutofillRequest }) {
         cancelAutofill();
         return;
       }
-      void updateGeneratedEntry(
+      closeOrOpenForm(
+        updateGeneratedEntry(
+          {
+            kind: "updateGenerated",
+            recordId: generatedId,
+            currentPath: generatedPath,
+            path: savePath,
+            url: saveUrl,
+            appPackage: saveApp,
+            username: saveUsername,
+            password: savePassword,
+          },
+          save,
+          reload,
+        ),
+      );
+      return;
+    }
+    closeOrOpenForm(
+      saveLoginInBackground(
         {
-          kind: "updateGenerated",
-          recordId: generatedId,
-          currentPath: generatedPath,
+          kind: "save",
           path: savePath,
           url: saveUrl,
           appPackage: saveApp,
@@ -112,26 +139,8 @@ function BackgroundSave({ request }: { request: AutofillRequest }) {
           password: savePassword,
         },
         save,
-        reload,
-      ).finally(cancelAutofill);
-      return;
-    }
-    void saveLoginInBackground(
-      {
-        kind: "save",
-        path: savePath,
-        url: saveUrl,
-        appPackage: saveApp,
-        username: saveUsername,
-        password: savePassword,
-      },
-      save,
-    )
-      .then((failure) => {
-        if (failure === null) cancelAutofill();
-        else openSaveForm(failure);
-      })
-      .catch(() => cancelAutofill());
+      ),
+    );
   }, [request, save, reload]);
 
   return <Clear />;
