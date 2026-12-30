@@ -15,6 +15,7 @@
 - **mobile**: The one-time code is still offered at the next step when the phone closed Zarkey in the background after the password was filled.
 - **mobile**: On sign-ins with a security check between the email and the password, as on AWS, the password box gets its suggestion.
 - **mobile**: Phones without a fingerprint now see "screen lock" where that is what they use, and the option is hidden where neither can be used.
+- **mobile**: On pages that contain parts of other sites, autofill now matches each part to its own site.
 
 ## 0.3.0 - 2026-12-30
 

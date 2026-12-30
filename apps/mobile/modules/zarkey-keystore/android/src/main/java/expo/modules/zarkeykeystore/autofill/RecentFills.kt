@@ -51,9 +51,15 @@ class RecentFillStore(
   /** The fill for `key`, or null when there is none or it is older than the time limit. */
   @Synchronized
   fun get(key: String): RecentFill? {
+    dropExpired()
+    return items[key]
+  }
+
+  /** Removes expired records from memory and file; the file goes when none is left. Never throws. */
+  @Synchronized
+  fun dropExpired() {
     load()
     if (prune()) save()
-    return items[key]
   }
 
   /** Forgets every fill and deletes the file. */

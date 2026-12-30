@@ -41,6 +41,8 @@ class ZarkeyAutofillService : AutofillService() {
   override fun onCreate() {
     super.onCreate()
     RecentFillStore.shared.attach(File(noBackupFilesDir, RecentFillStore.NAME))
+    // Records past their time do not wait for the next fill request to leave the file.
+    RecentFillStore.shared.dropExpired()
   }
 
   override fun onFillRequest(request: FillRequest, cancellationSignal: CancellationSignal, callback: FillCallback) {
@@ -92,9 +94,9 @@ class ZarkeyAutofillService : AutofillService() {
     // Nothing to fill, or nothing to say which app or site this is.
     if ((loginFields.isEmpty() && codeTokens.isEmpty()) || (domain == null && packageName == null)) {
       val reason = if (loginFields.isEmpty() && codeTokens.isEmpty()) "no-fields" else "no-app-or-site"
-      val open = reason == "no-fields" && staysOpen(form)
-      logFill(inline?.second, form, packageName, domain, reason = reason, open = open)
-      return if (open) emptyAnswer() else null
+      val empty = if (reason == "no-fields") emptyAnswer(form, read, request.fillContexts.size) else null
+      logFill(inline?.second, form, packageName, domain, reason = reason, open = empty != null)
+      return empty
     }
 
     val response = FillResponse.Builder()
@@ -164,28 +166,27 @@ class ZarkeyAutofillService : AutofillService() {
       }
     }
 
-    val open = datasets == 0 && staysOpen(form)
-    logFill(inline?.second, form, packageName, domain, datasets, if (datasets == 0) "no-datasets" else null, open)
-    if (datasets > 0) return response.build()
-    return if (open) emptyAnswer() else null
+    val empty = if (datasets == 0) emptyAnswer(form, read, request.fillContexts.size) else null
+    logFill(inline?.second, form, packageName, domain, datasets, if (datasets == 0) "no-datasets" else null, empty != null)
+    return if (datasets > 0) response.build() else empty
   }
 
-  /** [SaveInfo.FLAG_DELAY_SAVE] is from Android 10 on. */
-  private fun staysOpen(form: ParsedForm): Boolean =
-    form.keepsAsking && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-
   /**
-   * Nothing to show, without ending the session. A page that swaps its content keeps the ids of
-   * its boxes, and after a null answer Android ignores focus on an id it has seen, so the
-   * password box that follows a security check would never be asked about. Android 14 treats an
-   * answer with nothing in it as none, client state or not; the flag, which says the sign-in goes
-   * on on a later screen, makes it count. No ids, so every box stays free to be asked about.
+   * Nothing to show, without ending the session; null when the session need not or should not be
+   * kept. A page that swaps its content keeps the ids of its boxes, and after a null answer
+   * Android ignores focus on an id it has seen, so the password box that follows a security check
+   * would never be asked about. Android 14 treats an answer with nothing in it as none, so this
+   * one asks to save a window's root view: no input is covered, so each box stays free to be
+   * asked about, and the view never has a value, so no save prompt comes and the session ends as
+   * usual. `requests` counts the screens sent in this session, this one included.
    */
-  private fun emptyAnswer(): FillResponse {
-    val goesOn = SaveInfo.Builder(SaveInfo.SAVE_DATA_TYPE_GENERIC)
-      .setFlags(SaveInfo.FLAG_DELAY_SAVE)
-      .build()
-    return FillResponse.Builder().setSaveInfo(goesOn).build()
+  private fun emptyAnswer(form: ParsedForm, read: ReadStructure, requests: Int): FillResponse? {
+    if (!form.keepsAsking || requests > LAST_OPEN_REQUEST) return null
+    val rootId = read.roots
+      .filterNot { it.acceptsText }
+      .firstNotNullOfOrNull { read.ids.getOrNull(it.token) } ?: return null
+    val neverSaved = SaveInfo.Builder(SaveInfo.SAVE_DATA_TYPE_GENERIC, arrayOf(rootId)).build()
+    return FillResponse.Builder().setSaveInfo(neverSaved).build()
   }
 
   /**
@@ -437,6 +438,12 @@ class ZarkeyAutofillService : AutofillService() {
     const val GENERATE_TITLE = "Generate password"
     const val OTP_TITLE = "One-time code"
     const val MAX_MATCHES = 8
+
+    /**
+     * Android takes 10 answers in one session and then asks about no new box. An empty answer to a
+     * later request than this is not sent, which leaves two for screens that have fields.
+     */
+    const val LAST_OPEN_REQUEST = 8
 
     /** Own task (the activity has no affinity), out of Recents, no window animation. */
     const val BACKGROUND_SAVE_FLAGS = Intent.FLAG_ACTIVITY_NEW_TASK or

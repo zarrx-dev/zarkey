@@ -354,14 +354,166 @@ class FieldParserTest {
   }
 
   @Test
-  fun webDomainIsLowerCasedFromTheFirstViewThatHasOne() {
+  fun webDomainIsLowerCasedAndHostsAreComparedAfterThat() {
     val form = FieldParser.parse(
       page(
         input(1) { copy(autofillHints = listOf("username"), webDomain = "Login.Example.COM") },
-        input(2) { copy(autofillHints = listOf("password"), webDomain = "other.example.com") },
+        input(2) { copy(autofillHints = listOf("password"), webDomain = " login.example.com ") },
       ),
     )
     assertEquals("login.example.com", form.webDomain)
+    assertEquals(listOf(1 to FieldKind.USERNAME, 2 to FieldKind.PASSWORD), kinds(form))
+  }
+
+  private val mainHost = "shop.example.com"
+  private val otherHost = "frame.example.net"
+
+  /** A web page of [mainHost]; the boxes say their own host, as a browser does. */
+  private fun webPage(vararg children: ViewSnapshot) =
+    listOf(ViewSnapshot(token = 0, webDomain = mainHost, webScheme = "https", children = children.toList()))
+
+  private fun box(token: Int, host: String?, attributes: Map<String, String>, focused: Boolean = false) =
+    web(token, attributes).copy(webDomain = host, focused = focused)
+
+  private val userBox = mapOf("type" to "text", "autocomplete" to "username")
+  private val passwordBox = mapOf("type" to "password")
+
+  @Test
+  fun aPasswordBoxOfAnotherSiteIsLeftOut() {
+    listOf(true, false).forEach { focused ->
+      val form = FieldParser.parse(
+        webPage(
+          box(1, mainHost, userBox, focused),
+          box(2, mainHost, passwordBox),
+          box(3, otherHost, passwordBox),
+        ),
+      )
+      assertEquals(mainHost, form.webDomain)
+      assertEquals(listOf(1 to FieldKind.USERNAME, 2 to FieldKind.PASSWORD), kinds(form))
+      assertEquals(0, form.unclassifiedInputs)
+      assertTrue(form.generateTokens.isEmpty())
+    }
+  }
+
+  @Test
+  fun aCodeBoxOfAnotherSiteIsLeftOut() {
+    val form = FieldParser.parse(
+      webPage(
+        box(1, mainHost, userBox, focused = true),
+        box(2, otherHost, mapOf("autocomplete" to "one-time-code")),
+      ),
+    )
+    assertEquals(listOf(1 to FieldKind.USERNAME), kinds(form))
+  }
+
+  @Test
+  fun aLoneNumberBoxOfAnotherSiteIsNotCounted() {
+    val number = mapOf("type" to "tel")
+    val withMainBox = FieldParser.parse(
+      webPage(box(1, mainHost, number, focused = true), box(2, otherHost, number)),
+    )
+    assertEquals(1, withMainBox.possibleCodeToken)
+    val besideLogin = FieldParser.parse(
+      webPage(box(1, mainHost, userBox, focused = true), box(2, otherHost, number)),
+    )
+    assertNull(besideLogin.possibleCodeToken)
+    assertEquals(0, besideLogin.unclassifiedInputs)
+  }
+
+  @Test
+  fun sixBoxesOfAnotherSiteAreNoCodeOfThePage() {
+    val digits = (2..7).map { box(it, otherHost, mapOf("type" to "text", "maxlength" to "1")) }
+    val form = FieldParser.parse(webPage(box(1, mainHost, userBox, focused = true), *digits.toTypedArray()))
+    assertFalse(form.splitCode)
+    assertEquals(listOf(1 to FieldKind.USERNAME), kinds(form))
+  }
+
+  @Test
+  fun focusInAnotherSitesBoxTakesThatSiteAndNoneOfThePagesBoxes() {
+    val form = FieldParser.parse(
+      webPage(
+        box(1, mainHost, userBox),
+        box(2, mainHost, passwordBox),
+        // The boxes of a frame inherit its host.
+        ViewSnapshot(
+          token = 3,
+          webDomain = otherHost,
+          children = listOf(box(4, null, userBox), box(5, null, passwordBox, focused = true)),
+        ),
+      ),
+    )
+    assertEquals(otherHost, form.webDomain)
+    assertEquals("https", form.webScheme)
+    assertEquals(listOf(4 to FieldKind.USERNAME, 5 to FieldKind.PASSWORD), kinds(form))
+  }
+
+  @Test
+  fun boxesOfTheSameHostWithOrWithoutTheirOwnAreKept() {
+    val form = FieldParser.parse(webPage(box(1, null, userBox), box(2, mainHost, passwordBox, focused = true)))
+    assertEquals(mainHost, form.webDomain)
+    assertEquals(listOf(1 to FieldKind.USERNAME, 2 to FieldKind.PASSWORD), kinds(form))
+  }
+
+  @Test
+  fun aBoxWithoutASiteIsNotPartOfAWebForm() {
+    val tree = listOf(
+      ViewSnapshot(token = 0, children = listOf(input(1) { copy(autofillHints = listOf("username")) })),
+    ) + webPage(box(2, mainHost, passwordBox, focused = true))
+    assertEquals(listOf(2 to FieldKind.PASSWORD), kinds(FieldParser.parse(tree)))
+  }
+
+  @Test
+  fun aNativeScreenKeepsEveryBoxWhateverHasFocus() {
+    val form = FieldParser.parse(
+      page(
+        input(1) { copy(autofillHints = listOf("username")) },
+        input(2) { copy(autofillHints = listOf("password"), inputType = textPassword, focused = true) },
+      ),
+    )
+    assertNull(form.webDomain)
+    assertEquals(listOf(1 to FieldKind.USERNAME, 2 to FieldKind.PASSWORD), kinds(form))
+  }
+
+  @Test
+  fun aSaveNeverPairsValuesFromDifferentSites() {
+    // Nothing is focused, so the first password box says which site the form is of.
+    val form = FieldParser.parse(webPage(box(1, mainHost, userBox), box(2, otherHost, passwordBox)))
+    assertEquals(otherHost, form.webDomain)
+    val login = SaveRules.login(form) { mapOf(1 to "alice", 2 to "pw")[it] }
+    assertNull(login?.username)
+    assertEquals("pw", login?.password)
+  }
+
+  @Test
+  fun aNumberBoxNamedLikeAnAmountIsNotAPossibleCode() {
+    val names = listOf(
+      mapOf("name" to "amount"),
+      mapOf("id" to "totalAmount"),
+      mapOf("name" to "item_qty"),
+      mapOf("placeholder" to "Quantity"),
+      mapOf("aria-label" to "Price"),
+      mapOf("name" to "total"),
+      mapOf("label" to "Your age"),
+      mapOf("name" to "birthYear"),
+      mapOf("id" to "year-of-birth"),
+    )
+    names.forEach { assertNull(FieldParser.parse(page(web(1, it + ("type" to "tel")))).possibleCodeToken) }
+    assertNull(FieldParser.parse(page(input(1) { copy(idEntry = "et_amount", inputType = 0x2) })).possibleCodeToken)
+  }
+
+  @Test
+  fun wordsThatOnlyContainAnAmountWordDoNotStopACode() {
+    val names = listOf(
+      mapOf("name" to "page"),
+      mapOf("placeholder" to "From the message"),
+      mapOf("name" to "totally"),
+      mapOf("name" to "yearning"),
+      mapOf("label" to "Code sent this year"),
+    )
+    names.forEach { assertEquals(1, FieldParser.parse(page(web(1, it + ("type" to "tel")))).possibleCodeToken) }
+    // A box that says it is a code is one, whatever else it says.
+    val named = FieldParser.parse(page(web(1, mapOf("type" to "tel", "name" to "total_otp"))))
+    assertEquals(listOf(1 to FieldKind.ONE_TIME_CODE), kinds(named))
   }
 
   @Test

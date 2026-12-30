@@ -23,12 +23,15 @@ data class ViewSnapshot(
   val htmlTag: String? = null,
   /** HTML attributes with lower-case names (type, autocomplete, name, id, placeholder, ...). */
   val htmlAttributes: Map<String, String> = emptyMap(),
+  /** Host of the site the view is from, when it says one; see [FormSite]. */
   val webDomain: String? = null,
   /** Scheme of the page the view is in (`https`), when Android reports it. */
   val webScheme: String? = null,
   /** The view takes text (AUTOFILL_TYPE_TEXT) and has an autofill id. */
   val acceptsText: Boolean = false,
   val visible: Boolean = true,
+  /** The view has the input focus. */
+  val focused: Boolean = false,
   val children: List<ViewSnapshot> = emptyList(),
   /** Most characters the box takes, when Android says so. */
   val maxLength: Int? = null,
@@ -51,7 +54,7 @@ data class ParsedField(
 /** The login fields found on a screen. */
 data class ParsedForm(
   val fields: List<ParsedField>,
-  /** Web domain reported for the page, lower case, or null for a native screen. */
+  /** Web domain of the form's site ([FormSite]), lower case, or null for a native screen. */
   val webDomain: String?,
   /** `http` or `https` when the page's scheme is known, else null. */
   val webScheme: String? = null,
@@ -123,6 +126,14 @@ object FieldParser {
   private val SECURITY_CODE_WORDS = listOf("security code", "securitycode")
   // Typed like a one-time code but never one.
   private val NOT_CODE_WORDS = listOf("cvc", "csc", "ccv", "voucher", "discount", "gift")
+  // A number box named with one of these whole words asks for a number, not a code.
+  private val AMOUNT_WORDS = setOf(
+    "amount", "amt", "quantity", "qty", "price", "total", "subtotal",
+    "age", "year", "years", "birth", "birthday", "birthdate", "birthyear", "dob",
+  )
+  // Where one word ends and the next starts in `birthYear` or `OTPAmount`.
+  private val CAMEL_HUMP = Regex("(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+  private val NOT_LETTERS = Regex("[^a-z]+")
   // Ordinary words that happen to contain "otp".
   private val OTP_LOOKALIKES = listOf("footpr", "footpa", "rootpa", "hotpl")
   private val CARD_NUMBER = Regex("card ?(number|num|no(?![a-z]))|cc ?num")
@@ -142,20 +153,12 @@ object FieldParser {
   )
 
   fun parse(roots: List<ViewSnapshot>): ParsedForm {
-    val inputs = ArrayList<Candidate>()
-    var domain: String? = null
-    var scheme: String? = null
-    val views = ArrayList<ViewSnapshot>()
-    fun walk(view: ViewSnapshot) {
-      if (domain == null) domain = view.webDomain?.trim()?.lowercase()?.ifEmpty { null }
-      if (scheme == null) scheme = view.webScheme?.trim()?.lowercase()?.takeIf { it == "http" || it == "https" }
-      if (view.acceptsText && view.visible) views.add(view)
-      view.children.forEach(::walk)
-    }
-    roots.forEach(::walk)
+    // Inputs of other sites are dropped here, so nothing below sees them.
+    val site = FormSite.of(roots) { classify(it) == FieldKind.PASSWORD }
+    val views = site.inputs
     // Known only once every input is seen: "security code" next to a card number is the card's.
     val cardScreen = views.any(::isCardField)
-    views.forEach { inputs.add(Candidate(it, classify(it, cardScreen))) }
+    val inputs = views.map { Candidate(it, classify(it, cardScreen)) }
 
     val kinds = inputs.map { it.kind }.toMutableList()
     // A password field with no username field found: the nearest text field before it is the username.
@@ -175,7 +178,7 @@ object FieldParser {
       kinds[i]?.let { ParsedField(inputs[i].view.token, it, it == FieldKind.PASSWORD && declaresNewPassword(inputs[i].view)) }
     }
     val possible = views.singleOrNull()?.takeIf { fields.isEmpty() && couldTakeCode(it) }?.token
-    return ParsedForm(fields, domain, scheme, inputs.size - fields.size, boxes != null, possible)
+    return ParsedForm(fields, site.domain, site.scheme, inputs.size - fields.size, boxes != null, possible)
   }
 
   /**
@@ -198,12 +201,19 @@ object FieldParser {
 
   /** Numeric or short, and nothing says it is something else. */
   private fun couldTakeCode(view: ViewSnapshot): Boolean {
-    if (!mayBeCode(view)) return false
+    if (!mayBeCode(view) || isNamedLikeAmount(view)) return false
     val klass = view.inputType and CLASS_MASK
     val htmlType = view.htmlAttributes["type"]?.lowercase()
     val length = view.lengthLimit
     return klass == CLASS_NUMBER || klass == CLASS_PHONE || htmlType == "tel" || htmlType == "number" ||
       (length != null && length in SHORT_CODE)
+  }
+
+  /** An amount, age or date part by its names, unless they also say "code". */
+  private fun isNamedLikeAmount(view: ViewSnapshot): Boolean {
+    val words = givenNames(view, withLabel = true)
+      .flatMap { it.replace(CAMEL_HUMP, " ").lowercase().split(NOT_LETTERS) }
+    return "code" !in words && words.any { it in AMOUNT_WORDS }
   }
 
   private fun mayBeCode(view: ViewSnapshot): Boolean {
@@ -322,7 +332,11 @@ object FieldParser {
    * The view's names, lower case. `withLabel` adds the box's visible label, which Chromium
    * reports as an attribute; only the code checks read it.
    */
-  private fun names(view: ViewSnapshot, withLabel: Boolean): List<String> = listOfNotNull(
+  private fun names(view: ViewSnapshot, withLabel: Boolean): List<String> =
+    givenNames(view, withLabel).map { it.lowercase() }
+
+  /** The same names as the app or page wrote them. */
+  private fun givenNames(view: ViewSnapshot, withLabel: Boolean): List<String> = listOfNotNull(
     view.idEntry,
     view.hint,
     view.contentDescription,
@@ -331,5 +345,5 @@ object FieldParser {
     view.htmlAttributes["placeholder"],
     view.htmlAttributes["aria-label"],
     if (withLabel) view.htmlAttributes["label"] else null,
-  ).map { it.lowercase() }
+  )
 }

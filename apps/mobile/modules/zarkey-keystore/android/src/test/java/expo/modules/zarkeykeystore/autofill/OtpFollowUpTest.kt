@@ -83,6 +83,24 @@ class OtpFollowUpTest {
   }
 
   @Test
+  fun expiredRecordsLeaveTheFileWithoutBeingAskedFor() {
+    val file = File(folder.root, "recent.json")
+    storeOn(file).remember("app|", "a", true, null)
+    clock += 3 * 60 * 1000L
+    storeOn(file).remember("other|", "b", true, null)
+    clock += 3 * 60 * 1000L
+    storeOn(file).dropExpired()
+    assertFalse(file.readText().contains("app|"))
+    assertNotNull(storeOn(file).get("other|"))
+    clock += 3 * 60 * 1000L
+    storeOn(file).dropExpired()
+    assertFalse(file.exists())
+    // Nothing to read is not an error.
+    storeOn(file).dropExpired()
+    assertFalse(file.exists())
+  }
+
+  @Test
   fun aRecordFromTheFutureCountsAsExpired() {
     val file = File(folder.root, "recent.json")
     storeOn(file).remember("app|", "a", true, null)
