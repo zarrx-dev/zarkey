@@ -41,7 +41,7 @@ fn rsa_fixture() -> &'static RsaFixture {
             .subkeys(vec![subkey])
             .build()
             .unwrap();
-        let secret = params.generate(rand::rngs::OsRng).unwrap();
+        let secret = params.generate(&mut rand::rng()).unwrap();
         let mut public = secret.to_public_key();
 
         // A certification of the first user id by an unrelated key.
@@ -51,7 +51,7 @@ fn rsa_fixture() -> &'static RsaFixture {
         let third = public.details.users[0]
             .id
             .sign_third_party(
-                rand::rngs::OsRng,
+                &mut rand::rng(),
                 &other_secret.primary_key,
                 &Password::from("pw"),
                 &public.primary_key,

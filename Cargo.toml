@@ -16,13 +16,14 @@ git2 = { version = "0.21", default-features = false, features = ["ssh", "https",
 libgit2-sys = "0.18"
 openssl-sys = "0.9"
 pbkdf2 = { version = "=0.13.0", default-features = false, features = ["hmac"] }
-pgp = "0.21"
-rand = "0.8"
+pgp = "0.23"
+rand = "0.10"
 scrypt = { version = "=0.12.0", default-features = false }
 sha2 = { version = "=0.11.3", default-features = false }
 serde = { version = "=1.0.230", default-features = false, features = ["std", "derive"] }
 serde_json = "=1.0.157"
-ssh-key = { version = "=0.6.7", default-features = false, features = ["std", "ed25519"] }
+# Not "std": it lists the unused rsa 0.9 and crypto-bigint 0.5 in Cargo.lock.
+ssh-key = { version = "=0.6.7", default-features = false, features = ["alloc", "ed25519", "getrandom"] }
 thiserror = "2"
 totp-rs = { version = "=6.0.0", features = ["otpauth", "zeroize"] }
 tokio = { version = "1", default-features = false, features = ["rt"] }

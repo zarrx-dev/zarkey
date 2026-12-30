@@ -8,8 +8,8 @@ use pgp::{
         SignedPublicKey, SignedPublicSubKey, SignedSecretKey, TheRing,
     },
     crypto::sym::SymmetricKeyAlgorithm,
-    packet::{PublicKeyEncryptedSessionKey, SignatureType},
-    types::{KeyDetails, Password},
+    packet::{PublicKeyEncryptedSessionKey, Signature, SignatureType, SubpacketData},
+    types::{KeyDetails, Password, Tag},
 };
 use zeroize::Zeroizing;
 
@@ -423,6 +423,58 @@ fn subkey_can_encrypt(sub: &SignedPublicSubKey) -> bool {
     })
 }
 
+/// The newest direct key signature that the primary key made and that verifies.
+pub(crate) fn newest_direct_signature(key: &SignedPublicKey) -> Option<&Signature> {
+    key.details
+        .direct_signatures
+        .iter()
+        .filter(|s| s.typ() == Some(SignatureType::Key) && s.verify_key(&key.primary_key).is_ok())
+        .max_by_key(|s| s.created().map_or(0, |t| t.as_secs()))
+}
+
+/// Whether the primary key may be encrypted to: its key flags allow it, or it states none (old
+/// keys). Read the way gpg does: from the newest direct key signature, else from the newest
+/// self-certification of the primary user id.
+fn primary_may_encrypt(key: &SignedPublicKey) -> bool {
+    fn has_flags(sig: &Signature) -> bool {
+        sig.config().is_some_and(|c| {
+            c.hashed_subpackets()
+                .any(|p| matches!(p.data, SubpacketData::KeyFlags(_)))
+        })
+    }
+    let created = |s: &Signature| s.created().map_or(0, |t| t.as_secs());
+    let direct = newest_direct_signature(key).filter(|s| has_flags(s));
+    let certification = || {
+        key.details
+            .users
+            .iter()
+            .filter_map(|user| {
+                user.signatures
+                    .iter()
+                    .filter(|s| {
+                        matches!(
+                            s.typ(),
+                            Some(
+                                SignatureType::CertGeneric
+                                    | SignatureType::CertPersona
+                                    | SignatureType::CertCasual
+                                    | SignatureType::CertPositive
+                            )
+                        ) && s
+                            .verify_certification(&key.primary_key, Tag::UserId, &user.id)
+                            .is_ok()
+                    })
+                    .max_by_key(|s| created(s))
+            })
+            .max_by_key(|s| (s.is_primary(), created(s)))
+            .filter(|s| has_flags(s))
+    };
+    direct.or_else(certification).is_none_or(|sig| {
+        let flags = sig.key_flags();
+        flags.encrypt_comms() || flags.encrypt_storage()
+    })
+}
+
 /// Encrypt `plaintext` to every key in `recipients`: ASCII-armored OpenPGP (like `gpg --armor`,
 /// LF line endings), SEIPDv1, AES-256. This is what every entry write produces.
 pub fn encrypt(plaintext: &[u8], recipients: &[&SignedPublicKey]) -> Result<Vec<u8>> {
@@ -437,7 +489,7 @@ pub fn encrypt_binary(plaintext: &[u8], recipients: &[&SignedPublicKey]) -> Resu
 
 fn encrypt_as(plaintext: &[u8], recipients: &[&SignedPublicKey], armored: bool) -> Result<Vec<u8>> {
     let mut builder = MessageBuilder::from_bytes("", plaintext.to_vec())
-        .seipd_v1(rand::thread_rng(), SymmetricKeyAlgorithm::AES256);
+        .seipd_v1(&mut rand::rng(), SymmetricKeyAlgorithm::AES256);
 
     for key in recipients {
         let sub = key
@@ -446,9 +498,9 @@ fn encrypt_as(plaintext: &[u8], recipients: &[&SignedPublicKey], armored: bool) 
             .filter(|s| subkey_can_encrypt(s))
             .max_by_key(|s| s.key.created_at());
         match sub {
-            Some(sub) => builder.encrypt_to_key(rand::thread_rng(), sub)?,
-            None if key.primary_key.algorithm().can_encrypt() => {
-                builder.encrypt_to_key(rand::thread_rng(), *key)?
+            Some(sub) => builder.encrypt_to_key(&mut rand::rng(), sub)?,
+            None if key.primary_key.algorithm().can_encrypt() && primary_may_encrypt(key) => {
+                builder.encrypt_to_key(&mut rand::rng(), *key)?
             }
             None => {
                 return Err(Error::NoEncryptionKey(hex_of(key.fingerprint().as_bytes())));
@@ -456,10 +508,10 @@ fn encrypt_as(plaintext: &[u8], recipients: &[&SignedPublicKey], armored: bool) 
         };
     }
     if armored {
-        let text = builder.to_armored_string(rand::thread_rng(), ArmorOptions::default())?;
+        let text = builder.to_armored_string(&mut rand::rng(), ArmorOptions::default())?;
         Ok(text.into_bytes())
     } else {
-        Ok(builder.to_vec(rand::thread_rng())?)
+        Ok(builder.to_vec(&mut rand::rng())?)
     }
 }
 
@@ -677,15 +729,15 @@ mod tests {
     fn compressed_message(plain: &[u8], password: &str) -> Vec<u8> {
         use pgp::types::{CompressionAlgorithm, StringToKey};
         let mut builder = MessageBuilder::from_bytes("", plain.to_vec())
-            .seipd_v1(rand::thread_rng(), SymmetricKeyAlgorithm::AES256);
+            .seipd_v1(&mut rand::rng(), SymmetricKeyAlgorithm::AES256);
         builder.compression(CompressionAlgorithm::ZLIB);
         builder
             .encrypt_with_password(
-                StringToKey::new_default(rand::thread_rng()),
+                StringToKey::new_default(&mut rand::rng()),
                 &Password::from(password),
             )
             .unwrap();
-        builder.to_vec(rand::thread_rng()).unwrap()
+        builder.to_vec(&mut rand::rng()).unwrap()
     }
 
     #[test]

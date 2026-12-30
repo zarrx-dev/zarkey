@@ -74,7 +74,7 @@ fn is_stub(params: &SecretParams) -> bool {
     matches!(
         params,
         SecretParams::Encrypted(e)
-            // The crate reads usage 255 back as plain CFB.
+            // Either CFB form.
             if matches!(
                 e.string_to_key_params(),
                 S2kParams::Cfb { s2k: StringToKey::Private { typ: 101, .. }, .. }
@@ -264,7 +264,7 @@ fn subkey_under_another_passphrase_does_not_block_the_primary_key() {
     let mut parsed = parse(&key.secret_key);
     let sub = &mut parsed.secret_subkeys[0].key;
     sub.remove_password(&Password::from("pw")).unwrap();
-    sub.set_password(rand::rngs::OsRng, &Password::from("other"))
+    sub.set_password(&mut rand::rng(), &Password::from("other"))
         .unwrap();
     let armored = armor(&parsed);
 

@@ -7,6 +7,7 @@
 - **site**: The privacy policy and the security model describe what the extension reads, sends and keeps when it offers to save a login.
 - **mobile**: QR codes are read by an open-source library instead of Google's.
 - **core**, **mobile**, **extension**, **relay**: Updated libraries, with security fixes in the JSON, git and encryption ones.
+- **core**, **mobile**: Updated the OpenPGP library, with a security fix for RSA keys. More kinds of GPG keys work, and a few malformed or very old ones are now refused.
 - **mobile**: Google's Install Referrer library and its permission are no longer in the app.
 - **mobile**: Search is now behind an icon.
 - **mobile**: Moving a login keeps its site folder.
