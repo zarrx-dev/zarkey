@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-30
+
 ### Changed
 
 - **site**: The privacy policy and the security model describe what the extension reads, sends and keeps when it offers to save a login.
@@ -25,7 +27,6 @@
 - **mobile**: Zarkey locks when the phone locks, unless a new entry or edit form is open.
 - **mobile**: A card on the vault offers autofill when it is off, or when a browser does not use it, and Autofill settings lists your browsers.
 - **mobile**: When Google Play has a newer version, Zarkey offers the update in its own dialog.
-
 - **mobile**: "Encrypt usernames" in Security, off by default. New entries then keep the username, network name, customer ID or server user inside the encrypted entry, under a plain name such as "login".
 - **mobile**: An "Encrypt usernames" switch when importing a password file. New logins are then named after the site and their title in the file, with the username inside the entry.
 - **mobile**: With "Encrypt usernames" on, new entries from authenticator codes keep the account inside the entry.
