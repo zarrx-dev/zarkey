@@ -11,6 +11,7 @@ Zarkey is a password manager where your logins live on your phone and the browse
 - [Pair a browser](/docs/start/pair-a-browser)
 - [Save logins from the browser](/docs/start/save-logins)
 - [Autofill on Android](/docs/start/autofill-on-android)
+- [Organize your vault](/docs/start/organize)
 
 ## Self-host
 

@@ -40,6 +40,33 @@ The address answers, but what answers is not a Zarkey relay. Check that the addr
 
 The app, the extension and the relay each speak a protocol version, and the versions of the two sides do not overlap. Update the side the message names.
 
+## The key of ... has expired
+
+Zarkey does not save to a GPG key that has expired. Entries you already have still open. While a key in the store has expired, you cannot add a device either, or remove another one.
+
+If the key is still in use, extend it on the computer that holds it. First list the key and its subkeys. Each `sub` line has its own fingerprint below it:
+
+```bash title="Terminal"
+gpg --list-options show-unusable-subkeys --with-subkey-fingerprint --list-keys FINGERPRINT
+```
+
+Then set a new end date, two years from now, for the key and for each subkey that has expired. Name the subkeys one by one, because `gpg` skips expired ones when you use `'*'`:
+
+```bash title="Terminal"
+gpg --quick-set-expire FINGERPRINT 2y
+gpg --quick-set-expire FINGERPRINT 2y SUBKEY_FINGERPRINT
+```
+
+Then put the new copy in the store, commit it and push:
+
+```bash title="Terminal"
+gpg --armor --export-options export-minimal --export FINGERPRINT > .public-keys/FINGERPRINT.asc
+```
+
+Sync on the phone. The new date counts for the phone's own key too, without importing it again.
+
+If the key is no longer in use, remove its device in **Settings**, **Keys**.
+
 ## No browser request on the phone
 
 Check three things on the phone:

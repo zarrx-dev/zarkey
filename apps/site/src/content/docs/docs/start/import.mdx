@@ -166,7 +166,7 @@ Then tap the **Import** button, which shows the number of codes.
 
 ## Entries you already have
 
-When an imported entry is already in the store, Zarkey compares them. It needs your fingerprint or passphrase for this, because it reads your entries. The preview then shows:
+When an imported entry is already in the store, Zarkey compares them. It looks for the same name in the same folder, so an entry you moved to another folder counts as new. It needs your fingerprint or passphrase for this, because it reads your entries. The preview then shows:
 
 - **Already in store**: the same entry, so Zarkey skips it.
 - **Merged**: the file has fields the store does not, so Zarkey adds them.
@@ -175,9 +175,11 @@ When an imported entry is already in the store, Zarkey compares them. It needs y
 Tap **Review conflicts**. For each entry, choose **Current** to keep what is in the store or **Imported** to use the file. **Keep all current** and **Use all imported** set every entry at once.
 
 <div class="doc-shots">
-  <Phone class="doc-shot" src={preview} alt="The import preview: 0 new, 2 already in the store, 1 conflict, 1 with one-time codes, 1 with extra fields, and the buttons Review conflicts and Import" sizes="230px" />
+  <Phone class="doc-shot" src={preview} alt="The import preview: 4 new, 1 conflict, 1 with one-time codes, 1 with extra fields, the Encrypt usernames switch, and the buttons Review conflicts and Import" sizes="230px" />
   <Phone class="doc-shot" src={conflicts} alt="The conflicts screen: one conflict for example.com, with Current and Imported to choose from and Imported selected" sizes="230px" />
 </div>
+
+For a password file, **Encrypt usernames** keeps each username inside its entry. New logins are then named after the site and their title in the file.
 
 Tap **Import**. Zarkey encrypts the entries on the phone and saves them as one change. If the store has a remote, it pushes the change.
 

@@ -20,6 +20,7 @@
 
 ### Added
 
+- **site**: A guide to organizing the vault, steps for a key that has expired, and new pictures of the app.
 - **mobile**: A notification shows while Zarkey is unlocked. Tap it to lock.
 - **mobile**: Zarkey locks when the phone locks, unless a new entry or edit form is open.
 - **mobile**: A card on the vault offers autofill when it is off, or when a browser does not use it, and Autofill settings lists your browsers.
