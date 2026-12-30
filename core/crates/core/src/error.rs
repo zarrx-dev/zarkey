@@ -32,6 +32,9 @@ pub enum Error {
     #[error("key has no encryption-capable subkey: {0}")]
     NoEncryptionKey(String),
 
+    #[error("the key has expired: {0}")]
+    KeyExpired(String),
+
     #[error("no secret key loaded in the keyring")]
     NoSecretKey,
 
@@ -112,6 +115,7 @@ impl Error {
             Error::RecipientNotFound(_) => "recipient-not-found",
             Error::AmbiguousRecipient(_) => "ambiguous-recipient",
             Error::NoEncryptionKey(_) => "no-encryption-key",
+            Error::KeyExpired(_) => "key-expired",
             Error::NoSecretKey => "no-secret-key",
             Error::NoTrustedRecipients(_) => "no-trusted-recipients",
             Error::NoKeyData => "no-key-data",

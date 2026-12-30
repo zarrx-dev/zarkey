@@ -16,13 +16,14 @@ import { Result } from "../../components/result";
 import { SettingRow } from "../../components/setting-row";
 import { SiteTile } from "../../components/site-tile";
 import { TextField } from "../../components/text-field";
-import { loadRemote, pushRemote } from "../../lib/git-sync";
+import { describeError, loadRemote, pushRemote } from "../../lib/git-sync";
 import { appPaths } from "../../lib/paths";
 import { useSession } from "../../lib/session";
 import { useSettings } from "../../lib/settings";
 import {
   addTrusted,
   firstSeenOf,
+  removeTrusted,
   trustedFingerprints,
 } from "../../lib/trusted-keys";
 import {
@@ -43,7 +44,7 @@ type Phase =
   | { name: "passphrase"; error?: string }
   | { name: "working"; done: number; total: number }
   | { name: "done"; count: number; failed: number; pushed: boolean | null }
-  | { name: "failed"; kind: string };
+  | { name: "failed"; kind: string; message?: string };
 
 function errorKind(error: unknown): string {
   if (FfiError.instanceOf(error)) return error.inner.kind;
@@ -88,6 +89,8 @@ export function NewKeyScreen() {
   const [path, setPath] = useState<string | undefined>();
   const abort = useRef<AbortController | null>(null);
   const started = useRef(false);
+  // Trust added by this screen, remembered across a passphrase retry.
+  const addedTrust = useRef(false);
 
   useEffect(() => {
     if (!recipient) router.back();
@@ -118,6 +121,9 @@ export function NewKeyScreen() {
       if (!key || !fingerprint) {
         setPhase({ name: "failed", kind: key ? "not-found" : "no-key" });
         return;
+      }
+      if (!trustedFingerprints().includes(fingerprint)) {
+        addedTrust.current = true;
       }
       addTrusted(fingerprint);
       let missing: string[];
@@ -170,7 +176,20 @@ export function NewKeyScreen() {
         } else if (errorKind(error) === "wrong-passphrase") {
           setPhase({ name: "passphrase", error: "Wrong passphrase" });
         } else {
-          setPhase({ name: "failed", kind: errorKind(error) });
+          const kind = errorKind(error);
+          let message: string | undefined;
+          if (kind === "key-expired") {
+            message = describeError(error);
+            // Ask about this key again later, and keep it from blocking other saves.
+            if (addedTrust.current) {
+              try {
+                removeTrusted(fingerprint);
+              } catch {
+                // The key stays trusted; the failure screen still shows.
+              }
+            }
+          }
+          setPhase({ name: "failed", kind, message });
         }
       } finally {
         abort.current = null;
@@ -290,8 +309,8 @@ export function NewKeyScreen() {
           <Result
             state="failed"
             title="Could not add the key"
-            text={phase.kind}
-            monoText
+            text={phase.message ?? phase.kind}
+            monoText={!phase.message}
           />
         </Body>
       </PageFrame>

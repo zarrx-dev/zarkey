@@ -727,6 +727,9 @@ impl Store {
     ///
     /// `progress(done, total)` is called once before the first entry and after each entry.
     /// An entry that fails is left untouched and listed in the report; the rest continue.
+    ///
+    /// An expired recipient key is different: if any entry has one, nothing is written,
+    /// `progress` is not called and the result is `key-expired`.
     pub fn reencrypt_all(
         &self,
         keyring: &Keyring,
@@ -739,7 +742,8 @@ impl Store {
     }
 
     /// Like `reencrypt_all`, for only the given entries (store-relative paths without `.gpg`).
-    /// An entry that does not exist is listed as failed.
+    /// An entry that does not exist is listed as failed. An expired recipient key of any of
+    /// these entries stops the whole run before anything is written (`key-expired`).
     pub fn reencrypt_entries(
         &self,
         keyring: &Keyring,
@@ -750,6 +754,25 @@ impl Store {
     ) -> Result<ReencryptReport> {
         let secret = keyring.secret_key().ok_or(Error::NoSecretKey)?;
         keys::check_passphrase(secret, passphrase)?;
+        // Look for expired recipients before writing anything. Removing a device narrows
+        // `.gpg-id` and then calls this: if entries failed one by one, the removed device
+        // could still read them all.
+        let mut checked: Vec<&SignedPublicKey> = Vec::new();
+        for entry in entries {
+            // Other errors are left for the loop below, which reports them entry by entry.
+            let Ok(recipients) = self.recipient_keys(entry, keyring, trusted) else {
+                continue;
+            };
+            for key in recipients {
+                if checked.iter().any(|k| std::ptr::eq(*k, key)) {
+                    continue;
+                }
+                checked.push(key);
+                if let Err(e @ Error::KeyExpired(_)) = crypto::check_can_encrypt(key) {
+                    return Err(e);
+                }
+            }
+        }
         let total = entries.len();
         let mut report = ReencryptReport {
             total,
@@ -838,6 +861,9 @@ impl Store {
     /// the recipients whose key is in that set get the entry, plus the keyring's own secret key
     /// if it is a recipient. Others are skipped without an error. If no recipient is left it
     /// fails with `no-trusted-recipients` and writes nothing. `None` means no filtering.
+    ///
+    /// Expired subkeys are passed over. A recipient with no usable key left because of expiry
+    /// fails with `key-expired` and nothing is written.
     pub fn write(
         &self,
         entry: &str,
