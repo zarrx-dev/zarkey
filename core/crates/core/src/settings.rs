@@ -98,6 +98,8 @@ pub struct Settings {
     pub vault_list_style: VaultListStyle,
     /// Autofill offers to save a login typed into another app. Read by the autofill service.
     pub offer_save_logins: bool,
+    /// Copy the one-time code after a password fill on a screen without a code field.
+    pub copy_code_after_fill: bool,
     pub generator: GeneratorSettings,
 }
 
@@ -115,6 +117,7 @@ impl Default for Settings {
             site_icons: true,
             vault_list_style: VaultListStyle::Flat,
             offer_save_logins: true,
+            copy_code_after_fill: false,
             generator: GeneratorSettings::default(),
         }
     }
@@ -155,6 +158,11 @@ impl Settings {
         take(&root, "site_icons", &mut settings.site_icons);
         take(&root, "vault_list_style", &mut settings.vault_list_style);
         take(&root, "offer_save_logins", &mut settings.offer_save_logins);
+        take(
+            &root,
+            "copy_code_after_fill",
+            &mut settings.copy_code_after_fill,
+        );
 
         if let Some(generator) = object(&root, "generator") {
             let g = &mut settings.generator;
@@ -284,6 +292,24 @@ mod tests {
         assert!(Settings::default().offer_save_logins);
         let old = Settings::from_json(r#"{ "theme": "dark" }"#);
         assert!(old.offer_save_logins);
+    }
+
+    #[test]
+    fn copy_code_after_fill_round_trips_and_defaults_to_off_when_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let s = Settings {
+            copy_code_after_fill: true,
+            ..Settings::default()
+        };
+        s.save(&path).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.contains("\"copy_code_after_fill\": true"), "{text}");
+        assert_eq!(Settings::load(&path).unwrap(), s);
+
+        assert!(!Settings::default().copy_code_after_fill);
+        let old = Settings::from_json(r#"{ "theme": "dark" }"#);
+        assert!(!old.copy_code_after_fill);
     }
 
     #[test]

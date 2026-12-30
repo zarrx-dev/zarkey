@@ -1,10 +1,12 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../../components/button";
-import { Dialog } from "../../components/dialog";
 import { Screen } from "../../components/screen";
 import { TopBar } from "../../components/top-bar";
+import { showsRememberTick } from "../../lib/remember-tick-logic";
 import { type UnlockResult, useSession } from "../../lib/session";
+import { unlockTexts } from "../../lib/unlock-method-logic";
+import { useUnlockMethod } from "../../lib/use-unlock-method";
 import { gap } from "../../theme";
 import { PassphrasePrompt } from "./passphrase-prompt";
 
@@ -13,15 +15,17 @@ type UnlockGateProps = {
   onBack?: () => void;
   /** Shown while the fingerprint is being asked; a blank screen by default. */
   waiting?: ReactNode;
+  /** False where the screen remembers the passphrase itself after unlocking. */
+  canRemember?: boolean;
   /** Replaces the full-screen passphrase step (the autofill sheet). */
   renderPrompt?: (props: {
-    onSubmit: (passphrase: string) => Promise<UnlockResult>;
+    onSubmit: (passphrase: string, remember: boolean) => Promise<UnlockResult>;
     onBack?: () => void;
+    canRemember: boolean;
+    /** The tick box text: fingerprint or screen lock. */
+    rememberLabel: string;
   }) => ReactNode;
 };
-
-// Asked once per app run; declining is remembered until the app restarts.
-let rememberDeclined = false;
 
 /**
  * Shows children while unlocked. Otherwise tries the fingerprint when the passphrase is
@@ -31,11 +35,13 @@ export function UnlockGate({
   children,
   onBack,
   waiting,
+  canRemember = true,
   renderPrompt,
 }: UnlockGateProps) {
   const session = useSession();
+  const method = useUnlockMethod();
+  const texts = unlockTexts(method);
   const [checking, setChecking] = useState(true);
-  const [offer, setOffer] = useState(false);
   const [holding, setHolding] = useState(false);
   const tried = useRef(false);
   const wasUnlocked = useRef(false);
@@ -94,80 +100,32 @@ export function UnlockGate({
 
   // The hold ends when the session locks again.
   useEffect(() => {
-    if (!session.unlocked) {
-      setHolding(false);
-      setOffer(false);
-    }
+    if (!session.unlocked) setHolding(false);
   }, [session.unlocked]);
 
-  const submit = async (passphrase: string): Promise<UnlockResult> => {
-    const wasRequired = session.passphraseRequired;
-    const willOffer = !wasRequired && !session.remembered && !rememberDeclined;
+  const submit = async (
+    passphrase: string,
+    remember: boolean,
+  ): Promise<UnlockResult> => {
+    // Ticked, or the period ended: remember it behind the fingerprint.
+    const willRemember =
+      method !== "none" && (session.passphraseRequired || remember);
     // Children wait until the remember step is done.
-    if (wasRequired || willOffer) setHolding(true);
+    if (willRemember) setHolding(true);
     const result = await session.unlockWithPassphrase(passphrase);
     if (result !== "ok") {
       setHolding(false);
-    } else if (wasRequired) {
-      // The period ended: remember it again behind the fingerprint.
+    } else if (willRemember) {
+      // A cancelled or failed fingerprint leaves it unlocked and carries on.
       void session.rememberPassphrase().finally(() => setHolding(false));
-    } else if (willOffer) {
-      setOffer(true);
     }
     return result;
   };
 
-  const dialog = (
-    <Dialog
-      visible={offer}
-      onClose={() => {
-        rememberDeclined = true;
-        setOffer(false);
-        setHolding(false);
-      }}
-      title="Remember with fingerprint?"
-      actions={
-        <>
-          <Button
-            variant="text"
-            label="Not now"
-            onPress={() => {
-              rememberDeclined = true;
-              setOffer(false);
-              setHolding(false);
-            }}
-          />
-          <Button
-            variant="text"
-            label="Remember"
-            onPress={() => {
-              setOffer(false);
-              void session
-                .rememberPassphrase()
-                .finally(() => setHolding(false));
-            }}
-          />
-        </>
-      }
-    />
-  );
-
   if (session.unlocked && holding) {
-    return (
-      <>
-        {waiting ?? <Screen>{null}</Screen>}
-        {dialog}
-      </>
-    );
+    return waiting ?? <Screen>{null}</Screen>;
   }
-  if (session.unlocked) {
-    return (
-      <>
-        {children}
-        {dialog}
-      </>
-    );
-  }
+  if (session.unlocked) return children;
   // Closing after such a lock: show nothing while the screen goes away.
   if (closing) return waiting ?? <Screen>{null}</Screen>;
   if (checking) return waiting ?? <Screen>{null}</Screen>;
@@ -179,8 +137,8 @@ export function UnlockGate({
         <View style={styles.retry}>
           <Button
             variant="filled"
-            icon="finger"
-            label="Unlock with fingerprint"
+            icon={texts.icon}
+            label={texts.unlock}
             large
             full
             onPress={() => {
@@ -194,16 +152,19 @@ export function UnlockGate({
       </Screen>
     );
   }
-  return (
-    <>
-      {renderPrompt ? (
-        renderPrompt({ onSubmit: submit, onBack })
-      ) : (
-        <PassphrasePrompt onSubmit={submit} onBack={onBack} />
-      )}
-      {dialog}
-    </>
-  );
+  const tick = showsRememberTick({
+    method,
+    allowed: canRemember,
+    remembered: session.remembered,
+    passphraseRequired: session.passphraseRequired,
+  });
+  const prompt = {
+    onSubmit: submit,
+    onBack,
+    canRemember: tick,
+    rememberLabel: texts.remember,
+  };
+  return renderPrompt ? renderPrompt(prompt) : <PassphrasePrompt {...prompt} />;
 }
 
 const styles = StyleSheet.create({

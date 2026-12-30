@@ -12,7 +12,7 @@ import { VaultSearch } from "../features/vault/vault-list";
 import { withAppLine } from "../lib/autofill-index";
 import { useVault } from "../lib/vault";
 import { AutofillSheet } from "./autofill-sheet";
-import { copyCodeIfNoField, fillSummary, fillValues } from "./fill-values";
+import { copyCodeAfterFill, fillSummary, fillValues } from "./fill-values";
 import { PassphraseSheet } from "./passphrase-sheet";
 
 /**
@@ -49,7 +49,7 @@ function FillPicked({
           // Remembering failed; the login is still filled.
         }
       }
-      await copyCodeIfNoField(entry, request);
+      await copyCodeAfterFill(entry, request);
       finishAutofill(fillValues(path, entry), fillSummary(path, entry));
     };
     run().catch(() => cancelAutofill());

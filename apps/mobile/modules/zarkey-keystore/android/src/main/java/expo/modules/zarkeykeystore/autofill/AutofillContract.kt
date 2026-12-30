@@ -27,6 +27,9 @@ internal object AutofillContract {
   /** Boolean: the screen being filled has a one-time-code field of its own. */
   const val EXTRA_CODE_FIELD = PREFIX + "CODE_FIELD"
 
+  /** Boolean, in [MODE_OTP]: the fields are one box per digit. */
+  const val EXTRA_SPLIT_CODE = PREFIX + "SPLIT_CODE"
+
   /** Store path of the entry to fill, in fill mode. */
   const val EXTRA_PATH = PREFIX + "PATH"
 

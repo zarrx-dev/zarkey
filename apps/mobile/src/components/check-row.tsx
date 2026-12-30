@@ -6,10 +6,12 @@ type CheckRowProps = {
   label: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
+  /** No background, one centred line: for a small choice under a field. */
+  plain?: boolean;
 };
 
 /** A checkbox with its sentence, in a tonal row. */
-export function CheckRow({ label, checked, onChange }: CheckRowProps) {
+export function CheckRow({ label, checked, onChange, plain }: CheckRowProps) {
   const { colors } = useTheme();
   const styles = useStyles(makeStyles);
   return (
@@ -19,9 +21,11 @@ export function CheckRow({ label, checked, onChange }: CheckRowProps) {
       accessibilityLabel={label}
       android_ripple={{ color: colors.ripple }}
       onPress={() => onChange(!checked)}
-      style={styles.row}
+      style={[styles.row, plain && styles.plain]}
     >
-      <View style={[styles.box, checked && styles.boxOn]}>
+      <View
+        style={[styles.box, plain && styles.boxPlain, checked && styles.boxOn]}
+      >
         {checked ? (
           <Icon
             name="check"
@@ -36,7 +40,7 @@ export function CheckRow({ label, checked, onChange }: CheckRowProps) {
   );
 }
 
-const makeStyles = ({ colors, radii }: Theme) =>
+const makeStyles = ({ colors, radii, touch }: Theme) =>
   StyleSheet.create({
     row: {
       flexDirection: "row",
@@ -48,6 +52,14 @@ const makeStyles = ({ colors, radii }: Theme) =>
       backgroundColor: colors.surfaceContainer,
       overflow: "hidden",
     },
+    plain: {
+      alignItems: "center",
+      minHeight: touch,
+      paddingVertical: 0,
+      paddingHorizontal: 4,
+      backgroundColor: colors.transparent,
+    },
+    boxPlain: { marginTop: 0 },
     box: {
       width: 22,
       height: 22,

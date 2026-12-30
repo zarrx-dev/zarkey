@@ -38,6 +38,11 @@ class ZarkeyAutofillService : AutofillService() {
   /** The official app IDs plus the ID this build runs under, so a custom app ID is excluded too. */
   private val ownPackages: Set<String> get() = EntryMatcher.OWN_PACKAGES + this.packageName
 
+  override fun onCreate() {
+    super.onCreate()
+    RecentFillStore.shared.attach(File(noBackupFilesDir, RecentFillStore.NAME))
+  }
+
   override fun onFillRequest(request: FillRequest, cancellationSignal: CancellationSignal, callback: FillCallback) {
     val response = try {
       buildResponse(request)
@@ -58,21 +63,40 @@ class ZarkeyAutofillService : AutofillService() {
   }
 
   private fun buildResponse(request: FillRequest): FillResponse? {
-    val screen = request.fillContexts.lastOrNull()?.structure ?: return null
+    val inline = inlineRequest(request)
+    val screen = request.fillContexts.lastOrNull()?.structure
+    if (screen == null) {
+      logFill(inline?.second, reason = "no-structure")
+      return null
+    }
     val read = StructureReader.read(screen)
     val packageName = read.packageName
-    if (packageName != null && packageName in ownPackages) return null
+    if (packageName != null && packageName in ownPackages) {
+      logFill(inline?.second, reason = "own-package")
+      return null
+    }
     val form = FieldParser.parse(read.roots)
     val loginFields = form.fields.filter { it.kind == FieldKind.USERNAME || it.kind == FieldKind.PASSWORD }
     val codeFields = form.fields.filter { it.kind == FieldKind.ONE_TIME_CODE }
     // The signing certificate decides whether a reported web domain can be believed at all.
     val certificate = packageName?.let { AppCertificates.sha256(this, it) }
     val domain = TrustedBrowsers.trustedDomain(form.webDomain, packageName, certificate)
+    val storeFiles by lazy { StoreFiles.list(File(filesDir, AutofillContract.STORE_FOLDER)) }
+    // The entry just filled here, when it has a code and the screen may ask for one.
+    val recent = if (codeFields.isNotEmpty() || form.possibleCodeToken != null) {
+      OtpFollowUp.entryFor(RecentFillStore.shared.get(RecentFillStore.key(packageName, domain)), storeFiles)
+    } else {
+      null
+    }
+    val codeTokens = OtpFollowUp.codeTokens(form, recent)
     // Nothing to fill, or nothing to say which app or site this is.
-    if ((loginFields.isEmpty() && codeFields.isEmpty()) || (domain == null && packageName == null)) return null
+    if ((loginFields.isEmpty() && codeTokens.isEmpty()) || (domain == null && packageName == null)) {
+      val reason = if (loginFields.isEmpty() && codeTokens.isEmpty()) "no-fields" else "no-app-or-site"
+      val open = reason == "no-fields" && staysOpen(form)
+      logFill(inline?.second, form, packageName, domain, reason = reason, open = open)
+      return if (open) emptyAnswer() else null
+    }
 
-    val storeFiles = StoreFiles.list(File(filesDir, AutofillContract.STORE_FOLDER))
-    val inline = inlineRequest(request)
     val response = FillResponse.Builder()
     var datasets = 0
 
@@ -121,25 +145,77 @@ class ZarkeyAutofillService : AutofillService() {
       saveInfo(form, read, domain, packageName)?.let { response.setSaveInfo(it) }
     }
 
-    // One-time code: the entry just filled here, when it has a code and the screen asks for one.
-    if (codeFields.isNotEmpty()) {
-      val recent = OtpFollowUp.entryFor(RecentFillStore.shared.get(RecentFillStore.key(packageName, domain)), storeFiles)
+    // One-time code, for the entry just filled here.
+    if (recent != null) {
       val codeIds = ArrayList<AutofillId>()
       val codeKinds = ArrayList<String>()
-      for (field in codeFields) {
-        val id = read.ids.getOrNull(field.token) ?: continue
+      for (token in codeTokens) {
+        val id = read.ids.getOrNull(token) ?: continue
         codeIds.add(id)
-        codeKinds.add(field.kind.name)
+        codeKinds.add(FieldKind.ONE_TIME_CODE.name)
       }
-      if (recent != null && codeIds.isNotEmpty() && (inline == null || datasets < inline.second)) {
+      if (codeIds.isNotEmpty() && (inline == null || datasets < inline.second)) {
         val label = if (domain == null && packageName != null) AppIcons.label(this, packageName) else null
         val subtitle = OtpFollowUp.subtitle(recent.path, domain, label)
-        val sender = authentication(AutofillContract.MODE_OTP, recent.path, codeIds, codeKinds, packageName, domain, true)
+        val sender = authentication(AutofillContract.MODE_OTP, recent.path, codeIds, codeKinds, packageName, domain, true) {
+          it.putExtra(AutofillContract.EXTRA_SPLIT_CODE, form.splitCode)
+        }
         response.addDataset(dataset(codeIds, sender, OTP_TITLE, subtitle, FillIcon.CLOCK, inline?.first, datasets++))
       }
     }
 
-    return if (datasets == 0) null else response.build()
+    val open = datasets == 0 && staysOpen(form)
+    logFill(inline?.second, form, packageName, domain, datasets, if (datasets == 0) "no-datasets" else null, open)
+    if (datasets > 0) return response.build()
+    return if (open) emptyAnswer() else null
+  }
+
+  /** [SaveInfo.FLAG_DELAY_SAVE] is from Android 10 on. */
+  private fun staysOpen(form: ParsedForm): Boolean =
+    form.keepsAsking && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+
+  /**
+   * Nothing to show, without ending the session. A page that swaps its content keeps the ids of
+   * its boxes, and after a null answer Android ignores focus on an id it has seen, so the
+   * password box that follows a security check would never be asked about. Android 14 treats an
+   * answer with nothing in it as none, client state or not; the flag, which says the sign-in goes
+   * on on a later screen, makes it count. No ids, so every box stays free to be asked about.
+   */
+  private fun emptyAnswer(): FillResponse {
+    val goesOn = SaveInfo.Builder(SaveInfo.SAVE_DATA_TYPE_GENERIC)
+      .setFlags(SaveInfo.FLAG_DELAY_SAVE)
+      .build()
+    return FillResponse.Builder().setSaveInfo(goesOn).build()
+  }
+
+  /**
+   * The one log line of a fill request: counts, kinds and yes or no only. `form` is null when the
+   * screen was not parsed, `inlineMax` when the keyboard takes no inline suggestions, and
+   * `reason` says why nothing is returned.
+   */
+  private fun logFill(
+    inlineMax: Int?,
+    form: ParsedForm? = null,
+    packageName: String? = null,
+    domain: String? = null,
+    datasets: Int = 0,
+    reason: String? = null,
+    open: Boolean = false,
+  ) {
+    val inputs = form?.let { it.fields.size + it.unclassifiedInputs } ?: 0
+    val kinds = form?.fields?.joinToString(",") { it.kind.name }.orEmpty()
+    val recentCode = form != null && RecentFillStore.shared.get(RecentFillStore.key(packageName, domain))?.hasCode == true
+    fun yesNo(value: Boolean) = if (value) "yes" else "no"
+    Log.i(
+      TAG,
+      "Fill: inputs=$inputs kinds=[$kinds] unclassified=${form?.unclassifiedInputs ?: 0} " +
+        "domain=${yesNo(domain != null)} recentCode=${yesNo(recentCode)} " +
+        "inline=${inlineMax?.let { "max $it" } ?: "no"} datasets=$datasets" +
+        (if (form?.splitCode == true) " split=yes" else "") +
+        (if (form?.possibleCodeToken != null) " possible=yes" else "") +
+        reason?.let { " none=$it" }.orEmpty() +
+        (if (open) " open=yes" else ""),
+    )
   }
 
   /**

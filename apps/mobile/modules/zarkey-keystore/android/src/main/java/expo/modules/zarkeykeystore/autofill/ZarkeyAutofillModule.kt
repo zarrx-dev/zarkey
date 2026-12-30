@@ -31,6 +31,9 @@ class ZarkeyAutofillModule : Module() {
   private val indexFile: IndexFile
     get() = IndexFile(File(context.filesDir, IndexFile.NAME))
 
+  private val recentFills: RecentFillStore
+    get() = RecentFillStore.shared.also { it.attach(File(context.noBackupFilesDir, RecentFillStore.NAME)) }
+
   private val activity: Activity?
     get() = AutofillActivity.current
 
@@ -60,14 +63,16 @@ class ZarkeyAutofillModule : Module() {
         packageName != null -> AppIcons.label(context, packageName) ?: packageName
         else -> ""
       }
+      val kinds = intent.getStringArrayListExtra(AutofillContract.EXTRA_KINDS) ?: arrayListOf<String>()
       mapOf(
         "mode" to mode,
         "path" to intent.getStringExtra(AutofillContract.EXTRA_PATH),
         "packageName" to packageName,
         "webDomain" to domain,
         "label" to label,
-        "kinds" to (intent.getStringArrayListExtra(AutofillContract.EXTRA_KINDS) ?: arrayListOf<String>()),
+        "kinds" to kinds,
         "hasCodeField" to intent.getBooleanExtra(AutofillContract.EXTRA_CODE_FIELD, false),
+        "hasPasswordField" to (FieldKind.PASSWORD.name in kinds),
         // Generate mode only: where the new entry goes and the username already typed.
         "targetPath" to intent.getStringExtra(AutofillContract.EXTRA_TARGET_PATH),
         "targetUrl" to intent.getStringExtra(AutofillContract.EXTRA_TARGET_URL),
@@ -146,8 +151,14 @@ class ZarkeyAutofillModule : Module() {
       }
       val dataset = Dataset.Builder()
       var filled = 0
+      // A split code's request holds only its boxes, in order.
+      val boxes = if (intent.getBooleanExtra(AutofillContract.EXTRA_SPLIT_CODE, false)) {
+        OtpFollowUp.boxValues(values[FieldKind.ONE_TIME_CODE.name].orEmpty(), ids.size)
+      } else {
+        null
+      }
       ids.forEachIndexed { i, id ->
-        val value = values[kinds[i]]
+        val value = if (boxes != null) boxes[i] else values[kinds[i]]
         if (!value.isNullOrEmpty()) {
           dataset.setValue(id, AutofillValue.forText(value))
           filled++
@@ -163,6 +174,12 @@ class ZarkeyAutofillModule : Module() {
         )
         host.finish()
       }
+    }
+
+    // The store is being removed: what was filled from it is forgotten, on disk too.
+    Function("forgetRecentFills") {
+      recentFills.clear()
+      Unit
     }
 
     // Ends the activity without filling.
@@ -314,7 +331,7 @@ class ZarkeyAutofillModule : Module() {
 
   private fun autofillManager(): AutofillManager? = context.getSystemService(AutofillManager::class.java)
 
-  /** Keeps what the next screen and the save step need to know about this fill, in memory. */
+  /** Keeps what the next screen and the save step need to know about this fill, for a few minutes. */
   private fun rememberFill(intent: Intent, values: Map<String, String?>, path: String?, hasCode: Boolean) {
     // A code fill changes nothing about which entry was filled.
     if (intent.getStringExtra(AutofillContract.EXTRA_MODE) == AutofillContract.MODE_OTP || path == null) return
@@ -322,7 +339,7 @@ class ZarkeyAutofillModule : Module() {
       intent.getStringExtra(AutofillContract.EXTRA_PACKAGE),
       intent.getStringExtra(AutofillContract.EXTRA_DOMAIN),
     )
-    RecentFillStore.shared.remember(key, path, hasCode, FillDigest.of(values["USERNAME"], values["PASSWORD"]))
+    recentFills.remember(key, path, hasCode, FillDigest.of(values["USERNAME"], values["PASSWORD"]))
   }
 
   /** First fill of an app remembered on another device: record the certificate now seen. */

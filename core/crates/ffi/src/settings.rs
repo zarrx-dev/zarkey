@@ -65,6 +65,7 @@ pub struct Settings {
     pub site_icons: bool,
     pub vault_list_style: VaultListStyle,
     pub offer_save_logins: bool,
+    pub copy_code_after_fill: bool,
     pub generator: GeneratorSettings,
 }
 
@@ -99,6 +100,7 @@ impl From<core::Settings> for Settings {
                 core::VaultListStyle::Folders => VaultListStyle::Folders,
             },
             offer_save_logins: s.offer_save_logins,
+            copy_code_after_fill: s.copy_code_after_fill,
             generator: GeneratorSettings {
                 mode: match s.generator.mode {
                     core::GeneratorMode::Chars => GeneratorMode::Chars,
@@ -142,6 +144,7 @@ impl From<Settings> for core::Settings {
                 VaultListStyle::Folders => core::VaultListStyle::Folders,
             },
             offer_save_logins: s.offer_save_logins,
+            copy_code_after_fill: s.copy_code_after_fill,
             generator: core::GeneratorSettings {
                 mode: match s.generator.mode {
                     GeneratorMode::Chars => core::GeneratorMode::Chars,

@@ -12,7 +12,7 @@ import { directoryExists, fileExists } from "../lib/files";
 import { appPaths } from "../lib/paths";
 import { useVault } from "../lib/vault";
 import {
-  copyCodeIfNoField,
+  copyCodeAfterFill,
   currentCode,
   fillSummary,
   fillValues,
@@ -53,7 +53,7 @@ function FillEntry({ request }: { request: AutofillRequest }) {
         return;
       }
       // Copied before the activity closes, while the app is still in front.
-      await copyCodeIfNoField(entry, request);
+      await copyCodeAfterFill(entry, request);
       finishAutofill(fillValues(path, entry), fillSummary(path, entry));
     };
     run().catch(() => cancelAutofill());
