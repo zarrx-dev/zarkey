@@ -22,6 +22,8 @@ export type AutofillRequest = {
   kinds: string[];
   /** The screen being filled has a one-time-code field of its own. */
   hasCodeField: boolean;
+  /** A password field is among the fields to fill. */
+  hasPasswordField: boolean;
   /** Generate mode: where the new entry goes (site or app name), its url and its app package. */
   targetPath: string | null;
   targetUrl: string | null;
@@ -117,6 +119,7 @@ type ZarkeyAutofillNative = {
     hasCode: boolean,
   ): void;
   cancelAutofill(): void;
+  forgetRecentFills(): void;
   openSaveForm(error: string): void;
   rememberGeneratedPassword(
     path: string,
@@ -189,6 +192,15 @@ export function finishAutofill(
     summary.path,
     summary.hasCode,
   );
+}
+
+/** Forgets which entries were just filled, when the store they came from is removed. */
+export function forgetRecentFills(): void {
+  try {
+    autofillNative()?.forgetRecentFills();
+  } catch {
+    // The records expire on their own within minutes.
+  }
 }
 
 /** Closes the autofill activity without filling. */

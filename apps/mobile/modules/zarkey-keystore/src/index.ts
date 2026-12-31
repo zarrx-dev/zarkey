@@ -3,13 +3,14 @@ import {
   type KeystoreErrorCode,
   nativeModule,
   type PromptOptions,
+  type UnlockMethod,
 } from "./native-module";
 
 export * from "./app-update";
 export * from "./autofill";
 export * from "./lock";
 
-export type { ClockStamp, KeystoreErrorCode, PromptOptions };
+export type { ClockStamp, KeystoreErrorCode, PromptOptions, UnlockMethod };
 
 const CODES: readonly KeystoreErrorCode[] = [
   "cancelled",
@@ -103,6 +104,11 @@ export function getClock(): ClockStamp {
 /** Clock readings taken when the secret was stored, or null when none were saved. */
 export function getRememberedAt(alias: string): ClockStamp | null {
   return nativeModule.getRememberedAt(alias);
+}
+
+/** Fingerprint, the screen lock or neither, as the phone is set up right now. Shows no prompt. */
+export function getUnlockMethod(): UnlockMethod {
+  return nativeModule.getUnlockMethod();
 }
 
 /**

@@ -12,6 +12,8 @@ import { Snackbar } from "../../components/snackbar";
 import { SwitchRow } from "../../components/switch-row";
 import { type OtherKey, removeOtherKey } from "../../lib/other-keys";
 import { useSession } from "../../lib/session";
+import { unlockTexts } from "../../lib/unlock-method-logic";
+import { useUnlockMethod } from "../../lib/use-unlock-method";
 import { UnlockGate } from "../vault/unlock-gate";
 import { groupFingerprint, shortDate, shortKeyId } from "./format";
 import { type KeysInfo, loadKeysInfo } from "./keys-data";
@@ -37,6 +39,8 @@ export function KeysScreen() {
   });
   const session = useSession();
   const remembered = session.remembered === true;
+  const method = useUnlockMethod();
+  const texts = unlockTexts(method);
   const [forgetOpen, setForgetOpen] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [openKey, setOpenKey] = useState<OtherKey | null>(null);
@@ -84,7 +88,7 @@ export function KeysScreen() {
     }
     setMessage(
       (await session.rememberPassphrase())
-        ? "Fingerprint unlock on"
+        ? "Turned on"
         : "Could not turn it on",
     );
   };
@@ -93,9 +97,7 @@ export function KeysScreen() {
     setUnlocking(false);
     void session
       .rememberPassphrase()
-      .then((ok) =>
-        setMessage(ok ? "Fingerprint unlock on" : "Could not turn it on"),
-      );
+      .then((ok) => setMessage(ok ? "Turned on" : "Could not turn it on"));
   };
 
   const sharePublicKey = () => {
@@ -127,7 +129,11 @@ export function KeysScreen() {
             onRequestClose={() => setUnlocking(false)}
           >
             {unlocking ? (
-              <UnlockGate onBack={() => setUnlocking(false)}>
+              // Turning it on remembers after the unlock: no tick box.
+              <UnlockGate
+                canRemember={false}
+                onBack={() => setUnlocking(false)}
+              >
                 <RunOnce onRun={rememberAfterUnlock} />
               </UnlockGate>
             ) : null}
@@ -254,15 +260,18 @@ export function KeysScreen() {
                 value={phone.createdAt ? shortDate(phone.createdAt) : "-"}
                 noChevron
               />
-              <SwitchRow
-                icon="finger"
-                title="Unlock with fingerprint"
-                value={remembered}
-                onValueChange={(on) => {
-                  if (on) void remember();
-                  else setForgetOpen(true);
-                }}
-              />
+              {/* Stays while remembered, so it can be turned off. */}
+              {method !== "none" || remembered ? (
+                <SwitchRow
+                  icon={texts.icon}
+                  title={texts.unlock}
+                  value={remembered}
+                  onValueChange={(on) => {
+                    if (on) void remember();
+                    else setForgetOpen(true);
+                  }}
+                />
+              ) : null}
               {session.keyProtected !== false ? (
                 <SettingRow
                   icon="shield"

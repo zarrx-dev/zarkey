@@ -68,7 +68,10 @@ internal object StructureReader {
       webScheme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) node.webScheme else null,
       acceptsText = id != null && node.autofillType == View.AUTOFILL_TYPE_TEXT,
       visible = node.visibility == View.VISIBLE,
+      focused = node.isFocused,
       children = children,
+      // -1 when the box has no limit.
+      maxLength = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) node.maxTextLength.takeIf { it > 0 } else null,
     )
   }
 }

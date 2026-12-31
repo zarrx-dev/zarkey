@@ -25,7 +25,7 @@ Zarkey has no accounts. If you email us, we use your address only to reply.
 
 ### On your phone
 
-The app keeps its data in its private storage: your phone key, a copy of your store, settings, paired browsers, site icons, your git credentials and the names of your last five opened entries (not encrypted). Turning off "Recently used" in Settings deletes those names and stops keeping them. The phone key is protected by its passphrase. If you turn on fingerprint unlock, the Android Keystore keeps the passphrase behind your fingerprint or screen lock. We never receive any of it.
+The app keeps its data in its private storage: your phone key, a copy of your store, settings, paired browsers, site icons, your git credentials and the names of your last five opened entries (not encrypted). Turning off "Recently used" in Settings deletes those names and stops keeping them. The phone key is protected by its passphrase. If you turn on fingerprint unlock, the Android Keystore keeps the passphrase behind your fingerprint or screen lock. After a login is filled, the app remembers the app or site and the name of that entry for five minutes, so it can offer the one-time code on the next step. It never keeps the password or the code there. An expired record is deleted the next time autofill starts. We never receive any of it.
 
 :::caution[No backup by us]
 Android backup is off for Zarkey. Your git repository and your key backup are the only copies.

@@ -5,6 +5,7 @@ import type {
   FillValues,
 } from "../../modules/zarkey-keystore";
 import { copySecret } from "../lib/clipboard";
+import { readSettings } from "../lib/files";
 import { usernameFromName } from "../lib/name-username";
 
 /**
@@ -36,14 +37,17 @@ export function fillSummary(path: string, entry: EntryView): FillSummary {
 }
 
 /**
- * After a password fill: when the entry has a code and the screen has no code field to put it in,
- * copy it (sensitive, cleared after the time in Security). Never throws.
+ * After a password fill, only with "Copy one-time code after filling" on: when the entry has a code
+ * and the screen has no code field to put it in, copy it (sensitive, cleared after the time in
+ * Security). Never throws.
  */
-export async function copyCodeIfNoField(
+export async function copyCodeAfterFill(
   entry: EntryView,
   request: AutofillRequest,
 ): Promise<void> {
+  if (!readSettings().copyCodeAfterFill) return;
   if (request.hasCodeField) return;
+  if (!request.hasPasswordField || !entry.password) return;
   const code = currentCode(entry);
   if (code === null) return;
   try {

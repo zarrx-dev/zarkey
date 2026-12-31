@@ -254,6 +254,12 @@ export function AutofillScreen() {
             value={settings.offerSaveLogins}
             onValueChange={(offerSaveLogins) => update({ offerSaveLogins })}
           />
+          <SwitchRow
+            icon="clock"
+            title="Copy one-time code after filling"
+            value={settings.copyCodeAfterFill}
+            onValueChange={(copyCodeAfterFill) => update({ copyCodeAfterFill })}
+          />
         </Group>
       </View>
       {enabled && browsers.length > 0 ? (

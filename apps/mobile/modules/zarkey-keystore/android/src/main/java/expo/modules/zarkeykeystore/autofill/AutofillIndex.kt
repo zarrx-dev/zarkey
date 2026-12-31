@@ -95,7 +95,7 @@ data class AutofillIndex(val apps: Map<String, IndexedApp> = emptyMap()) {
       }
     }
 
-    private fun quote(text: String): String {
+    internal fun quote(text: String): String {
       val out = StringBuilder("\"")
       for (c in text) {
         when {

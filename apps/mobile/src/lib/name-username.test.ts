@@ -5,6 +5,7 @@ import { isDefaultLoginName, usernameFromName } from "./name-username";
 
 vi.mock("@zarkey/native", () => ({ totpNow: vi.fn() }));
 vi.mock("./clipboard", () => ({ copySecret: vi.fn() }));
+vi.mock("./files", () => ({ readSettings: vi.fn() }));
 
 const entry = { password: "pw", fields: [], notes: [], raw: "" };
 
