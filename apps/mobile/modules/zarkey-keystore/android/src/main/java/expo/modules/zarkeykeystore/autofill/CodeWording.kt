@@ -11,8 +11,12 @@ internal object CodeWording {
   private val SEPARATORS = Regex("[^a-z0-9]+")
 
   private val PASSWORD = "(${FieldParser.PASSWORD_WORDS.joinToString("|")})"
+  // The repeat is bounded: an unlimited repeat of a group overflows the stack on a long text.
   private val PASSWORD_ALTERNATIVE =
-    Regex("\\b$PASSWORD or\\b|\\bor (your |a |an |the |login |account )*$PASSWORD\\b")
+    Regex("\\b$PASSWORD or\\b|\\bor (your |a |an |the |login |account ){0,3}$PASSWORD\\b")
+
+  // A web page controls these texts, and the wording of a box is at its start.
+  private const val MAX_TEXT_LENGTH = 200
 
   // What follows the thing to type when a code is only the reason for typing it.
   private val CODE_TO_COME = Regex(
@@ -30,7 +34,8 @@ internal object CodeWording {
    * then sent to, null when neither is clear.
    */
   fun asks(text: String): FieldKind? {
-    val words = text.lowercase()
+    val words = text.take(MAX_TEXT_LENGTH)
+      .lowercase()
       .replace(ONE_TIME_PASSWORD, " otp ")
       .replace(E_MAIL, "email")
       .replace("/", " or ")

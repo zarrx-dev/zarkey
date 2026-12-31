@@ -52,4 +52,13 @@ class CodeWordingTest {
   fun wordingsSayWhatIsToBeTyped() {
     wordings.forEach { (text, expected) -> assertEquals(text, expected, CodeWording.asks(text)) }
   }
+
+  @Test
+  fun aVeryLongTextIsReadOnlyAtItsStart() {
+    val filler = "a ".repeat(100_000)
+    assertEquals(unclear, CodeWording.asks("otp or " + filler + "to get otp"))
+    assertEquals(unclear, CodeWording.asks("or " + filler + "password"))
+    assertEquals(password, CodeWording.asks("Password or OTP " + filler))
+    assertEquals(unclear, CodeWording.asks(filler + "password or otp"))
+  }
 }
