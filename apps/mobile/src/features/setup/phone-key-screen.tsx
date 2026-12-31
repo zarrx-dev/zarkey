@@ -39,6 +39,8 @@ import { repairPhonePublicKey } from "../../lib/phone-public-key";
 import { useSession } from "../../lib/session";
 import { useSettings } from "../../lib/settings";
 import { addTrusted, ensureTrustedSeeded } from "../../lib/trusted-keys";
+import { unlockTexts } from "../../lib/unlock-method-logic";
+import { useUnlockMethod } from "../../lib/use-unlock-method";
 import { useVault } from "../../lib/vault";
 import { groupFingerprint } from "../settings/format";
 import { type PhoneKey, readPhoneKey } from "../settings/keys-data";
@@ -146,6 +148,9 @@ export function PhoneKeyScreen() {
 function PhoneKeyFlow() {
   const router = useRouter();
   const session = useSession();
+  // "none": no switch, no step for it, and nothing is remembered.
+  const method = useUnlockMethod();
+  const texts = unlockTexts(method);
   const params = useLocalSearchParams<{
     mode?: string;
     start?: string;
@@ -236,7 +241,7 @@ function PhoneKeyFlow() {
     setNoPassOpen(false);
   };
 
-  /** Saves the key, unlocks the session with its passphrase and offers the fingerprint. */
+  /** Saves the key, unlocks the session with its passphrase and remembers it when asked to. */
   const finishKey = async (
     secretKey: string,
     publicKey: string,
@@ -262,11 +267,11 @@ function PhoneKeyFlow() {
         // A stale copy only fails to unlock; the passphrase can still be typed.
       }
     }
-    if (remember) {
+    if (remember && method !== "none") {
       try {
         await session.rememberPassphrase();
       } catch {
-        // The passphrase still works; fingerprint unlock can be turned on later.
+        // The passphrase still works; it can be turned on later.
       }
     }
     setCreated({ fingerprint, publicKey });
@@ -441,8 +446,7 @@ function PhoneKeyFlow() {
         return;
       }
       const key = await importSecretKeyBytes(keyBytes, keyPass);
-      setChecked({ key, passphrase: keyPass });
-      go("fingerprint");
+      await afterKeyCheck({ key, passphrase: keyPass });
     } catch (error) {
       if (isWrongPassphrase(error)) setKeyPassError("Wrong passphrase");
       else if (isUnsupportedKeyProtection(error)) {
@@ -463,8 +467,7 @@ function PhoneKeyFlow() {
         keyBytes,
         withPassphrase ? newPass : undefined,
       );
-      setChecked({ key, passphrase: withPassphrase ? newPass : "" });
-      go("fingerprint");
+      await afterKeyCheck({ key, passphrase: withPassphrase ? newPass : "" });
     } catch (error) {
       setFailure(describeError(error));
     } finally {
@@ -472,12 +475,11 @@ function PhoneKeyFlow() {
     }
   };
 
-  const importKey = async () => {
-    if (!checked) return;
+  const importKey = async (next: CheckedKey) => {
     setImporting(true);
     setViewState("working");
     try {
-      const { key, passphrase } = checked;
+      const { key, passphrase } = next;
       await finishKey(
         key.secretKey,
         key.publicKey,
@@ -487,20 +489,33 @@ function PhoneKeyFlow() {
       clearSecrets();
     } catch (error) {
       setFailure(describeError(error));
-      setViewState("fingerprint");
+      // Back to the step the import was started from.
+      if (method !== "none") setViewState("fingerprint");
+      else setViewState(keyIsProtected ? "key-pass" : "set-pass");
     }
   };
 
   /** Asks first when the checked key would take the place of a different phone key. */
-  const confirmImport = async () => {
-    if (!checked || checking) return;
+  const askThenImport = async (next: CheckedKey) => {
     setChecking(true);
     const ask =
       fileExists(appPaths.phoneSecretKey) &&
-      !(await isSavedSecretKey(checked.key.fingerprint));
+      !(await isSavedSecretKey(next.key.fingerprint));
     setChecking(false);
     if (ask) setReplaceFor("import");
-    else await importKey();
+    else await importKey(next);
+  };
+
+  /** The fingerprint or screen lock step follows; with neither it is skipped. */
+  const afterKeyCheck = async (next: CheckedKey) => {
+    setChecked(next);
+    if (method === "none") await askThenImport(next);
+    else go("fingerprint");
+  };
+
+  const confirmImport = async () => {
+    if (!checked || checking) return;
+    await askThenImport(checked);
   };
 
   /** One step back, clearing what the left step held; false when the screen should just go back. */
@@ -519,6 +534,7 @@ function PhoneKeyFlow() {
         setKeyPassError(undefined);
         setNewPass("");
         setConfirmPass("");
+        setChecked(null);
         go(wrappedBytes ? "backup" : "import");
         return true;
       case "fingerprint":
@@ -659,7 +675,7 @@ function PhoneKeyFlow() {
     const waiting = replaceFor;
     setReplaceFor(null);
     if (waiting === "create") void create();
-    else if (waiting === "import") void importKey();
+    else if (waiting === "import" && checked) void importKey(checked);
   };
 
   const dialog = (
@@ -1060,7 +1076,7 @@ function PhoneKeyFlow() {
     return (
       <SetupFrame
         key="fingerprint"
-        step={{ icon: "finger", title: "Unlock with fingerprint" }}
+        step={{ icon: texts.icon, title: texts.unlock }}
         onBack={() => void goBack()}
         actions={
           <Button
@@ -1075,14 +1091,17 @@ function PhoneKeyFlow() {
         overlay={dialog}
       >
         <FormStack flush>
-          <Group>
-            <SwitchRow
-              icon="finger"
-              title="Unlock with fingerprint"
-              value={remember}
-              onValueChange={setRemember}
-            />
-          </Group>
+          {/* "none" here only if the lock was removed while this step was open. */}
+          {method !== "none" ? (
+            <Group>
+              <SwitchRow
+                icon={texts.icon}
+                title={texts.unlock}
+                value={remember}
+                onValueChange={setRemember}
+              />
+            </Group>
+          ) : null}
         </FormStack>
       </SetupFrame>
     );
@@ -1148,14 +1167,16 @@ function PhoneKeyFlow() {
           onSubmitEditing={confirmCreate}
           error={mismatch ? "Passphrases do not match" : undefined}
         />
-        <Group>
-          <SwitchRow
-            icon="finger"
-            title="Unlock with fingerprint"
-            value={remember}
-            onValueChange={setRemember}
-          />
-        </Group>
+        {method !== "none" ? (
+          <Group>
+            <SwitchRow
+              icon={texts.icon}
+              title={texts.unlock}
+              value={remember}
+              onValueChange={setRemember}
+            />
+          </Group>
+        ) : null}
       </FormStack>
     </SetupFrame>
   );

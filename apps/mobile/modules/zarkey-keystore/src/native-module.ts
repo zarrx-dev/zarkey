@@ -13,6 +13,9 @@ export type ClockStamp = {
   bootCount: number;
 };
 
+/** What can open a remembered passphrase on this phone now. */
+export type UnlockMethod = "fingerprint" | "screen-lock" | "none";
+
 export type KeystoreErrorCode =
   | "cancelled"
   | "invalidated"
@@ -35,6 +38,7 @@ type ZarkeyKeystoreNative = {
   biometricsChanged(alias: string): Promise<boolean>;
   getClock(): ClockStamp;
   getRememberedAt(alias: string): ClockStamp | null;
+  getUnlockMethod(): UnlockMethod;
   setScreenSecure(secure: boolean): void;
   getAppIcon(packageName: string): Promise<string | null>;
   getAppLabel(packageName: string): Promise<string | null>;

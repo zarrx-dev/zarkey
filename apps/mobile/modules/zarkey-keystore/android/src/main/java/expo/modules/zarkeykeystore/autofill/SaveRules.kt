@@ -15,6 +15,12 @@ class SavedLogin(val username: String?, val password: String)
 
 /** Rules for the save step. Pure, so they run in JVM unit tests. */
 object SaveRules {
+  // What is typed there is the phone's own hotspot or Wi-Fi password, not a login.
+  private val NEVER_SAVED_PACKAGES = setOf("com.android.settings", "com.android.wifi.dialog")
+
+  /** Whether anything typed or generated in the app may become an entry. */
+  fun savesFrom(packageName: String?): Boolean = packageName !in NEVER_SAVED_PACKAGES
+
   /** A save is offered only for a form with a password field, and only while the setting is on. */
   fun offersSave(form: ParsedForm, settingOn: Boolean): Boolean =
     settingOn && form.tokens(FieldKind.PASSWORD).isNotEmpty()

@@ -12,14 +12,14 @@ import { directoryExists, fileExists } from "../lib/files";
 import { appPaths } from "../lib/paths";
 import { useVault } from "../lib/vault";
 import {
-  copyCodeIfNoField,
+  copyCodeAfterFill,
   currentCode,
   fillSummary,
   fillValues,
 } from "./fill-values";
 import { GenerateSheet } from "./generate-sheet";
 import { PassphraseSheet } from "./passphrase-sheet";
-import { saveLoginInBackground } from "./save-login";
+import { type SaveLoginFailure, saveLoginInBackground } from "./save-login";
 import { SearchPicker } from "./search-picker";
 import { updateGeneratedEntry } from "./update-generated";
 
@@ -53,13 +53,23 @@ function FillEntry({ request }: { request: AutofillRequest }) {
         return;
       }
       // Copied before the activity closes, while the app is still in front.
-      await copyCodeIfNoField(entry, request);
+      await copyCodeAfterFill(entry, request);
       finishAutofill(fillValues(path, entry), fillSummary(path, entry));
     };
     run().catch(() => cancelAutofill());
   }, [read, path, mode, request]);
 
   return <Clear />;
+}
+
+/** Closes after a background save, or opens the prefilled form with the reason it failed. */
+function closeOrOpenForm(saving: Promise<SaveLoginFailure | null>): void {
+  void saving
+    .then((failure) => {
+      if (failure === null) cancelAutofill();
+      else openSaveForm(failure);
+    })
+    .catch(() => cancelAutofill());
 }
 
 /**
@@ -100,11 +110,28 @@ function BackgroundSave({ request }: { request: AutofillRequest }) {
         cancelAutofill();
         return;
       }
-      void updateGeneratedEntry(
+      closeOrOpenForm(
+        updateGeneratedEntry(
+          {
+            kind: "updateGenerated",
+            recordId: generatedId,
+            currentPath: generatedPath,
+            path: savePath,
+            url: saveUrl,
+            appPackage: saveApp,
+            username: saveUsername,
+            password: savePassword,
+          },
+          save,
+          reload,
+        ),
+      );
+      return;
+    }
+    closeOrOpenForm(
+      saveLoginInBackground(
         {
-          kind: "updateGenerated",
-          recordId: generatedId,
-          currentPath: generatedPath,
+          kind: "save",
           path: savePath,
           url: saveUrl,
           appPackage: saveApp,
@@ -112,26 +139,8 @@ function BackgroundSave({ request }: { request: AutofillRequest }) {
           password: savePassword,
         },
         save,
-        reload,
-      ).finally(cancelAutofill);
-      return;
-    }
-    void saveLoginInBackground(
-      {
-        kind: "save",
-        path: savePath,
-        url: saveUrl,
-        appPackage: saveApp,
-        username: saveUsername,
-        password: savePassword,
-      },
-      save,
-    )
-      .then((failure) => {
-        if (failure === null) cancelAutofill();
-        else openSaveForm(failure);
-      })
-      .catch(() => cancelAutofill());
+      ),
+    );
   }, [request, save, reload]);
 
   return <Clear />;

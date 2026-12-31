@@ -88,6 +88,9 @@ class ZarkeyKeystoreModule : Module() {
     // Clock readings taken when the secret was stored; null when none were saved.
     Function("getRememberedAt") { alias: String -> vault.rememberedAt(alias) }
 
+    // What the prompt would accept now: "fingerprint", "screen-lock" or "none". No prompt.
+    Function("getUnlockMethod") { unlockMethod() }
+
     // File uri of an installed app's launcher icon as a PNG in the cache folder; null when the app
     // is not installed or not visible to this app. Local only, no network.
     AsyncFunction("getAppIcon") { packageName: String ->
@@ -165,6 +168,23 @@ class ZarkeyKeystoreModule : Module() {
     } else {
       Authenticators.BIOMETRIC_STRONG
     }
+
+  /**
+   * Follows [authenticators]: a strong biometric, else the screen lock where it is accepted.
+   * Any other answer about the biometric, temporary ones included, moves on to the screen lock.
+   */
+  private fun unlockMethod(): String = try {
+    val manager = appContext.reactContext?.let { BiometricManager.from(it) }
+    fun usable(authenticator: Int): Boolean =
+      manager?.canAuthenticate(authenticator) == BiometricManager.BIOMETRIC_SUCCESS
+    when {
+      usable(Authenticators.BIOMETRIC_STRONG) -> "fingerprint"
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && usable(Authenticators.DEVICE_CREDENTIAL) -> "screen-lock"
+      else -> "none"
+    }
+  } catch (e: Exception) {
+    "none"
+  }
 
   private fun checkCanAuthenticate(activity: FragmentActivity) {
     when (BiometricManager.from(activity).canAuthenticate(authenticators())) {

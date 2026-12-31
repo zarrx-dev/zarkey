@@ -2,6 +2,7 @@ import { listEntries } from "@zarkey/native";
 import {
   dropGeneratedPassword,
   indexRemember,
+  showToast,
   type UpdateGeneratedRequest,
 } from "../../modules/zarkey-keystore";
 import { encryptNamesEnabled } from "../lib/encrypt-names";
@@ -16,6 +17,7 @@ import {
   MAX_NAME_TRIES,
   numberedPath,
 } from "./generated-entry";
+import type { SaveLoginFailure } from "./save-login";
 
 type Save = ReturnType<typeof useVault>["save"];
 
@@ -28,17 +30,35 @@ type Save = ReturnType<typeof useVault>["save"];
  * name always stays and the username goes inside. An entry that could not be saved at generation
  * time is created now. No other entry is touched. It runs in the transparent autofill activity,
  * which closes afterwards, so the screen the user came from stays in front.
+ *
+ * Returns null when the caller only has to close. If the password is not in the vault and cannot be
+ * saved, the pending record is dropped and the reason is returned, so the caller opens the form.
+ * If it is already saved and only the username cannot be added, a toast says so and the record
+ * stays for the next save prompt.
  */
 export async function updateGeneratedEntry(
   request: UpdateGeneratedRequest,
   save: Save,
   reload: () => void,
-): Promise<void> {
+): Promise<SaveLoginFailure | null> {
+  // False until the store is listed: until then the password counts as not saved.
+  let exists = false;
+  const failed = (failure: SaveLoginFailure): SaveLoginFailure | null => {
+    // The form would make a second login for an account that already has this password.
+    if (exists) {
+      if (request.username?.trim()) showToast("Could not add the username");
+      return null;
+    }
+    // The form saves the login, so a later save prompt must not create it again.
+    dropGeneratedPassword(request.recordId);
+    return failure;
+  };
+
   try {
     reload();
     const encrypt = encryptNamesEnabled();
     const stored = listEntries(appPaths.store);
-    const exists = stored.includes(request.currentPath);
+    exists = stored.includes(request.currentPath);
     // The setting may have changed since the entry was named, so its own name counts too.
     const keepName =
       encrypt ||
@@ -70,7 +90,7 @@ export async function updateGeneratedEntry(
         });
         if (renamed.ok) path = renamed.path;
         else if (renamed.reason !== "exists" && renamed.reason !== "recipients")
-          return;
+          return failed("failed");
       }
       // With the name kept and no username there is nothing to add inside.
       if (keepName && !request.username?.trim()) path = request.currentPath;
@@ -81,7 +101,7 @@ export async function updateGeneratedEntry(
           request.currentPath,
           { publicKeyOnly: true },
         );
-        if (!kept.ok) return;
+        if (!kept.ok) return failed("failed");
         path = kept.path;
       }
     } else {
@@ -97,11 +117,11 @@ export async function updateGeneratedEntry(
           : numberedPath(base, attempt);
         const result = await save(entry, next, null);
         if (result.ok) path = result.path;
-        else if (result.reason !== "exists") return;
+        else if (result.reason !== "exists") return failed("failed");
         else taken.push(next);
       }
     }
-    if (path === null) return;
+    if (path === null) return failed("exists");
 
     if (request.appPackage) {
       try {
@@ -111,7 +131,8 @@ export async function updateGeneratedEntry(
       }
     }
     dropGeneratedPassword(request.recordId);
+    return null;
   } catch {
-    // The record stays for its 30 minutes; nothing else was changed.
+    return failed("failed");
   }
 }

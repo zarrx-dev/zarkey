@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+## 0.3.1 - 2026-12-31
+
+### Changed
+
+- **mobile**: One-time codes are no longer copied after a login is filled. Turn on "Copy one-time code after filling" in Settings, Autofill to have them copied.
+- **mobile**: The "Remember with fingerprint?" question is gone. A tick box where the passphrase is typed replaces it.
+
+### Fixed
+
+- **mobile**: When a password made while signing up cannot be saved, for example because a GPG key has expired, Zarkey now opens the entry form with it instead of closing without a message.
+- **mobile**: A one-time code is never copied when only the username or email was filled.
+- **mobile**: After a login is filled, the one-time code is also offered on pages with one box per digit and on plain code boxes.
+- **mobile**: The one-time code is still offered at the next step when the phone closed Zarkey in the background after the password was filled.
+- **mobile**: On sign-ins with a security check between the email and the password, as on AWS, the password box gets its suggestion.
+- **mobile**: Phones without a fingerprint now see "screen lock" where that is what they use, and the option is hidden where neither can be used.
+- **mobile**: On pages that contain parts of other sites, autofill now matches each part to its own site.
+- **mobile**: Boxes that ask for a password or a code, such as "Password or OTP", get the login suggestion, and the code too when the login has one. A box that asks for an email or mobile number to send a code to is a login box.
+- **mobile**: Zarkey no longer offers to save the hotspot or Wi-Fi password typed in the phone's settings.
+
 ## 0.3.0 - 2026-12-30
 
 ### Changed

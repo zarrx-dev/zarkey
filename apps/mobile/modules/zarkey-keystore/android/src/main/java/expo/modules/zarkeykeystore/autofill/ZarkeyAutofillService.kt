@@ -25,7 +25,6 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.regex.Matcher
 import java.util.regex.Pattern
-import kotlin.math.max
 
 /**
  * Zarkey as the phone's autofill service. Builds suggestions from file names and the local index
@@ -37,6 +36,13 @@ import kotlin.math.max
 class ZarkeyAutofillService : AutofillService() {
   /** The official app IDs plus the ID this build runs under, so a custom app ID is excluded too. */
   private val ownPackages: Set<String> get() = EntryMatcher.OWN_PACKAGES + this.packageName
+
+  override fun onCreate() {
+    super.onCreate()
+    RecentFillStore.shared.attach(File(noBackupFilesDir, RecentFillStore.NAME))
+    // Records past their time do not wait for the next fill request to leave the file.
+    RecentFillStore.shared.dropExpired()
+  }
 
   override fun onFillRequest(request: FillRequest, cancellationSignal: CancellationSignal, callback: FillCallback) {
     val response = try {
@@ -58,21 +64,40 @@ class ZarkeyAutofillService : AutofillService() {
   }
 
   private fun buildResponse(request: FillRequest): FillResponse? {
-    val screen = request.fillContexts.lastOrNull()?.structure ?: return null
+    val inline = inlineRequest(request)
+    val screen = request.fillContexts.lastOrNull()?.structure
+    if (screen == null) {
+      logFill(inline?.second, reason = "no-structure")
+      return null
+    }
     val read = StructureReader.read(screen)
     val packageName = read.packageName
-    if (packageName != null && packageName in ownPackages) return null
+    if (packageName != null && packageName in ownPackages) {
+      logFill(inline?.second, reason = "own-package")
+      return null
+    }
     val form = FieldParser.parse(read.roots)
     val loginFields = form.fields.filter { it.kind == FieldKind.USERNAME || it.kind == FieldKind.PASSWORD }
     val codeFields = form.fields.filter { it.kind == FieldKind.ONE_TIME_CODE }
     // The signing certificate decides whether a reported web domain can be believed at all.
     val certificate = packageName?.let { AppCertificates.sha256(this, it) }
     val domain = TrustedBrowsers.trustedDomain(form.webDomain, packageName, certificate)
+    val storeFiles by lazy { StoreFiles.list(File(filesDir, AutofillContract.STORE_FOLDER)) }
+    // The entry just filled here, when it has a code and the screen may ask for one.
+    val recent = if (codeFields.isNotEmpty() || form.possibleCodeToken != null) {
+      OtpFollowUp.entryFor(RecentFillStore.shared.get(RecentFillStore.key(packageName, domain)), storeFiles)
+    } else {
+      null
+    }
+    val codeTokens = OtpFollowUp.codeTokens(form, recent)
     // Nothing to fill, or nothing to say which app or site this is.
-    if ((loginFields.isEmpty() && codeFields.isEmpty()) || (domain == null && packageName == null)) return null
+    if ((loginFields.isEmpty() && codeTokens.isEmpty()) || (domain == null && packageName == null)) {
+      val reason = if (loginFields.isEmpty() && codeTokens.isEmpty()) "no-fields" else "no-app-or-site"
+      val empty = if (reason == "no-fields") emptyAnswer(form, read, request.fillContexts.size) else null
+      logFill(inline?.second, form, packageName, domain, reason = reason, open = empty != null)
+      return empty
+    }
 
-    val storeFiles = StoreFiles.list(File(filesDir, AutofillContract.STORE_FOLDER))
-    val inline = inlineRequest(request)
     val response = FillResponse.Builder()
     var datasets = 0
 
@@ -86,14 +111,18 @@ class ZarkeyAutofillService : AutofillService() {
     if (loginIds.isNotEmpty()) {
       val index = IndexFile(File(filesDir, IndexFile.NAME)).read()
       // "Generate password" only on a new-password screen, and only on its password fields.
-      val generateIds = form.generateTokens.mapNotNull { read.ids.getOrNull(it) }
+      // It saves an entry, so not where nothing is saved from.
+      val generateTokens = if (SaveRules.savesFrom(packageName)) form.generateTokens else emptyList()
+      val generateIds = generateTokens.mapNotNull { read.ids.getOrNull(it) }
       val generateTarget = if (generateIds.isEmpty()) null else {
         val label = if (domain == null && packageName != null) AppIcons.label(this, packageName) else null
         SaveRules.target(domain, form.webScheme, packageName, label)
       }
-      val reserved = if (generateTarget != null) 2 else 1
       var matches = EntryMatcher.suggest(domain, packageName, certificate, index, storeFiles, ownPackages).take(MAX_MATCHES)
-      if (inline != null) matches = matches.take(max(inline.second - reserved, 0))
+      if (inline != null) {
+        val code = recent != null && codeTokens.isNotEmpty()
+        matches = matches.take(FillPresentations.matchPlaces(inline.second, generateTarget != null, code))
+      }
       for (path in matches) {
         val sender = authentication(AutofillContract.MODE_FILL, path, loginIds, loginKinds, packageName, domain, codeFields.isNotEmpty())
         response.addDataset(
@@ -121,25 +150,76 @@ class ZarkeyAutofillService : AutofillService() {
       saveInfo(form, read, domain, packageName)?.let { response.setSaveInfo(it) }
     }
 
-    // One-time code: the entry just filled here, when it has a code and the screen asks for one.
-    if (codeFields.isNotEmpty()) {
-      val recent = OtpFollowUp.entryFor(RecentFillStore.shared.get(RecentFillStore.key(packageName, domain)), storeFiles)
+    // One-time code, for the entry just filled here.
+    if (recent != null) {
       val codeIds = ArrayList<AutofillId>()
       val codeKinds = ArrayList<String>()
-      for (field in codeFields) {
-        val id = read.ids.getOrNull(field.token) ?: continue
+      for (token in codeTokens) {
+        val id = read.ids.getOrNull(token) ?: continue
         codeIds.add(id)
-        codeKinds.add(field.kind.name)
+        codeKinds.add(FieldKind.ONE_TIME_CODE.name)
       }
-      if (recent != null && codeIds.isNotEmpty() && (inline == null || datasets < inline.second)) {
+      if (codeIds.isNotEmpty() && (inline == null || datasets < inline.second)) {
         val label = if (domain == null && packageName != null) AppIcons.label(this, packageName) else null
         val subtitle = OtpFollowUp.subtitle(recent.path, domain, label)
-        val sender = authentication(AutofillContract.MODE_OTP, recent.path, codeIds, codeKinds, packageName, domain, true)
+        val sender = authentication(AutofillContract.MODE_OTP, recent.path, codeIds, codeKinds, packageName, domain, true) {
+          it.putExtra(AutofillContract.EXTRA_SPLIT_CODE, form.splitCode)
+        }
         response.addDataset(dataset(codeIds, sender, OTP_TITLE, subtitle, FillIcon.CLOCK, inline?.first, datasets++))
       }
     }
 
-    return if (datasets == 0) null else response.build()
+    val empty = if (datasets == 0) emptyAnswer(form, read, request.fillContexts.size) else null
+    logFill(inline?.second, form, packageName, domain, datasets, if (datasets == 0) "no-datasets" else null, empty != null)
+    return if (datasets > 0) response.build() else empty
+  }
+
+  /**
+   * Nothing to show, without ending the session; null when the session need not or should not be
+   * kept. A page that swaps its content keeps the ids of its boxes, and after a null answer
+   * Android ignores focus on an id it has seen, so the password box that follows a security check
+   * would never be asked about. Android 14 treats an answer with nothing in it as none, so this
+   * one asks to save a window's root view: no input is covered, so each box stays free to be
+   * asked about, and the view never has a value, so no save prompt comes and the session ends as
+   * usual. `requests` counts the screens sent in this session, this one included.
+   */
+  private fun emptyAnswer(form: ParsedForm, read: ReadStructure, requests: Int): FillResponse? {
+    if (!form.keepsAsking || requests > LAST_OPEN_REQUEST) return null
+    val rootId = read.roots
+      .filterNot { it.acceptsText }
+      .firstNotNullOfOrNull { read.ids.getOrNull(it.token) } ?: return null
+    val neverSaved = SaveInfo.Builder(SaveInfo.SAVE_DATA_TYPE_GENERIC, arrayOf(rootId)).build()
+    return FillResponse.Builder().setSaveInfo(neverSaved).build()
+  }
+
+  /**
+   * The one log line of a fill request: counts, kinds and yes or no only. `form` is null when the
+   * screen was not parsed, `inlineMax` when the keyboard takes no inline suggestions, and
+   * `reason` says why nothing is returned.
+   */
+  private fun logFill(
+    inlineMax: Int?,
+    form: ParsedForm? = null,
+    packageName: String? = null,
+    domain: String? = null,
+    datasets: Int = 0,
+    reason: String? = null,
+    open: Boolean = false,
+  ) {
+    val inputs = form?.let { it.fields.size + it.unclassifiedInputs } ?: 0
+    val kinds = form?.fields?.joinToString(",") { it.kind.name }.orEmpty()
+    val recentCode = form != null && RecentFillStore.shared.get(RecentFillStore.key(packageName, domain))?.hasCode == true
+    fun yesNo(value: Boolean) = if (value) "yes" else "no"
+    Log.i(
+      TAG,
+      "Fill: inputs=$inputs kinds=[$kinds] unclassified=${form?.unclassifiedInputs ?: 0} " +
+        "domain=${yesNo(domain != null)} recentCode=${yesNo(recentCode)} " +
+        "inline=${inlineMax?.let { "max $it" } ?: "no"} datasets=$datasets" +
+        (if (form?.splitCode == true) " split=yes" else "") +
+        (if (form?.possibleCodeToken != null) " possible=yes" else "") +
+        reason?.let { " none=$it" }.orEmpty() +
+        (if (open) " open=yes" else ""),
+    )
   }
 
   /**
@@ -159,6 +239,7 @@ class ZarkeyAutofillService : AutofillService() {
    * site" where the platform supports a custom one.
    */
   private fun saveInfo(form: ParsedForm, read: ReadStructure, domain: String?, packageName: String?): SaveInfo? {
+    if (!SaveRules.savesFrom(packageName)) return null
     val settingOn = AutofillSettings.offerSaveLogins(File(filesDir, AutofillSettings.FILE_NAME))
     if (!SaveRules.offersSave(form, settingOn)) return null
     val passwordIds = form.tokens(FieldKind.PASSWORD).mapNotNull { read.ids.getOrNull(it) }
@@ -208,6 +289,10 @@ class ZarkeyAutofillService : AutofillService() {
     val sourcePackage = read.packageName
     if (sourcePackage != null && sourcePackage in ownPackages) {
       skip("own-package")
+      return
+    }
+    if (!SaveRules.savesFrom(sourcePackage)) {
+      skip("system-settings")
       return
     }
     val form = FieldParser.parse(read.roots)
@@ -361,6 +446,12 @@ class ZarkeyAutofillService : AutofillService() {
     const val GENERATE_TITLE = "Generate password"
     const val OTP_TITLE = "One-time code"
     const val MAX_MATCHES = 8
+
+    /**
+     * Android takes 10 answers in one session and then asks about no new box. An empty answer to a
+     * later request than this is not sent, which leaves two for screens that have fields.
+     */
+    const val LAST_OPEN_REQUEST = 8
 
     /** Own task (the activity has no affinity), out of Recents, no window animation. */
     const val BACKGROUND_SAVE_FLAGS = Intent.FLAG_ACTIVITY_NEW_TASK or

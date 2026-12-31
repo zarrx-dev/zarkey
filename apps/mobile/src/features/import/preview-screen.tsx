@@ -3,6 +3,7 @@ import { Redirect, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Button } from "../../components/button";
+import { CheckRow } from "../../components/check-row";
 import { Group } from "../../components/group";
 import { SettingRow } from "../../components/setting-row";
 import { Sheet } from "../../components/sheet";
@@ -43,10 +44,15 @@ export function PreviewScreen() {
     <UnlockGate
       onBack={cancel}
       waiting={waiting}
-      renderPrompt={({ onSubmit }) => (
+      renderPrompt={({ onSubmit, canRemember, rememberLabel }) => (
         <>
           {waiting}
-          <UnlockSheet onSubmit={onSubmit} onClose={cancel} />
+          <UnlockSheet
+            onSubmit={onSubmit}
+            onClose={cancel}
+            canRemember={canRemember}
+            rememberLabel={rememberLabel}
+          />
         </>
       )}
     >
@@ -88,13 +94,21 @@ function Comparing({
 }
 
 type UnlockSheetProps = {
-  onSubmit: (passphrase: string) => Promise<UnlockResult>;
+  onSubmit: (passphrase: string, remember: boolean) => Promise<UnlockResult>;
   onClose: () => void;
+  canRemember: boolean;
+  rememberLabel: string;
 };
 
 /** Passphrase step over the preview, when the fingerprint is not set up or was declined. */
-function UnlockSheet({ onSubmit, onClose }: UnlockSheetProps) {
+function UnlockSheet({
+  onSubmit,
+  onClose,
+  canRemember,
+  rememberLabel,
+}: UnlockSheetProps) {
   const [value, setValue] = useState("");
+  const [remember, setRemember] = useState(false);
   const [shown, setShown] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
@@ -103,7 +117,7 @@ function UnlockSheet({ onSubmit, onClose }: UnlockSheetProps) {
     if (!value || busy) return;
     setBusy(true);
     setError(undefined);
-    const result = await onSubmit(value);
+    const result = await onSubmit(value, canRemember && remember);
     setBusy(false);
     if (result === "wrong") setError("Wrong passphrase");
     else if (result === "error") setError("The key could not be read");
@@ -145,6 +159,14 @@ function UnlockSheet({ onSubmit, onClose }: UnlockSheetProps) {
           onPress: () => setShown((current) => !current),
         }}
       />
+      {canRemember ? (
+        <CheckRow
+          plain
+          label={rememberLabel}
+          checked={remember}
+          onChange={setRemember}
+        />
+      ) : null}
     </Sheet>
   );
 }
