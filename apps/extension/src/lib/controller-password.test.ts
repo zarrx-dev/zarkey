@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { makePairing, memoryArea } from "./test-utils.ts";
+import { fakeScripting, makePairing, memoryArea } from "./test-utils.ts";
 
 vi.mock("./relay.ts", () => ({
   RelayHttpError: class extends Error {},
@@ -50,36 +50,26 @@ beforeEach(() => {
     },
     tabs: { query: async () => [{ id: tabId, url: tabUrl }] },
     scripting: {
-      executeScript: async (inject: {
-        func: { name: string };
-        args: unknown[];
-      }) => {
-        scripts.push({ name: inject.func.name, args: inject.args });
-        if (inject.func.name !== "scanSignupForm") {
-          return [{ result: {} }];
+      executeScript: fakeScripting(async (name, args) => {
+        scripts.push({ name, args });
+        if (name !== "scanSignupForm") {
+          return {};
         }
-        const [fill, known] = inject.args as [
-          { password: string } | null,
-          string[]?,
-        ];
+        const [fill, known] = args as [{ password: string } | null, string[]?];
         if (fill) {
           listedAtFill = (await listPending()).map((p) => p.password);
           if (fillOk) {
             field = fill.password;
           }
         }
-        return [
-          {
-            result: {
-              isSignup: true,
-              username: typed,
-              passwordFilled: fill !== null && fillOk,
-              usernameFilled: false,
-              ...(known ? { held: known.indexOf(field) } : {}),
-            },
-          },
-        ];
-      },
+        return {
+          isSignup: true,
+          username: typed,
+          passwordFilled: fill !== null && fillOk,
+          usernameFilled: false,
+          ...(known ? { held: known.indexOf(field) } : {}),
+        };
+      }),
     },
   });
 });

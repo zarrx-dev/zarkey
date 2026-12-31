@@ -2,7 +2,6 @@
 // used and run its dropdown. It runs on every page, so it does nothing until a
 // box gets focus.
 
-import { boxKind } from "./box-kind.ts";
 import { createDropCard, type DropAction } from "./drop-card.ts";
 import type {
   BoxKind,
@@ -12,6 +11,7 @@ import type {
   DropUpdate,
   DropView,
 } from "./drop-messages.ts";
+import { boxKind } from "./page/box-kind.ts";
 
 /** How soon after Tab focus must land to count as following it. */
 const TAB_MS = 100;

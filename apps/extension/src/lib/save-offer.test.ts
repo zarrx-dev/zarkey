@@ -1,6 +1,11 @@
 import { phoneOpenRequest, sealAnswer } from "@zarkey/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fakeAlarms, makePairing, memoryArea } from "./test-utils.ts";
+import {
+  fakeAlarms,
+  fakeScripting,
+  makePairing,
+  memoryArea,
+} from "./test-utils.ts";
 
 const posts: { q: string; env: never }[] = [];
 const registered: { id: string; matches?: string[] }[] = [];
@@ -235,11 +240,11 @@ describe("offering to save", () => {
     const cards: unknown[] = [];
     Object.assign(chrome.tabs, { get: tab, query: async () => [await tab()] });
     Object.assign(chrome.scripting, {
-      executeScript: async () => {
+      executeScript: fakeScripting(async () => {
         // The page sends its form while the code is being written.
         cards.push(await submit("482913"));
-        return [{ result: { isCodePage: true, filled: true } }];
-      },
+        return { isCodePage: true, filled: true };
+      }),
     });
     await startFill("code");
     const { q } = posts.at(-1) as (typeof posts)[number];

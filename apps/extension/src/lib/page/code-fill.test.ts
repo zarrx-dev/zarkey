@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import shared from "../../../../../test-fixtures/login-forms.json";
 import { boxKind } from "./box-kind.ts";
 import { scanCodeForm, scanLoginForm } from "./fill.ts";
+import { findCode } from "./find-code.ts";
 
 function page(html: string): void {
   document.body.innerHTML = html;
@@ -470,13 +472,7 @@ describe("a masked box for a password or a code", () => {
   const masked = (text: string, more = "") =>
     `<input type="password" id="x" placeholder="${text}" ${more}>`;
   function combinedBox(): HTMLInputElement | undefined {
-    let found: HTMLInputElement | undefined;
-    scanCodeForm(null, {
-      passwordOrCode: (box) => {
-        found = box;
-      },
-    });
-    return found;
+    return findCode().passwordOrCode;
   }
   const kind = () => boxKind(all("#x")[0]);
 
@@ -568,7 +564,15 @@ describe("a masked box for a password or a code", () => {
   });
 });
 
-// The wordings of CodeWordingTest.kt in the Android app.
+// The wordings the Android app is tested with too.
+const askingForAccount = shared.wordings
+  .filter((wording) => wording.asks === "username")
+  .map((wording) => wording.text);
+const askingForCode = shared.wordings
+  .filter((wording) => wording.asks === null)
+  .filter((wording) => wording.browserCodeBox !== false)
+  .map((wording) => wording.text);
+
 describe("scanCodeForm and a box that only mentions a code", () => {
   function labelled(text: string): void {
     page(`<label for="x"></label><input id="x">`);
@@ -576,19 +580,7 @@ describe("scanCodeForm and a box that only mentions a code", () => {
   }
   const kind = () => boxKind(all("#x")[0]);
 
-  it.each([
-    "Enter mobile number to get OTP",
-    "Enter your registered mobile number to receive an OTP",
-    "Enter 10 digit mobile number to get OTP",
-    "Email or mobile, we send a one-time code",
-    "Email, we'll send you a one-time code",
-    "Phone number (we will text you a code)",
-    "Phone/email to receive OTP",
-    "Enter e-mail to get a one-time password",
-    "Mobile number to login with OTP",
-    "Phone number for your verification code",
-    "Mobile number, an OTP will be sent",
-  ])("is a login box: %s", (text) => {
+  it.each(askingForAccount)("is a login box: %s", (text) => {
     labelled(text);
     expect(scanCodeForm(null).isCodePage).toBe(false);
     expect(scanCodeForm("482913").filled).toBe(false);
@@ -596,22 +588,7 @@ describe("scanCodeForm and a box that only mentions a code", () => {
     expect(kind()).toBe("login");
   });
 
-  it.each([
-    "Enter the code sent to your email",
-    "Enter the OTP sent to your phone",
-    "6-digit code we sent to your mobile number",
-    "Enter the code we will send to your phone",
-    "Enter the 6-digit code",
-    "Email verification code",
-    "Email code to log in",
-    "Mobile OTP",
-    "Mobile OTP to sign in",
-    "OTP",
-    "Enter one-time password or OTP",
-    "Password reset code",
-    "Check your email to get the code",
-    "OTP will be sent to your mobile number",
-  ])("is still a code box: %s", (text) => {
+  it.each(askingForCode)("is still a code box: %s", (text) => {
     labelled(text);
     expect(scanCodeForm(null).isCodePage).toBe(true);
     expect(kind()).toBe("code");

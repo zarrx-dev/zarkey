@@ -4,7 +4,7 @@ import {
   sealAnswer,
 } from "@zarkey/protocol";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { makePairing, memoryArea } from "./test-utils.ts";
+import { fakeScripting, makePairing, memoryArea } from "./test-utils.ts";
 
 const posts: { path: string; body: Record<string, unknown> }[] = [];
 let onMessage: (message: { type: string; env?: unknown }) => void = () => {};
@@ -44,16 +44,13 @@ beforeEach(async () => {
       get: async () => ({ id: 1, url: tabUrl }),
     },
     scripting: {
-      executeScript: async (inject: {
-        func: { name: string };
-        args: unknown[];
-      }) => {
-        scripts.push({ name: inject.func.name, args: inject.args });
-        if (inject.func.name === "scanLoginForm") {
-          return [{ result: { hasPassword: false } }];
+      executeScript: fakeScripting((name, args) => {
+        scripts.push({ name, args });
+        if (name === "scanLoginForm") {
+          return { hasPassword: false };
         }
-        return [{ result: scanResult }];
-      },
+        return scanResult;
+      }),
     },
   });
 });
