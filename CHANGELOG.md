@@ -20,6 +20,7 @@
 - **extension**: Card security codes, PIN digits and security answers are no longer taken for a one-time code or a password.
 - **extension**: A box that asks for an email or mobile number to send a code to is treated as a login box.
 - **extension**: The email is saved too when a site, such as Google, shows only the password box.
+- **extension**: The username is filled on a page where it sits beside masked PIN digits, a security answer or a card number.
 
 ## 0.3.1 - 2026-12-31
 

@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { scanLoginForm } from "./fill.ts";
+import {
+  scanFocusedBox,
+  scanIdentifierForm,
+  scanLoginForm,
+  scanSignupForm,
+} from "./fill.ts";
 
 function page(html: string): void {
   document.body.innerHTML = html;
@@ -17,6 +22,28 @@ const creds = { username: "alex-dev", password: "s3cret pass" };
 
 beforeEach(() => {
   document.body.innerHTML = "";
+});
+
+// Each injected function must carry its own copy of the rule.
+it("keeps the copies of notPassword the same", () => {
+  const copy = (scanner: (...args: never[]) => unknown) => {
+    const source = scanner.toString();
+    const start = source.indexOf("function notPassword(");
+    expect(start).toBeGreaterThan(-1);
+    let depth = 0;
+    for (let i = source.indexOf("{", start); i < source.length; i += 1) {
+      depth += source[i] === "{" ? 1 : source[i] === "}" ? -1 : 0;
+      if (depth === 0) {
+        return source.slice(start, i + 1);
+      }
+    }
+    return "";
+  };
+  const first = copy(scanLoginForm);
+  expect(first).toContain("answer");
+  for (const scanner of [scanSignupForm, scanIdentifierForm, scanFocusedBox]) {
+    expect(copy(scanner)).toBe(first);
+  }
 });
 
 describe("scanLoginForm", () => {

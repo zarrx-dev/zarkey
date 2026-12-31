@@ -392,11 +392,46 @@ describe("an account kept in a box that is not shown", () => {
     expect(username()).toBe("alex");
   });
 
-  it("wins over an unnamed box", () => {
-    unseen(`<input type="hidden" autocomplete="username" value="alex">
-      <input id="other">`);
-    type({ "#other": "x7k2" });
-    expect(username()).toBe("alex");
+  it.each(["uid", "membership"])(
+    "loses to what was typed into a box called %s",
+    (name) => {
+      for (const field of [
+        `<input type="email" name="email" value="old@mail.test" class="gone">`,
+        `<input autocomplete="username" value="old@mail.test" class="gone">`,
+      ]) {
+        unseen(`${field}<input name="${name}" id="u">`);
+        type({ "#u": "typed-name" });
+        expect(username()).toBe("typed-name");
+        type({ "#u": "" });
+        expect(username()).toBe("old@mail.test");
+      }
+    },
+  );
+
+  it.each([
+    `name="otp"`,
+    `name="captcha"`,
+    `id="loginCaptcha"`,
+    `placeholder="Enter captcha"`,
+    `aria-label="CAPTCHA"`,
+  ])("never takes a code or captcha box: %s", (attributes) => {
+    const code = `<input ${attributes} data-code>`;
+    const hidden = `<input type="hidden" autocomplete="username" value="old">`;
+    for (const [fields, expected] of [
+      [`${hidden}${code}`, "old"],
+      [`<input name="uid" value="alex">${code}`, "alex"],
+      [code, ""],
+    ]) {
+      unseen(fields);
+      type({ "[data-code]": "x7k2" });
+      expect(username()).toBe(expected);
+    }
+  });
+
+  it("never takes a box labelled as a captcha", () => {
+    unseen(`<label for="c">Captcha</label><input id="c">`);
+    type({ "#c": "x7k2" });
+    expect(username()).toBe("");
   });
 
   it.each([

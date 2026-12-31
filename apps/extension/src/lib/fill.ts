@@ -437,7 +437,23 @@ export function scanIdentifierForm(username: string | null): IdentifierScan {
   const inputs = Array.from(doc.querySelectorAll("input")).filter(
     (el) => !el.disabled && !el.readOnly && visible(el),
   );
-  if (inputs.some((el) => el.type === "password")) {
+  // Card codes, one digit of a PIN and the like are masked but not passwords.
+  function notPassword(el: HTMLInputElement): boolean {
+    const hints = (el.getAttribute("autocomplete") ?? "").toLowerCase();
+    const names = `${el.name} ${el.id}`
+      .replace(/([a-z])([A-Z])|([A-Z])([A-Z][a-z])/g, "$1$3 $2$4")
+      .toLowerCase();
+    return (
+      hints.split(/\s+/).some((t) => t.startsWith("cc-")) ||
+      el.maxLength === 1 ||
+      /(?<![a-z])(cvv2?|cvc2?|csc|cvn|ccv|ssn|tin|card[ _-]?(security[ _-]?)?(code|number|num|no))(?![a-z])/.test(
+        names,
+      ) ||
+      (/answer/.test(names) && !/password|passwd|pwd/.test(names))
+    );
+  }
+  // Only a real password makes this the password page.
+  if (inputs.some((el) => el.type === "password" && !notPassword(el))) {
     return none;
   }
   const nameLike = /user|login|e-?mail|phone|mobile|account|identifier/i;
@@ -533,8 +549,24 @@ export function scanFocusedBox(value: string | null): FocusedBoxScan {
   ) {
     return none;
   }
+  // Card codes, one digit of a PIN and the like are masked but not passwords.
+  function notPassword(el: HTMLInputElement): boolean {
+    const hints = (el.getAttribute("autocomplete") ?? "").toLowerCase();
+    const names = `${el.name} ${el.id}`
+      .replace(/([a-z])([A-Z])|([A-Z])([A-Z][a-z])/g, "$1$3 $2$4")
+      .toLowerCase();
+    return (
+      hints.split(/\s+/).some((t) => t.startsWith("cc-")) ||
+      el.maxLength === 1 ||
+      /(?<![a-z])(cvv2?|cvc2?|csc|cvn|ccv|ssn|tin|card[ _-]?(security[ _-]?)?(code|number|num|no))(?![a-z])/.test(
+        names,
+      ) ||
+      (/answer/.test(names) && !/password|passwd|pwd/.test(names))
+    );
+  }
   const passwordShown = Array.from(doc.querySelectorAll("input")).some(
-    (input) => input.type === "password" && visible(input),
+    (input) =>
+      input.type === "password" && !notPassword(input) && visible(input),
   );
   if (passwordShown) {
     return none;

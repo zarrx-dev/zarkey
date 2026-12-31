@@ -22,6 +22,16 @@ beforeEach(() => {
   document.body.innerHTML = "";
 });
 
+/** Masked boxes that are not passwords. */
+const masked = [
+  [
+    "PIN digits",
+    `<input type="password" maxlength="1"><input type="password" maxlength="1">`,
+  ],
+  ["a security answer", `<input type="password" name="securityAnswer">`],
+  ["a card number", `<input type="password" name="cardNumber">`],
+];
+
 describe("scanIdentifierForm", () => {
   it("detects a Google-like identifier page", () => {
     page(googleLike);
@@ -41,6 +51,28 @@ describe("scanIdentifierForm", () => {
   it("ignores a hidden password field", () => {
     page(`${googleLike}<input type="password" style="display:none">`);
     expect(scanIdentifierForm(null).isIdentifierPage).toBe(true);
+  });
+
+  it.each(masked)("fills the username beside %s", (_name, boxes) => {
+    page(`<form><input name="username" id="u">${boxes}</form>`);
+    expect(scanLoginForm({ username: "alex", password: "s3cret" })).toEqual({
+      hasPassword: false,
+      usernameFilled: false,
+      passwordFilled: false,
+    });
+    expect(scanIdentifierForm("alex").filled).toBe(true);
+    expect(input("#u").value).toBe("alex");
+    for (const el of document.querySelectorAll<HTMLInputElement>(
+      "input[type=password]",
+    )) {
+      expect(el.value).toBe("");
+    }
+  });
+
+  it("is not an identifier page for a normal login form", () => {
+    page(`<form><input name="username" id="u"><input type="password"></form>`);
+    expect(scanIdentifierForm("alex").isIdentifierPage).toBe(false);
+    expect(input("#u").value).toBe("");
   });
 
   it("is not an identifier page for a search box or an unrelated field", () => {

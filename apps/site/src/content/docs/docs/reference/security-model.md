@@ -47,7 +47,7 @@ The card on the page never contains the password, and it reacts only to real cli
 
 **The icon and list in login boxes**
 
-The list opens only when you click or tab into a box, and opening it sends nothing. It shows the names of your paired phones, never your usernames or passwords. The page's scripts cannot read the list. It ignores clicks made by scripts, and clicks while it is covered, see-through or has just moved. A password you generate there is shown in the list until you use it or close the list.
+The list opens only when you click or tab into a box, and opening it sends nothing. It shows the names of your paired phones, never your usernames or passwords. The page's scripts cannot read the list. It ignores clicks made by scripts, and clicks while it is covered, see-through or has just moved. Firefox cannot tell the list when a page covers it with something that lets clicks through, so such a click counts there. It can send a request to your phone, but no saved login is filled until you approve it. A password you generate there is shown in the list until you use it or close the list.
 
 Extension version 0.1.0 cannot save a login this way. Its request to create a login holds the username typed on the sign-up page, and the phone makes the password.
 

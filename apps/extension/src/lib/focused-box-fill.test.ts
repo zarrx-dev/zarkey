@@ -71,6 +71,16 @@ describe("scanFocusedBox", () => {
     expect(scanFocusedBox(null).isBox).toBe(true);
   });
 
+  it("fills an unusually named username box beside PIN digits", () => {
+    page(`<input id="a" name="weird">
+      <input type="password" id="p" maxlength="1">`);
+    const el = focus("#a");
+    expect(scanIdentifierForm("alex").filled).toBe(false);
+    expect(scanFocusedBox("alex").filled).toBe(true);
+    expect(el.value).toBe("alex");
+    expect(document.querySelector<HTMLInputElement>("#p")?.value).toBe("");
+  });
+
   it("skips other kinds of focused elements and read-only boxes", () => {
     page(`<input id="a" type="checkbox">`);
     focus("#a");

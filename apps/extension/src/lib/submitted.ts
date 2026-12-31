@@ -99,6 +99,11 @@ function isPayment(el: HTMLInputElement): boolean {
   return isCardNumber(el) || isCalled(el, PAYMENT);
 }
 
+/** A box for the letters of a picture, typed but never the account. */
+function isCaptcha(el: HTMLInputElement): boolean {
+  return isCalled(el, /captcha/);
+}
+
 function isOneTimeCode(el: HTMLInputElement): boolean {
   const words = wordsOf(`${el.name} ${el.id}`);
   return (
@@ -246,18 +251,20 @@ export function readSubmitted(form: HTMLFormElement | null): Submitted | null {
       ["text", "email", "tel"].includes(el.type) &&
       !isPassword(el) &&
       !isPayment(el) &&
+      !isOneTimeCode(el) &&
+      !isCaptcha(el) &&
       Boolean(
         first.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING,
       ),
   );
   const backwards = [...before].reverse();
-  const typed = backwards.find((el) => namesAccount(el) && el.value.trim());
-  const username =
-    typed?.value.trim() ||
-    unseenAccount(form) ||
-    (backwards.find(namesAccount) ?? before.at(-1))?.value.trim();
+  // What the person can see and typed wins over anything the page keeps unseen.
+  const typed =
+    backwards.find((el) => namesAccount(el) && el.value.trim()) ??
+    backwards.find((el) => el.value.trim());
+  const username = typed?.value.trim() || unseenAccount(form);
   return {
-    username: username ?? "",
+    username,
     password: field.value,
     field,
   };

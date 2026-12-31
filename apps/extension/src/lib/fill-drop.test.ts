@@ -99,7 +99,8 @@ let sent: { tabId: number; message: DropUpdate }[];
 let scripts: { tabId: number; name: string; args: unknown[] }[];
 let registered: { id: string }[];
 let access: boolean;
-let page: "login" | "identifier" | "signup";
+/** "real" runs the scanners themselves on the test document. */
+let page: "login" | "identifier" | "signup" | "real";
 let changed: ReturnType<typeof event>;
 let local: ReturnType<typeof area>;
 let session: ReturnType<typeof area>;
@@ -193,7 +194,10 @@ function fakeChrome() {
       }) => {
         const { name } = inject.func;
         scripts.push({ tabId: inject.target.tabId, name, args: inject.args });
-        return [{ result: scan(name, inject.args) }];
+        const real = inject.func as (...args: unknown[]) => unknown;
+        const result =
+          page === "real" ? real(...inject.args) : scan(name, inject.args);
+        return [{ result }];
       },
     },
   };
@@ -514,6 +518,28 @@ describe("a request from the dropdown", () => {
     expect((await popup({ type: "view" })).state).toEqual({ kind: "idle" });
     expect(JSON.stringify(sent)).not.toContain(PASSWORD);
     expect(stored()).not.toContain(PASSWORD);
+  });
+
+  it("ends as filled beside a masked box that is not a password", async () => {
+    const pairing = await paired();
+    page = "real";
+    document.body.innerHTML = `<input name="username" id="u">
+      <input type="password" id="pin" maxlength="1">`;
+    await box();
+    await fill(pairing);
+    await approve(pairing);
+    const value = (id: string) =>
+      (document.getElementById(id) as HTMLInputElement).value;
+    expect(value("u")).toBe("alex@example.com");
+    expect(value("pin")).toBe("");
+    expect(to(TAB).some((m) => m.filled)).toBe(true);
+    expect(await state.getState()).toEqual({ kind: "idle" });
+    // The password is held for the next page and never goes into this one.
+    expect((await fromPage({ type: "drop:open", box: "login" })).filled).toBe(
+      undefined,
+    );
+    expect(value("pin")).toBe("");
+    document.body.innerHTML = "";
   });
 
   it("asks for a code on a code box", async () => {
