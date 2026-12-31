@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { scanFocusedBox } from "./fill.ts";
+import { scanFocusedBox, scanIdentifierForm } from "./fill.ts";
 
 function page(html: string): void {
   document.body.innerHTML = html;
@@ -71,6 +71,16 @@ describe("scanFocusedBox", () => {
     expect(scanFocusedBox(null).isBox).toBe(true);
   });
 
+  it("fills an unusually named username box beside PIN digits", () => {
+    page(`<input id="a" name="weird">
+      <input type="password" id="p" maxlength="1">`);
+    const el = focus("#a");
+    expect(scanIdentifierForm("alex").filled).toBe(false);
+    expect(scanFocusedBox("alex").filled).toBe(true);
+    expect(el.value).toBe("alex");
+    expect(document.querySelector<HTMLInputElement>("#p")?.value).toBe("");
+  });
+
   it("skips other kinds of focused elements and read-only boxes", () => {
     page(`<input id="a" type="checkbox">`);
     focus("#a");
@@ -81,5 +91,17 @@ describe("scanFocusedBox", () => {
     page(`<input id="a" type="text" readonly>`);
     focus("#a");
     expect(scanFocusedBox(null).isBox).toBe(false);
+  });
+});
+
+describe("a login on a box that mentions a code", () => {
+  it("is filled through the box with the cursor", () => {
+    page(`<form><label for="a">Enter mobile number to get OTP</label>
+      <input id="a"><button>Send OTP</button></form>`);
+    const el = focus("#a");
+    // What a login request tries first on a page without a password box.
+    expect(scanIdentifierForm("9000000000").filled).toBe(false);
+    expect(scanFocusedBox("9000000000").filled).toBe(true);
+    expect(el.value).toBe("9000000000");
   });
 });

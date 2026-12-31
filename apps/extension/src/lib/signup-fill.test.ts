@@ -71,6 +71,16 @@ describe("scanSignupForm", () => {
     expect(scanSignupForm(null).isSignup).toBe(false);
   });
 
+  it("writes no password into masked boxes that are not passwords", () => {
+    page(`<form>
+      <input type="password" id="p1" autocomplete="new-password">
+      <input type="password" id="p2">
+      <input type="password" id="a" name="securityAnswer">
+      <input type="password" id="c" name="cvv" autocomplete="new-password">
+    </form>`);
+    expect(fillAll()).toEqual({ p1: "new", p2: "new", a: "", c: "" });
+  });
+
   it("ignores hidden new-password fields", () => {
     page(`<form>
       <input type="text" name="username">

@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+### Added
+
+- **extension**: A Zarkey icon in login boxes. Click the box to fill a login or a code from your phone, or to make a new password, without opening the popup. With several phones paired, it lists each one.
+- **extension**: "Hide on this site" in that list, and "Show in login boxes" and "Hidden on" in the settings.
+- **extension**: Boxes such as "Password or OTP" offer both the login and the code.
+
+### Changed
+
+- **site**: The privacy policy, the security model and the guides describe the icon and list in login boxes.
+
+### Fixed
+
+- **extension**: On a page with a newsletter box above the sign-in box, the username goes into the box you are using.
+- **extension**: On a page with two login forms, the one you are using is filled.
+- **extension**: Code pages are found when the site lays one invisible box over drawn digits, as Infisical does, or numbers its boxes, as PayPal does.
+- **extension**: Card security codes, PIN digits and security answers are no longer taken for a one-time code or a password.
+- **extension**: A box that asks for an email or mobile number to send a code to is treated as a login box.
+- **extension**: The email is saved too when a site, such as Google, shows only the password box.
+- **extension**: The username is filled on a page where it sits beside masked PIN digits, a security answer or a card number.
+
 ## 0.3.1 - 2026-12-31
 
 ### Changed

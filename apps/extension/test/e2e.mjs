@@ -917,7 +917,9 @@ try {
   };
   const registrations = () =>
     popup.evaluate(
-      async () => (await chrome.scripting.getRegisteredContentScripts()).length,
+      async () =>
+        (await chrome.scripting.getRegisteredContentScripts({ ids: ["save"] }))
+          .length,
     );
   const offerSwitch = popup.getByRole("switch", {
     name: "Offer to save logins",

@@ -28,6 +28,7 @@ vi.mock("./relay.ts", () => ({
 import {
   cancel,
   discard,
+  startFill,
   startPairing,
   startSave,
   unpair,
@@ -79,13 +80,16 @@ beforeEach(async () => {
       },
     },
     scripting: {
-      getRegisteredContentScripts: async () => [...registered],
+      getRegisteredContentScripts: async ({ ids }: { ids: string[] }) =>
+        registered.filter((s) => ids.includes(s.id)),
       registerContentScripts: async (scripts: typeof registered) => {
         registered.push(...scripts);
       },
       updateContentScripts: async () => {},
-      unregisterContentScripts: async () => {
+      unregisterContentScripts: async ({ ids }: { ids: string[] }) => {
+        const kept = registered.filter((s) => !ids.includes(s.id));
         registered.length = 0;
+        registered.push(...kept);
       },
     },
   });
@@ -222,6 +226,34 @@ describe("offering to save", () => {
   it("is quiet with no phone paired", async () => {
     expect(await submit()).toBeNull();
     expect(await listPending()).toEqual([]);
+  });
+
+  // A box for a password or a code is read as a password when the form is sent.
+  it("is quiet about a code the phone filled, even sent at once", async () => {
+    const pairing = await paired();
+    const tab = async () => ({ id: TAB.tabId, url: ORIGIN });
+    const cards: unknown[] = [];
+    Object.assign(chrome.tabs, { get: tab, query: async () => [await tab()] });
+    Object.assign(chrome.scripting, {
+      executeScript: async () => {
+        // The page sends its form while the code is being written.
+        cards.push(await submit("482913"));
+        return [{ result: { isCodePage: true, filled: true } }];
+      },
+    });
+    await startFill("code");
+    const { q } = posts.at(-1) as (typeof posts)[number];
+    onMessage({
+      type: "answer",
+      env: sealAnswer(pairing.record, q, { status: "code", code: "482913" })
+        .env,
+    });
+    await vi.waitFor(async () =>
+      expect((await getState()).kind).toBe("filled"),
+    );
+    expect(cards).toEqual([null]);
+    expect(await listPending()).toEqual([]);
+    expect(JSON.stringify(session.data)).not.toContain("482913");
   });
 
   it("offers a filled password once it was changed, or on another site", async () => {
@@ -658,18 +690,20 @@ describe("choosing the phone on the card", () => {
 });
 
 describe("the content script's registration", () => {
+  const saveScripts = () => registered.filter((s) => s.id === "save");
+
   it("follows the switch and site access", async () => {
     await syncRegistration();
     await syncRegistration();
-    expect(registered).toHaveLength(1);
-    expect(registered[0].matches).toEqual([
+    expect(saveScripts()).toHaveLength(1);
+    expect(saveScripts()[0].matches).toEqual([
       "https://*/*",
       "http://localhost/*",
       "http://127.0.0.1/*",
     ]);
     await setOfferChosen(false);
     await syncRegistration();
-    expect(registered).toHaveLength(0);
+    expect(saveScripts()).toHaveLength(0);
     expect((await view()).offerSave).toBe(false);
 
     await setOfferChosen(true);

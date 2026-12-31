@@ -67,20 +67,26 @@ Nothing is sent until you choose **Save**, and nothing is saved until you approv
 
 This is on by default. You can turn it off in the extension's settings, or for one site with **Never for this site**. While it is off, or no phone is paired, the extension does not offer to save.
 
+### The icon in login boxes
+
+When you use a username, password or code box, the extension can show its icon there, with a list to fill from your phone or make a new password. To know which box it is, it looks at the names, labels and buttons of the forms on the page. It does not read what you type for this. Nothing is sent until you choose a phone in the list.
+
+This is on by default. You can turn it off in the extension's settings, or for one site with **Hide on this site**. No icon shows while no phone is paired.
+
 ### What it keeps
 
-- **In the browser's storage:** your pairings, the relay address, your settings and the sites you chose never to save on.
+- **In the browser's storage:** your pairings, the relay address, your settings, the sites you chose never to save on and the sites you hid the icon on.
 - **In memory only, never on disk:**
   - a username or login you submitted, for up to 2 minutes, and longer only while a request to save it is open or can be tried again;
   - the password for a two-step login, for up to 2 minutes;
   - a password you generated, until you save it, discard it or close the browser;
-  - a salted hash of the last passwords Zarkey filled in a tab, until the tab closes, so it does not offer to save them again.
+  - a salted hash of the last passwords and codes Zarkey filled in a tab, until the tab closes, so it does not offer to save them again.
 
 A generated password that you have not saved is lost when the browser closes. We cannot recover it.
 
 ### Permissions
 
-- **Access to websites:** to notice a submitted login and show the offer to save it. It covers `https` pages and pages on your own computer (`localhost`).
+- **Access to websites:** to show the icon in login boxes, and to notice a submitted login and offer to save it. It covers `https` pages and pages on your own computer (`localhost`).
 - **`activeTab` and `scripting`:** to find the login fields and fill them when you use the extension.
 - **`storage`:** to keep what is listed above.
 - **`alarms`:** to end a pairing, and drop an unsaved login, on time.

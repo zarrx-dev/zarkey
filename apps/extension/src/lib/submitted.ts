@@ -99,6 +99,11 @@ function isPayment(el: HTMLInputElement): boolean {
   return isCardNumber(el) || isCalled(el, PAYMENT);
 }
 
+/** A box for the letters of a picture, typed but never the account. */
+function isCaptcha(el: HTMLInputElement): boolean {
+  return isCalled(el, /captcha/);
+}
+
 function isOneTimeCode(el: HTMLInputElement): boolean {
   const words = wordsOf(`${el.name} ${el.id}`);
   return (
@@ -137,6 +142,44 @@ function namesAccount(el: HTMLInputElement): boolean {
     nameLike.test(el.name) ||
     nameLike.test(el.id)
   );
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * The account a password page already knows, kept in a box that is not shown.
+ * Empty when there is none, or when the boxes disagree.
+ */
+function unseenAccount(form: HTMLFormElement | null): string {
+  const marked = new Set<string>();
+  const named = new Set<string>();
+  for (const el of document.querySelectorAll("input")) {
+    const value = el.value.trim();
+    if (
+      el.form !== form ||
+      el.disabled ||
+      !value ||
+      !["text", "email", "tel", "hidden"].includes(el.type) ||
+      (el.type !== "hidden" && visible(el)) ||
+      wasPassword.has(el) ||
+      isPayment(el) ||
+      isOneTimeCode(el)
+    ) {
+      continue;
+    }
+    if (autocompleteTokens(el).includes("username")) {
+      marked.add(value);
+    } else if (
+      (el.type === "text" || el.type === "email") &&
+      (nameLike.test(el.name) || nameLike.test(el.id)) &&
+      value.length <= 256 &&
+      EMAIL.test(value)
+    ) {
+      named.add(value);
+    }
+  }
+  const values = [...(marked.size > 0 ? marked : named)];
+  return values.length === 1 ? values[0] : "";
 }
 
 /** The username field of a page that asks for it before the password. */
@@ -208,14 +251,20 @@ export function readSubmitted(form: HTMLFormElement | null): Submitted | null {
       ["text", "email", "tel"].includes(el.type) &&
       !isPassword(el) &&
       !isPayment(el) &&
+      !isOneTimeCode(el) &&
+      !isCaptcha(el) &&
       Boolean(
         first.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING,
       ),
   );
-  const usernameField =
-    [...before].reverse().find(namesAccount) ?? before.at(-1);
+  const backwards = [...before].reverse();
+  // What the person can see and typed wins over anything the page keeps unseen.
+  const typed =
+    backwards.find((el) => namesAccount(el) && el.value.trim()) ??
+    backwards.find((el) => el.value.trim());
+  const username = typed?.value.trim() || unseenAccount(form);
   return {
-    username: usernameField?.value.trim() ?? "",
+    username,
     password: field.value,
     field,
   };

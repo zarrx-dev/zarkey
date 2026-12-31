@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { scanLoginForm } from "./fill.ts";
+import {
+  scanFocusedBox,
+  scanIdentifierForm,
+  scanLoginForm,
+  scanSignupForm,
+} from "./fill.ts";
 
 function page(html: string): void {
   document.body.innerHTML = html;
@@ -17,6 +22,28 @@ const creds = { username: "alex-dev", password: "s3cret pass" };
 
 beforeEach(() => {
   document.body.innerHTML = "";
+});
+
+// Each injected function must carry its own copy of the rule.
+it("keeps the copies of notPassword the same", () => {
+  const copy = (scanner: (...args: never[]) => unknown) => {
+    const source = scanner.toString();
+    const start = source.indexOf("function notPassword(");
+    expect(start).toBeGreaterThan(-1);
+    let depth = 0;
+    for (let i = source.indexOf("{", start); i < source.length; i += 1) {
+      depth += source[i] === "{" ? 1 : source[i] === "}" ? -1 : 0;
+      if (depth === 0) {
+        return source.slice(start, i + 1);
+      }
+    }
+    return "";
+  };
+  const first = copy(scanLoginForm);
+  expect(first).toContain("answer");
+  for (const scanner of [scanSignupForm, scanIdentifierForm, scanFocusedBox]) {
+    expect(copy(scanner)).toBe(first);
+  }
 });
 
 describe("scanLoginForm", () => {
@@ -143,6 +170,71 @@ describe("scanLoginForm", () => {
       passwordFilled: false,
     });
     expect(input("[name=pw]").value).toBe("");
+  });
+
+  const twoForms = `
+    <form><input name="username" id="u1"><input type="password" id="p1"></form>
+    <form><input name="username" id="u2"><input type="password" id="p2">
+      <input type="password" id="p3"></form>
+    <form><input id="news" type="email"></form>`;
+  const values = () =>
+    ["u1", "p1", "u2", "p2", "p3"].map((id) => input(`#${id}`).value);
+
+  it.each(["#u2", "#p2", "#p3"])(
+    "fills the form that has the cursor (%s)",
+    (focused) => {
+      page(twoForms);
+      input(focused).focus();
+      scanLoginForm(creds);
+      expect(values()).toEqual(["", "", "alex-dev", "s3cret pass", ""]);
+    },
+  );
+
+  it.each(["", "#news"])(
+    "fills the first form without the cursor in another (%s)",
+    (focused) => {
+      page(twoForms);
+      if (focused) {
+        input(focused).focus();
+      }
+      scanLoginForm(creds);
+      expect(values()).toEqual(["alex-dev", "s3cret pass", "", "", ""]);
+    },
+  );
+
+  it("takes a search box as the username only when marked as one", () => {
+    page(`<input type="search" id="s" autocomplete="username webauthn">
+      <input type="password">`);
+    scanLoginForm(creds);
+    expect(input("#s").value).toBe("alex-dev");
+    page(`<input type="search" id="s"><input type="password">`);
+    scanLoginForm(creds);
+    expect(input("#s").value).toBe("");
+  });
+
+  it.each([
+    'autocomplete="cc-csc"',
+    'name="cvv"',
+    'name="cardSecurityCode"',
+    'name="card_number"',
+    'name="userSSN"',
+    'name="tin"',
+    'maxlength="1"',
+    'name="securityAnswer"',
+  ])("does not take a masked box for a password: %s", (attributes) => {
+    page(`<input type="password" id="x" ${attributes}>`);
+    expect(scanLoginForm(creds).hasPassword).toBe(false);
+    expect(input("#x").value).toBe("");
+  });
+
+  it.each([
+    'name="pin"',
+    'name="setting"',
+    'name="answerPassword"',
+    'name="cardPin"',
+  ])("still takes a password box: %s", (attributes) => {
+    page(`<input type="password" id="x" ${attributes}>`);
+    expect(scanLoginForm(creds).passwordFilled).toBe(true);
   });
 
   it("reports no login form without a visible password field", () => {

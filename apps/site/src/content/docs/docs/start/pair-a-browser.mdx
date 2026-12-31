@@ -56,25 +56,37 @@ Either side tells the relay. If the relay cannot be reached, the phone says so, 
 
 ## What a sign-in looks like
 
-1. Open a page with a login form and click the Zarkey button in the toolbar. The popup shows the site and **Fill from phone**. Click it.
-2. The popup shows a two-digit number, for example **Tap 42 on your phone**. A bar counts down the 60 seconds the request lasts.
+1. Open a page with a login form and click the username or password box. A list opens under it. Click **Fill from** and the name of your phone.
+2. The list makes way for a two-digit number, for example **Tap 42 on your phone**. A bar counts down the 60 seconds the request lasts.
 3. The phone shows a **Browser request** notification with **Open** and **Deny**. Open it. The screen shows the site, the browser's name and a countdown.
-4. Tap the same number on the phone. It shows three. A wrong number denies the request. **Deny** also denies it. After the right number, the popup shows **Choose the login on your phone**.
+4. Tap the same number on the phone. It shows three. A wrong number denies the request. **Deny** also denies it. After the right number, the browser shows **Choose the login on your phone**.
 5. Under **Send which account?**, tap the login. Logins for the site come first, the last used one at the top. **Search** finds any other entry.
 6. Confirm with your fingerprint, or your passphrase if the phone asks. If the app is already unlocked, it does not ask again.
-7. The phone shows **Sent to** the browser. The popup fills the page and shows **Filled**.
+7. The phone shows **Sent to** the browser. The login is filled into the page.
 
 <div class="doc-shots">
   <Picture class="doc-popup" src={popupNumber} alt="The extension popup showing the phone's name at the top right, the number 54, Tap 54 on your phone, the site github.com and the time left" formats={["avif", "webp"]} fallbackFormat="webp" widths={[300, 360]} sizes="300px" loading="lazy" />
   <Phone class="doc-shot" src={approval} alt="The sign-in request on the phone with the numbers 54, 10 and 41 to tap" sizes="230px" />
 </div>
 
-If nobody answers in 60 seconds, the popup shows **Timed out** with **Try again**. If you deny, it shows **Denied on the phone**.
+If nobody answers in 60 seconds, the list shows **No answer from** and the name of your phone. If you deny, it shows **Denied on the phone**. Both let you try again.
+
+You can also start from the popup: click the Zarkey button in the toolbar, then **Fill from phone**.
+
+### The list in login boxes
+
+- The Zarkey icon at the end of the box opens and closes the list. The arrow keys and Enter choose a row, and Escape closes it.
+- With several phones paired, each has its own row. The one you choose is asked first next time.
+- Opening the list sends nothing. Your phone is asked only when you choose a row.
+- **To hide it on one site:** click **Hide on this site**. The sites are listed under **Hidden on** in the popup settings, where you can remove them.
+- **To hide it everywhere:** in the popup settings, turn off **Show in login boxes**.
+
+The list does not open on `http` pages, or in a sign-in box that belongs to another site and is embedded in the page. In a tab that was open before the extension was installed or updated, reload the page first.
 
 ### Other pages
 
-- **Sign-up or change-password page:** click **Generate password**. See [Save logins from the browser](/docs/start/save-logins).
-- **Code page:** click **Fill code from phone**. The phone asks **Send which code?**. Entries without a one-time code show **No code**. The popup shows **Code filled**.
-- **Username first:** some sites ask for the username or email on one page and the password on the next. The popup fills the first and keeps the password in memory, for up to 2 minutes, for the next page of the same site.
+- **Sign-up or change-password page:** click the new password box, then **Generate password**. See [Save logins from the browser](/docs/start/save-logins).
+- **Code page:** click the code box, then **Get code from** and the name of your phone. The phone asks **Send which code?**. Entries without a one-time code show **No code**.
+- **Username first:** some sites ask for the username or email on one page and the password on the next. Zarkey fills the first and keeps the password in memory, for up to 2 minutes. On the next page of the same site, click the password box to fill it.
 
 If no request reaches the phone, see [Troubleshooting](/docs/reference/troubleshooting).

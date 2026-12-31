@@ -1,5 +1,5 @@
-// Which passwords the phone filled in each tab, so no card offers to save them
-// again. Only a salted hash is kept, in session storage.
+// Which passwords and codes the phone filled in each tab, so no card offers to
+// save them again. Only a salted hash is kept, in session storage.
 
 const KEY = "filledLogins";
 const KEPT_PER_TAB = 4;

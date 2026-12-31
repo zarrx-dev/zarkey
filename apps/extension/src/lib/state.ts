@@ -19,6 +19,8 @@ export type PopupState =
       want?: "login" | "code" | "save";
       /** The right number was tapped on the phone. For display only. */
       matched?: boolean;
+      /** Started from the dropdown in a page's login box, where it also ends. */
+      box?: boolean;
       /** A save: the pending login being saved, and the username sent with it. */
       itemId?: string;
       username?: string;

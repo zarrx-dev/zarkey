@@ -23,9 +23,11 @@ If nobody answers in time, the card shows **No answer** with **Try again**. If y
 
 ## Generate a password
 
-1. On a sign-up or change-password page, click the Zarkey button in the toolbar, then **Generate password**.
-2. Choose **Characters** or **Words** and the options, then click **Use password**. The password is filled into the page.
+1. On a sign-up or change-password page, click the new password box, then **Generate password**.
+2. Click **Use password**. The password is filled into the page.
 3. Submit the page. The card offers to save it.
+
+To choose **Characters** or **Words** and other options, click the Zarkey button in the toolbar, then **Generate password**. The list in the box uses the options you chose last.
 
 Until it is saved, the password is listed under **Not saved yet** in the popup, with **Save**, **Copy** and **Discard**.
 

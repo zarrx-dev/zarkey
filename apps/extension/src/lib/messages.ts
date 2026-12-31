@@ -58,6 +58,10 @@ export interface View {
   offerSave: boolean;
   /** Sites on "Never save on". */
   neverSave: string[];
+  /** The "Show in login boxes" switch as it shows. */
+  showInBoxes: boolean;
+  /** Sites on "Hidden on". */
+  hiddenOn: string[];
 }
 
 export async function send<T>(request: Request): Promise<T> {
