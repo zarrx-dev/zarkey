@@ -338,6 +338,48 @@ describe("card and PIN fields", () => {
   });
 });
 
+describe("a masked security answer", () => {
+  const answer = `<input type="password" name="securityAnswer" id="a">`;
+
+  it("is not a password to save", () => {
+    page(`<form><input name="username" id="u">${answer}</form>`);
+    type({ "#u": "alex", "#a": "rex" });
+    expect(read()).toEqual({ username: "alex", password: "" });
+    expect(passwordOnShow(null)).toBe(false);
+    reveal("#a");
+    expect(read()).toEqual({ username: "alex", password: "" });
+  });
+
+  it("leaves the real password to be saved", () => {
+    page(`<form><input name="username" id="u">${answer}
+      <input type="password" id="p"><button id="go">Sign in</button></form>`);
+    type({ "#u": "alex", "#a": "rex", "#p": "pw" });
+    expect(read()).toEqual({ username: "alex", password: "pw" });
+    reveal("#a");
+    el("#u").value = "";
+    expect(read()).toEqual({ username: "", password: "pw" });
+  });
+
+  it("still sends a page without a form", () => {
+    page(`<div><input name="username" id="u"><input type="password" id="p">
+      ${answer}<button type="button" id="go">Sign in</button></div>`);
+    type({ "#u": "alex", "#p": "pw", "#a": "rex" });
+    expect(submittedByClick(el("#go"))).toBeNull();
+    expect(submittedByEnter(el("#a"))).toBe(true);
+    expect(readSubmitted(null)).toMatchObject({ password: "pw" });
+  });
+
+  it.each([
+    `name="passwordAnswer"`,
+    `name="securityAnswer" autocomplete="current-password"`,
+  ])("is not what %s is", (attributes) => {
+    page(`<form><input name="username" id="u">
+      <input type="password" ${attributes} id="p"></form>`);
+    type({ "#u": "alex", "#p": "pw" });
+    expect(read()).toEqual({ username: "alex", password: "pw" });
+  });
+});
+
 describe("whether a password field is left", () => {
   it("counts a visible one, and the submitted one shown as text", () => {
     page(`<div id="box"><input type="password" id="p"></div>`);

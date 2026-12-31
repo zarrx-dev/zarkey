@@ -542,6 +542,59 @@ describe("saving from the card", () => {
   });
 });
 
+describe("a tab that never answers", () => {
+  const five = { tabId: 5, origin: ORIGIN };
+
+  /** Tab 4 is frozen, or showing an alert(): its messages never settle. */
+  function freeze() {
+    vi.spyOn(chrome.tabs, "sendMessage").mockImplementation(((
+      tabId: number,
+      update: { card: unknown },
+    ) => {
+      updates.push({ tabId, card: update.card });
+      return tabId === TAB.tabId ? new Promise(() => {}) : Promise.resolve();
+    }) as never);
+  }
+
+  it("still has its own save sent and ended", async () => {
+    const pairing = await paired();
+    await submit();
+    freeze();
+    const { request, answer } = await pressSave(pairing);
+    expect(request).toMatchObject({ kind: "save", password: PASSWORD });
+    await answer("saved");
+    expect(await ready()).toMatchObject({ state: "saved" });
+  });
+
+  it("does not stop another tab's updates and replies", async () => {
+    await paired();
+    await submit();
+    await submit(PASSWORD, "other", five);
+    freeze();
+    const [item] = await listPending();
+    void startSave(item.id);
+    await vi.waitFor(() => {
+      expect(posts).toHaveLength(1);
+    });
+    expect(await show(five)).toMatchObject({ busy: true });
+    updates.length = 0;
+    await pushCards();
+    expect(updates).toContainEqual({
+      tabId: 5,
+      card: expect.objectContaining({ busy: true }),
+    });
+  });
+
+  it("does not keep another tab's card when the switch goes off", async () => {
+    await paired();
+    await submit();
+    await submit(PASSWORD, "other", five);
+    freeze();
+    await dropOffers();
+    expect(updates).toContainEqual({ tabId: 5, card: null });
+  });
+});
+
 describe("choosing the phone on the card", () => {
   /** Two phones; the second one is current. */
   async function twoPhones() {

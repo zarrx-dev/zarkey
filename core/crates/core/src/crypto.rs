@@ -198,7 +198,8 @@ impl Keyring {
     /// 1. A fingerprint or key id (hex, optional `0x` and trailing `!`, primary key or subkey):
     ///    the key or keys it names.
     /// 2. An email address (optionally in `<...>`): every key with a user id whose email part
-    ///    equals it, case-insensitive. Several keys are all recipients, not an error.
+    ///    equals it, case-insensitive. Several keys are all recipients, not an error. Revoked
+    ///    ones are left out, unless all of them are revoked.
     /// 3. Otherwise: a case-insensitive substring of a user id, which must match exactly one
     ///    key (`AmbiguousRecipient` for more, `RecipientNotFound` for none).
     ///
@@ -278,10 +279,14 @@ fn resolve_uid<'a>(
     allow: &dyn Fn(&SignedPublicKey) -> bool,
 ) -> Result<Vec<&'a SignedPublicKey>> {
     if let Some(email) = spec_email(spec) {
-        let exact: Vec<&SignedPublicKey> = candidates
+        let mut exact: Vec<&SignedPublicKey> = candidates
             .iter()
             .filter(|key| allow(key) && uid_has_email(key, &email))
             .collect();
+        // A revoked key must not block writes to the one that replaced it.
+        if exact.iter().any(|key| !primary_revoked(key)) {
+            exact.retain(|key| !primary_revoked(key));
+        }
         if !exact.is_empty() {
             return Ok(exact);
         }
@@ -523,18 +528,33 @@ fn primary_expired(key: &SignedPublicKey, now: u32) -> bool {
         .is_some_and(|s| key_expired(s, key.primary_key.created_at(), now))
 }
 
+/// Whether the primary key has revoked itself. A revocation that does not verify is ignored:
+/// anyone who can edit the shared store could otherwise disable a key.
+fn primary_revoked(key: &SignedPublicKey) -> bool {
+    key.details.revocation_signatures.iter().any(|s| {
+        s.typ() == Some(SignatureType::KeyRevocation) && s.verify_key(&key.primary_key).is_ok()
+    })
+}
+
+/// How errors name a key: its primary user id, else its fingerprint.
+fn key_name(key: &SignedPublicKey) -> String {
+    primary_user_id(key).unwrap_or_else(|| fingerprint_hex(key))
+}
+
 /// What a message to one recipient is encrypted to.
 enum Target<'a> {
     Subkey(&'a SignedPublicSubKey),
     Primary,
 }
 
-/// The newest-created subkey that may be encrypted to, else the primary key if it may be. An
-/// expired primary key makes the whole key expired. Subkey bindings are not verified here:
-/// that happens when a key enters a `Keyring`.
+/// The newest-created subkey that may be encrypted to, else the primary key if it may be. A
+/// revoked primary key makes the whole key revoked, and an expired one makes it expired.
+/// Subkey bindings are not verified here: that happens when a key enters a `Keyring`.
 fn encryption_target(key: &SignedPublicKey, now: u32) -> Result<Target<'_>> {
-    let expired =
-        || Error::KeyExpired(primary_user_id(key).unwrap_or_else(|| fingerprint_hex(key)));
+    if primary_revoked(key) {
+        return Err(Error::KeyRevoked(key_name(key)));
+    }
+    let expired = || Error::KeyExpired(key_name(key));
     if primary_expired(key, now) {
         return Err(expired());
     }

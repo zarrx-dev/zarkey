@@ -16,6 +16,7 @@ import { Result } from "../../components/result";
 import { SettingRow } from "../../components/setting-row";
 import { SiteTile } from "../../components/site-tile";
 import { TextField } from "../../components/text-field";
+import { isUnusableKey } from "../../lib/error-text";
 import { describeError, loadRemote, pushRemote } from "../../lib/git-sync";
 import { appPaths } from "../../lib/paths";
 import { useSession } from "../../lib/session";
@@ -178,7 +179,7 @@ export function NewKeyScreen() {
         } else {
           const kind = errorKind(error);
           let message: string | undefined;
-          if (kind === "key-expired") {
+          if (isUnusableKey(kind)) {
             message = describeError(error);
             // Ask about this key again later, and keep it from blocking other saves.
             if (addedTrust.current) {

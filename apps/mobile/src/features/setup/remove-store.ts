@@ -1,5 +1,5 @@
 import { removeStore } from "@zarkey/native";
-import { forgetRecentFills } from "../../../modules/zarkey-keystore";
+import { forgetStore } from "../../../modules/zarkey-keystore";
 import { appPaths } from "../../lib/paths";
 import { removeIfPresent, removeIncomingStores } from "./setup-files";
 
@@ -9,7 +9,7 @@ import { removeIfPresent, removeIncomingStores } from "./setup-files";
  */
 export function removeStoreAndRemote(): void {
   removeStore(appPaths.store);
-  forgetRecentFills();
+  forgetStore();
   removeIfPresent(appPaths.remote);
   removeIfPresent(appPaths.trustedKeys);
   removeIfPresent(appPaths.localFolders);

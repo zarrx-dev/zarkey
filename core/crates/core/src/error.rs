@@ -35,6 +35,9 @@ pub enum Error {
     #[error("the key has expired: {0}")]
     KeyExpired(String),
 
+    #[error("the key has been revoked: {0}")]
+    KeyRevoked(String),
+
     #[error("no secret key loaded in the keyring")]
     NoSecretKey,
 
@@ -116,6 +119,7 @@ impl Error {
             Error::AmbiguousRecipient(_) => "ambiguous-recipient",
             Error::NoEncryptionKey(_) => "no-encryption-key",
             Error::KeyExpired(_) => "key-expired",
+            Error::KeyRevoked(_) => "key-revoked",
             Error::NoSecretKey => "no-secret-key",
             Error::NoTrustedRecipients(_) => "no-trusted-recipients",
             Error::NoKeyData => "no-key-data",

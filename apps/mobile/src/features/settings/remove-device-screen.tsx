@@ -15,6 +15,7 @@ import { ProgressPanel } from "../../components/progress-panel";
 import { Result } from "../../components/result";
 import { SettingRow } from "../../components/setting-row";
 import { TextField } from "../../components/text-field";
+import { isUnusableKey } from "../../lib/error-text";
 import { describeError, loadRemote, pushRemote } from "../../lib/git-sync";
 import { appPaths } from "../../lib/paths";
 import { useSession } from "../../lib/session";
@@ -140,7 +141,7 @@ export function RemoveDeviceScreen() {
           setPhase({
             name: "failed",
             kind,
-            message: kind === "key-expired" ? describeError(error) : undefined,
+            message: isUnusableKey(kind) ? describeError(error) : undefined,
           });
         }
       } finally {

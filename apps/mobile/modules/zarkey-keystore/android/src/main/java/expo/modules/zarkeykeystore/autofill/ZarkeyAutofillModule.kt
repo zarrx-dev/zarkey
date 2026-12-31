@@ -176,9 +176,13 @@ class ZarkeyAutofillModule : Module() {
       }
     }
 
-    // The store is being removed: what was filled from it is forgotten, on disk too.
-    Function("forgetRecentFills") {
-      recentFills.clear()
+    // The store is being removed: what was filled from it, the apps remembered for its entries and
+    // the passwords generated into it are forgotten, on disk too. One failing leaves the rest to
+    // run and the removal to go on.
+    Function("forgetStore") {
+      runCatching { recentFills.clear() }
+      runCatching { indexFile.clear() }
+      runCatching { generatedPasswords.clear() }
       Unit
     }
 
