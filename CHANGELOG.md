@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.1 - 2026-12-31
+
 ### Changed
 
 - **mobile**: One-time codes are no longer copied after a login is filled. Turn on "Copy one-time code after filling" in Settings, Autofill to have them copied.
