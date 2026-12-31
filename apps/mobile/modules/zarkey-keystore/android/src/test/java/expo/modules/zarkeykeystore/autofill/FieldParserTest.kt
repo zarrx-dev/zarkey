@@ -273,6 +273,86 @@ class FieldParserTest {
   }
 
   @Test
+  fun aPasswordOrCodeBoxIsAPasswordThatMayTakeACode() {
+    val boxes = listOf(
+      web(1, mapOf("type" to "text", "name" to "password", "label" to "Password or OTP")).copy(inputType = 0x91),
+      web(1, mapOf("type" to "text", "placeholder" to "Password or OTP")),
+      web(1, mapOf("type" to "text", "name" to "x1", "label" to "Password or OTP")),
+      web(1, mapOf("type" to "password", "label" to "Password or OTP")),
+      input(1) { copy(hint = "Password or OTP") },
+      input(1) { copy(hint = "Password or OTP", inputType = textPassword) },
+    )
+    boxes.forEach {
+      val form = FieldParser.parse(page(it))
+      assertEquals(listOf(1 to FieldKind.PASSWORD), kinds(form))
+      assertEquals(1, form.possibleCodeToken)
+    }
+  }
+
+  @Test
+  fun onlyOnePasswordBoxThatNamesACodeMayTakeIt() {
+    val plain = FieldParser.parse(page(web(1, mapOf("type" to "password", "name" to "passcode"))))
+    assertNull(plain.possibleCodeToken)
+    val two = mapOf("type" to "password", "label" to "Password or OTP")
+    assertNull(FieldParser.parse(page(web(1, two), web(2, two))).possibleCodeToken)
+  }
+
+  @Test
+  fun aBoxAskingWhereToSendTheCodeIsAUsername() {
+    val words = "Enter mobile number to get OTP"
+    val boxes = listOf(
+      web(1, mapOf("type" to "tel", "placeholder" to words)),
+      web(1, mapOf("type" to "text", "placeholder" to words)),
+      web(1, mapOf("type" to "tel", "name" to "x1", "label" to words)),
+    )
+    boxes.forEach { assertEquals(listOf(1 to FieldKind.USERNAME), kinds(FieldParser.parse(page(it)))) }
+    val beside = FieldParser.parse(
+      page(
+        web(1, mapOf("type" to "text", "name" to "x1", "label" to "Email or mobile, we send a one-time code")),
+        web(2, mapOf("type" to "password")),
+      ),
+    )
+    assertEquals(listOf(1 to FieldKind.USERNAME, 2 to FieldKind.PASSWORD), kinds(beside))
+  }
+
+  @Test
+  fun boxesForTheCodeItselfStayCodeBoxes() {
+    val boxes = listOf(
+      web(1, mapOf("label" to "Enter the code sent to your email")),
+      web(1, mapOf("placeholder" to "Enter the code sent to your email")),
+      web(1, mapOf("placeholder" to "Enter the OTP sent to your phone")),
+      web(1, mapOf("label" to "6-digit code we sent to your mobile number")),
+      web(1, mapOf("label" to "Email verification code")),
+      web(1, mapOf("placeholder" to "Mobile OTP")),
+      web(1, mapOf("name" to "otp_password")),
+      web(1, mapOf("name" to "emailOtp")),
+      web(1, mapOf("name" to "mobile_otp")),
+      input(1) { copy(hint = "OTP", inputType = textPassword) },
+      input(1) { copy(hint = "One-time password", inputType = textPassword) },
+    )
+    boxes.forEach { assertEquals(listOf(1 to FieldKind.ONE_TIME_CODE), kinds(FieldParser.parse(page(it)))) }
+  }
+
+  @Test
+  fun theLabelDoesNotTurnAPasswordBoxIntoACodeBox() {
+    val label = "Password (we'll send a one-time code if you forget it)"
+    val passwords = listOf(
+      web(1, mapOf("type" to "text", "name" to "password", "label" to label)),
+      web(1, mapOf("type" to "text", "name" to "x1", "label" to "Enter OTP")).copy(inputType = 0x91),
+    )
+    passwords.forEach {
+      val form = FieldParser.parse(page(it))
+      assertEquals(listOf(1 to FieldKind.PASSWORD), kinds(form))
+      assertEquals(1, form.possibleCodeToken)
+    }
+    val codes = listOf(
+      web(1, mapOf("type" to "text", "name" to "x1", "label" to "Enter OTP")),
+      web(1, mapOf("type" to "text", "placeholder" to "One time password")),
+    )
+    codes.forEach { assertEquals(listOf(1 to FieldKind.ONE_TIME_CODE), kinds(FieldParser.parse(page(it)))) }
+  }
+
+  @Test
   fun onlyAWebPageKeepsBeingAskedAbout() {
     val check = FieldParser.parse(page(web(1, mapOf("name" to "captcha")).copy(webDomain = "signin.example.com")))
     assertTrue(check.fields.isEmpty())

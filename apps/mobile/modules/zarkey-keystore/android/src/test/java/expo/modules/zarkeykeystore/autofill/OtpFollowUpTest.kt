@@ -151,6 +151,15 @@ class OtpFollowUpTest {
   }
 
   @Test
+  fun aPasswordOrCodeBoxKeepsItsLoginAndGetsTheCodeToo() {
+    val form = ParsedForm(listOf(ParsedField(2, FieldKind.PASSWORD)), null, possibleCodeToken = 2)
+    val recent = RecentFill("google.com/alice", true, null, 0)
+    assertEquals(listOf(2), OtpFollowUp.codeTokens(form, recent))
+    assertEquals(emptyList<Int>(), OtpFollowUp.codeTokens(form, null))
+    assertEquals(listOf(2), form.tokens(FieldKind.PASSWORD))
+  }
+
+  @Test
   fun aSplitCodeGoesOneDigitPerBoxOrWholeIntoTheFirst() {
     assertEquals(listOf("1", "2", "3", "4", "5", "6"), OtpFollowUp.boxValues("123456", 6))
     assertEquals(listOf("12345678", null, null, null, null, null), OtpFollowUp.boxValues("12345678", 6))
