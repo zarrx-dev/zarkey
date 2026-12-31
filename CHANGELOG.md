@@ -11,6 +11,7 @@
 ### Changed
 
 - **site**: The privacy policy, the security model and the guides describe the icon and list in login boxes.
+- **site**: The troubleshooting page says what to do when a key has been revoked.
 
 ### Fixed
 
