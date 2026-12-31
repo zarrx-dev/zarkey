@@ -1,6 +1,6 @@
 import { sealAnswer } from "@zarkey/protocol";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { makePairing, memoryArea } from "./test-utils.ts";
+import { fakeScripting, makePairing, memoryArea } from "./test-utils.ts";
 
 const posts: { path: string; body: Record<string, unknown> }[] = [];
 let onMessage: (message: { type: string; env?: unknown }) => void = () => {};
@@ -38,33 +38,22 @@ beforeEach(() => {
       get: async () => ({ id: 1, url: "https://ovh.com/auth" }),
     },
     scripting: {
-      executeScript: async (inject: {
-        func: { name: string };
-        args: unknown[];
-      }) => {
-        const name = inject.func.name;
-        scripts.push({ name, args: inject.args });
+      executeScript: fakeScripting((name, args) => {
+        scripts.push({ name, args });
         if (name === "scanFocusedBox") {
-          return [
-            {
-              result: {
-                isBox: boxFocused,
-                filled: boxFocused && !!inject.args[0],
-              },
-            },
-          ];
+          return { isBox: boxFocused, filled: boxFocused && !!args[0] };
         }
         if (name === "scanSignupForm") {
-          return [{ result: { isSignup: false } }];
+          return { isSignup: false };
         }
         if (name === "scanLoginForm") {
-          return [{ result: { hasPassword: false, passwordFilled: false } }];
+          return { hasPassword: false, passwordFilled: false };
         }
         if (name === "scanIdentifierForm") {
-          return [{ result: { isIdentifierPage: false, filled: false } }];
+          return { isIdentifierPage: false, filled: false };
         }
-        return [{ result: { isCodePage: false, filled: false } }];
-      },
+        return { isCodePage: false, filled: false };
+      }),
     },
   });
 });

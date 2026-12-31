@@ -15,15 +15,9 @@ import {
   REQUEST_LIFETIME_MS,
 } from "./config.ts";
 import { hiddenList, showOn } from "./drop-settings.ts";
-import {
-  scanCodeForm,
-  scanFocusedBox,
-  scanIdentifierForm,
-  scanLoginForm,
-  scanSignupForm,
-} from "./fill.ts";
 import { rememberFilled } from "./filled-logins.ts";
 import type { PageProbe, View } from "./messages.ts";
+import { scanPage } from "./page-scan.ts";
 import {
   clearEndAlarm,
   isGone,
@@ -218,12 +212,8 @@ async function fillHeld(
   const { username, password } = held;
   // Before filling, since a page may submit as soon as it is filled.
   await rememberFilled(tabId, origin, password);
-  const [result] = await chrome.scripting.executeScript({
-    target: { tabId },
-    func: scanLoginForm,
-    args: [{ password }],
-  });
-  if (!result?.result?.passwordFilled) {
+  const result = await scanPage(tabId, "scanLoginForm", { password });
+  if (!result?.passwordFilled) {
     return false;
   }
   dropHeld();
@@ -248,22 +238,13 @@ export async function fillHeldPassword(
     if (!(await tabOn(tabId, origin))) {
       return false;
     }
-    const [signup] = await chrome.scripting.executeScript({
-      target: { tabId },
-      func: scanSignupForm,
-      args: [null],
-    });
-    if (signup?.result?.isSignup) {
+    const signup = await scanPage(tabId, "scanSignupForm", null);
+    if (signup?.isSignup) {
       return false;
     }
-    const [login] = await chrome.scripting.executeScript({
-      target: { tabId },
-      func: scanLoginForm,
-      args: [null],
-    });
+    const login = await scanPage(tabId, "scanLoginForm", null);
     return (
-      login?.result?.hasPassword === true &&
-      (await fillHeld(tabId, origin, false))
+      login?.hasPassword === true && (await fillHeld(tabId, origin, false))
     );
   } catch {
     return false;
@@ -359,48 +340,28 @@ export async function probe(): Promise<PageProbe> {
     return { status: "unsupported" };
   }
   try {
-    const [signupResult] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: scanSignupForm,
-      args: [null],
-    });
-    if (signupResult?.result?.isSignup) {
+    const signup = await scanPage(tab.id, "scanSignupForm", null);
+    if (signup?.isSignup) {
       await trackUsername(tab.id, origin);
       return { status: "signup", origin };
     }
-    const [result] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: scanLoginForm,
-      args: [null],
-    });
-    if (result?.result?.hasPassword) {
+    const login = await scanPage(tab.id, "scanLoginForm", null);
+    if (login?.hasPassword) {
       if (await fillHeld(tab.id, origin)) {
         return { status: "filled", origin };
       }
       return { status: "login", origin };
     }
-    const [identifierResult] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: scanIdentifierForm,
-      args: [null],
-    });
-    if (identifierResult?.result?.isIdentifierPage) {
+    const identifier = await scanPage(tab.id, "scanIdentifierForm", null);
+    if (identifier?.isIdentifierPage) {
       return { status: "identifier", origin };
     }
-    const [codeResult] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: scanCodeForm,
-      args: [null],
-    });
-    if (codeResult?.result?.isCodePage) {
+    const code = await scanPage(tab.id, "scanCodeForm", null);
+    if (code?.isCodePage) {
       return { status: "code", origin };
     }
-    const [boxResult] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: scanFocusedBox,
-      args: [null],
-    });
-    return boxResult?.result?.isBox
+    const box = await scanPage(tab.id, "scanFocusedBox", null);
+    return box?.isBox
       ? { status: "unrecognised-box", origin }
       : { status: "no-login", origin };
   } catch {
@@ -421,14 +382,15 @@ async function trackUsername(tabId: number, origin: string): Promise<void> {
   if (items.length === 0) {
     return;
   }
-  const [scan] = await chrome.scripting.executeScript({
-    target: { tabId },
-    func: scanSignupForm,
-    args: [null, items.map((p) => p.password)],
-  });
-  const item = items[scan?.result?.held ?? -1];
-  if (item && scan?.result?.username) {
-    await setPendingUsername(item.id, scan.result.username);
+  const scan = await scanPage(
+    tabId,
+    "scanSignupForm",
+    null,
+    items.map((p) => p.password),
+  );
+  const item = items[scan?.held ?? -1];
+  if (item && scan?.username) {
+    await setPendingUsername(item.id, scan.username);
   }
 }
 
@@ -469,13 +431,14 @@ export async function usePassword(
   let username: string;
   let replaced: string | undefined;
   try {
-    const [scan] = await chrome.scripting.executeScript({
-      target: { tabId },
-      func: scanSignupForm,
-      args: [null, earlier.map((p) => p.password)],
-    });
-    username = scan?.result?.username ?? "";
-    replaced = earlier[scan?.result?.held ?? -1]?.id;
+    const scan = await scanPage(
+      tabId,
+      "scanSignupForm",
+      null,
+      earlier.map((p) => p.password),
+    );
+    username = scan?.username ?? "";
+    replaced = earlier[scan?.held ?? -1]?.id;
   } catch {
     await report(failed);
     return { filled: false, error: message };
@@ -489,12 +452,11 @@ export async function usePassword(
   });
   let filled = false;
   try {
-    const [result] = await chrome.scripting.executeScript({
-      target: { tabId },
-      func: scanSignupForm,
-      args: [{ username: "", password }],
+    const result = await scanPage(tabId, "scanSignupForm", {
+      username: "",
+      password,
     });
-    filled = result?.result?.passwordFilled === true;
+    filled = result?.passwordFilled === true;
   } catch {
     filled = false;
   }
@@ -1044,20 +1006,12 @@ async function handleAnswer(
       // A box for a password or a code would have the code offered for saving.
       // Before filling, since a page may submit as soon as it is filled.
       await rememberFilled(tabId, origin, answer.code);
-      const [codeResult] = await chrome.scripting.executeScript({
-        target: { tabId },
-        func: scanCodeForm,
-        args: [answer.code],
-      });
-      let codeFilled = codeResult?.result?.filled === true;
-      if (!codeFilled && !codeResult?.result?.isCodePage) {
+      const codeResult = await scanPage(tabId, "scanCodeForm", answer.code);
+      let codeFilled = codeResult?.filled === true;
+      if (!codeFilled && !codeResult?.isCodePage) {
         // No code field recognised: the box that has the cursor takes it.
-        const [box] = await chrome.scripting.executeScript({
-          target: { tabId },
-          func: scanFocusedBox,
-          args: [answer.code],
-        });
-        codeFilled = box?.result?.filled === true;
+        const box = await scanPage(tabId, "scanFocusedBox", answer.code);
+        codeFilled = box?.filled === true;
       }
       if (codeFilled) {
         await finish(mine, { kind: "filled", origin, code: true, tabId });
@@ -1065,7 +1019,7 @@ async function handleAnswer(
         await finish(mine, {
           kind: "error",
           message:
-            codeResult?.result?.reason === "length"
+            codeResult?.reason === "length"
               ? "The code didn't fit the boxes on this page."
               : "No code field on this page.",
           tabId,
@@ -1083,35 +1037,26 @@ async function handleAnswer(
     }
     const username = answer.username;
     await rememberFilled(tabId, origin, answer.password);
-    const [result] = await chrome.scripting.executeScript({
-      target: { tabId },
-      func: scanLoginForm,
-      args: [{ username, password: answer.password }],
+    const result = await scanPage(tabId, "scanLoginForm", {
+      username,
+      password: answer.password,
     });
-    if (result?.result?.passwordFilled) {
+    if (result?.passwordFilled) {
       await finish(mine, { kind: "filled", origin, username, tabId });
       return;
     }
     // A page that asks for the username or email first: fill that now and
     // keep the password in memory for the password page.
-    const [idResult] = await chrome.scripting.executeScript({
-      target: { tabId },
-      func: scanIdentifierForm,
-      args: [username],
-    });
-    let identifier: "email" | "username" | null = idResult?.result?.filled
-      ? idResult.result.isEmail
+    const idResult = await scanPage(tabId, "scanIdentifierForm", username);
+    let identifier: "email" | "username" | null = idResult?.filled
+      ? idResult.isEmail
         ? "email"
         : "username"
       : null;
     if (!identifier) {
       // Nothing recognised: the box that has the cursor takes the username.
-      const [box] = await chrome.scripting.executeScript({
-        target: { tabId },
-        func: scanFocusedBox,
-        args: [username],
-      });
-      if (box?.result?.filled) {
+      const box = await scanPage(tabId, "scanFocusedBox", username);
+      if (box?.filled) {
         identifier = username.includes("@") ? "email" : "username";
       }
     }

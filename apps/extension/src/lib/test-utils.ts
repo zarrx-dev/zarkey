@@ -4,7 +4,45 @@ import {
   phoneAcceptPairing,
   phoneOpenOffer,
 } from "@zarkey/protocol";
+import { SCANS_KEY } from "./page-scan.ts";
 import type { StoredPairing } from "./state.ts";
+
+/**
+ * Stands in for chrome.scripting.executeScript as scanPage() uses it. Putting
+ * page.js in does nothing; the call that follows is answered by `answer`.
+ */
+export function fakeScripting(
+  answer: (name: string, args: unknown[], tabId: number) => unknown,
+) {
+  return async (inject: {
+    target: { tabId: number };
+    files?: string[];
+    func?: (...all: never[]) => unknown;
+    args?: unknown[];
+  }) => {
+    if (!inject.func) {
+      return [{}];
+    }
+    const scans = new Proxy(
+      {},
+      {
+        get:
+          (_, name: string) =>
+          (...args: unknown[]) =>
+            answer(name, args, inject.target.tabId),
+      },
+    );
+    const func = inject.func as (...all: unknown[]) => unknown;
+    Object.assign(globalThis, { [SCANS_KEY]: scans });
+    let result: unknown;
+    try {
+      result = func(...(inject.args ?? []));
+    } finally {
+      Reflect.deleteProperty(globalThis, SCANS_KEY);
+    }
+    return [{ result: await result }];
+  };
+}
 
 /** An in-memory stand-in for a chrome.storage area. */
 export function memoryArea(): {

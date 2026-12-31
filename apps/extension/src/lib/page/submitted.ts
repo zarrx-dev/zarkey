@@ -1,7 +1,18 @@
 // Reads a login from the page at the moment it is submitted. It runs in the
 // content script: nothing here sends, keeps or logs anything.
 
-import { scanSignupForm } from "./fill.ts";
+import { autocompleteTokens, enabledInputs, precedes, visible } from "./dom.ts";
+import { findSignup } from "./find-signup.ts";
+import { look } from "./look.ts";
+import {
+  isAnswerWhenSaving,
+  isCaptcha,
+  isCardNumberWhenSaving,
+  isOneTimeCodeWhenSaving,
+  isPaymentWhenSaving,
+  namesAccountByAttribute,
+} from "./rules.ts";
+import { ACCOUNT_NAME, EMAIL_ADDRESS, NOT_SENDING } from "./words.ts";
 
 export interface Submitted {
   /** Empty when the page had none. */
@@ -10,36 +21,6 @@ export interface Submitted {
   password: string;
   /** The password field it was read from. */
   field: HTMLInputElement | null;
-}
-
-export function visible(el: Element): boolean {
-  const win = el.ownerDocument.defaultView ?? window;
-  for (let n: Element | null = el; n; n = n.parentElement) {
-    if (
-      n.hasAttribute("hidden") ||
-      win.getComputedStyle(n).display === "none"
-    ) {
-      return false;
-    }
-  }
-  const style = win.getComputedStyle(el);
-  if (style.visibility === "hidden" || style.visibility === "collapse") {
-    return false;
-  }
-  // happy-dom and other layout-less environments report a zero-size root.
-  if (el.ownerDocument.documentElement.getBoundingClientRect().width > 0) {
-    const rect = el.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function inputs(): HTMLInputElement[] {
-  return Array.from(document.querySelectorAll("input")).filter(
-    (el) => !el.disabled && visible(el),
-  );
 }
 
 /** Fields seen as password fields, which "show password" turns into text. */
@@ -54,80 +35,6 @@ export function rememberPasswords(): void {
   }
 }
 
-/** Lower case, with camelCase split into words. */
-function wordsOf(text: string): string {
-  return text.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
-}
-
-function autocompleteTokens(el: HTMLInputElement): string[] {
-  return (el.getAttribute("autocomplete") ?? "").toLowerCase().split(/\s+/);
-}
-
-const CARD_NUMBER =
-  /(?<![a-z])(?:(?:(?:credit|debit)[ _-]?)?card[ _-]?(?:number|num|no)|cc[ _-]?num(?:ber)?)(?![a-z])/;
-const PAYMENT =
-  /(?<![a-z])(?:cvv2?|cvc2?|csc|cvn|pin(?:[ _-]?code)?|(?:security|card)[ _-]?code|(?:card|cc)[ _-]?exp(?:iry|iration)?(?:[ _-]?(?:date|month|year))?)(?![a-z])/;
-
-/** Whether the field's name or label has the words. Its value is not read. */
-function isCalled(
-  el: HTMLInputElement,
-  pattern: RegExp,
-  texts = [
-    el.name,
-    el.id,
-    el.getAttribute("placeholder"),
-    el.getAttribute("aria-label"),
-    ...Array.from(el.labels ?? [], (label) => label.textContent),
-  ],
-): boolean {
-  // These say it is a login field, whatever it is called.
-  if (
-    autocompleteTokens(el).some((t) =>
-      ["current-password", "new-password", "username"].includes(t),
-    )
-  ) {
-    return false;
-  }
-  return texts.some((text) => pattern.test(wordsOf(text ?? "")));
-}
-
-function isCardNumber(el: HTMLInputElement): boolean {
-  return (
-    autocompleteTokens(el).some((t) => t.startsWith("cc-")) ||
-    isCalled(el, CARD_NUMBER)
-  );
-}
-
-/** A card or PIN field, which is never part of a login. */
-function isPayment(el: HTMLInputElement): boolean {
-  return isCardNumber(el) || isCalled(el, PAYMENT);
-}
-
-/** A box for the letters of a picture, typed but never the account. */
-function isCaptcha(el: HTMLInputElement): boolean {
-  return isCalled(el, /captcha/);
-}
-
-/** A security answer. Names and ids decide, as when filling. */
-function isAnswer(el: HTMLInputElement): boolean {
-  const names = [el.name, el.id];
-  // "passwordAnswer" and the like are passwords.
-  return (
-    isCalled(el, /answer/, names) && !isCalled(el, /password|passwd|pwd/, names)
-  );
-}
-
-function isOneTimeCode(el: HTMLInputElement): boolean {
-  const words = wordsOf(`${el.name} ${el.id}`);
-  return (
-    /one-time-code/i.test(el.getAttribute("autocomplete") ?? "") ||
-    el.maxLength === 1 ||
-    /(^|[^a-z])(otp|totp|mfa)([^a-z]|$)|2fa|one.?time|verification.?code/.test(
-      words,
-    )
-  );
-}
-
 /** A password field, or a revealed one, whatever it holds. */
 function isMasked(el: HTMLInputElement): boolean {
   return el.type === "password" || (el.type === "text" && wasPassword.has(el));
@@ -137,7 +44,12 @@ function isMasked(el: HTMLInputElement): boolean {
 function isPassword(el: HTMLInputElement): boolean {
   // The autocomplete attribute alone does not count: sites put "new-password"
   // on ordinary text boxes to stop autofill.
-  return isMasked(el) && !isOneTimeCode(el) && !isPayment(el) && !isAnswer(el);
+  return (
+    isMasked(el) &&
+    !isOneTimeCodeWhenSaving(el) &&
+    !isPaymentWhenSaving(el) &&
+    !isAnswerWhenSaving(el)
+  );
 }
 
 /** A password field is on show, or the one submitted is, even as plain text. */
@@ -149,18 +61,6 @@ export function passwordOnShow(submitted: HTMLInputElement | null): boolean {
     (el) => isPassword(el) && visible(el),
   );
 }
-
-const nameLike = /user|login|e-?mail|phone|mobile|account|identifier/i;
-
-function namesAccount(el: HTMLInputElement): boolean {
-  return (
-    /username|email|tel/i.test(el.getAttribute("autocomplete") ?? "") ||
-    nameLike.test(el.name) ||
-    nameLike.test(el.id)
-  );
-}
-
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * The account a password page already knows, kept in a box that is not shown.
@@ -178,8 +78,8 @@ function unseenAccount(form: HTMLFormElement | null): string {
       !["text", "email", "tel", "hidden"].includes(el.type) ||
       (el.type !== "hidden" && visible(el)) ||
       wasPassword.has(el) ||
-      isPayment(el) ||
-      isOneTimeCode(el)
+      isPaymentWhenSaving(el) ||
+      isOneTimeCodeWhenSaving(el)
     ) {
       continue;
     }
@@ -187,9 +87,9 @@ function unseenAccount(form: HTMLFormElement | null): string {
       marked.add(value);
     } else if (
       (el.type === "text" || el.type === "email") &&
-      (nameLike.test(el.name) || nameLike.test(el.id)) &&
+      (ACCOUNT_NAME.test(el.name) || ACCOUNT_NAME.test(el.id)) &&
       value.length <= 256 &&
-      EMAIL.test(value)
+      EMAIL_ADDRESS.test(value)
     ) {
       named.add(value);
     }
@@ -210,10 +110,10 @@ function identifierIn(
     (el) =>
       el.form === form &&
       ["text", "email", "tel"].includes(el.type) &&
-      !isPayment(el) &&
+      !isPaymentWhenSaving(el) &&
       // "userAnswer" and the like name the account too, masked or shown.
-      !isAnswer(el) &&
-      (el.type === "email" || namesAccount(el)),
+      !isAnswerWhenSaving(el) &&
+      (el.type === "email" || namesAccountByAttribute(el)),
   );
 }
 
@@ -222,9 +122,13 @@ function identifierIn(
  * and change-password forms the new password is taken, never the current one.
  */
 export function readSubmitted(form: HTMLFormElement | null): Submitted | null {
-  const all = inputs();
+  return look(() => readLogin(form));
+}
+
+function readLogin(form: HTMLFormElement | null): Submitted | null {
+  const all = enabledInputs();
   // A payment, not a login.
-  if (all.some((el) => el.form === form && isCardNumber(el))) {
+  if (all.some((el) => el.form === form && isCardNumberWhenSaving(el))) {
     return null;
   }
   const passwords = all.filter(isPassword);
@@ -235,16 +139,9 @@ export function readSubmitted(form: HTMLFormElement | null): Submitted | null {
     return username ? { username, password: "", field: null } : null;
   }
 
-  let found: HTMLInputElement[] = [];
-  scanSignupForm(
-    null,
-    undefined,
-    (targets) => {
-      found = targets;
-    },
-    passwords,
+  const targets = findSignup(passwords).targets.filter((el) =>
+    fields.includes(el),
   );
-  const targets = found.filter((el) => fields.includes(el));
   let field: HTMLInputElement | undefined;
   if (targets.length > 0) {
     const filled = targets.filter((el) => el.value);
@@ -268,18 +165,16 @@ export function readSubmitted(form: HTMLFormElement | null): Submitted | null {
       el.form === form &&
       ["text", "email", "tel"].includes(el.type) &&
       !isPassword(el) &&
-      !isPayment(el) &&
-      !isOneTimeCode(el) &&
+      !isPaymentWhenSaving(el) &&
+      !isOneTimeCodeWhenSaving(el) &&
       !isCaptcha(el) &&
-      !isAnswer(el) &&
-      Boolean(
-        first.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING,
-      ),
+      !isAnswerWhenSaving(el) &&
+      precedes(el, first),
   );
   const backwards = [...before].reverse();
   // What the person can see and typed wins over anything the page keeps unseen.
   const typed =
-    backwards.find((el) => namesAccount(el) && el.value.trim()) ??
+    backwards.find((el) => namesAccountByAttribute(el) && el.value.trim()) ??
     backwards.find((el) => el.value.trim());
   const username = typed?.value.trim() || unseenAccount(form);
   return {
@@ -291,10 +186,6 @@ export function readSubmitted(form: HTMLFormElement | null): Submitted | null {
 
 const BUTTONS =
   'button, input[type="button"], input[type="submit"], input[type="image"], [role="button"]';
-
-/** Buttons beside a password field that do not send it. */
-const NOT_SENDING =
-  /\b(show|hide|reveal|toggle|view|forgot|cancel|back|close|clear|generate|help)\b/i;
 
 function formOf(el: Element): HTMLFormElement | null {
   return (el as HTMLButtonElement).form ?? el.closest("form");
@@ -357,7 +248,7 @@ export function submittedByClick(
       return undefined;
     }
   }
-  const all = inputs();
+  const all = enabledInputs();
   const field =
     all.filter((el) => isPassword(el) && el.form === form).at(-1) ??
     identifierIn(all, form);
@@ -367,9 +258,9 @@ export function submittedByClick(
 /** For Enter in a box: whether that sends a login. */
 export function submittedByEnter(box: HTMLInputElement): boolean {
   // A masked answer is the last box of some logins: Enter there still sends.
-  if (isPassword(box) || (isMasked(box) && isAnswer(box))) {
+  if (isPassword(box) || (isMasked(box) && isAnswerWhenSaving(box))) {
     return true;
   }
   // In a form, Enter submits it and the submit event is seen.
-  return box.form === null && identifierIn(inputs(), null) === box;
+  return box.form === null && identifierIn(enabledInputs(), null) === box;
 }

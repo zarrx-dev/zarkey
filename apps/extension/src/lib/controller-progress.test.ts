@@ -1,6 +1,6 @@
 import { sealAnswer, sealProgress } from "@zarkey/protocol";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { makePairing, memoryArea } from "./test-utils.ts";
+import { fakeScripting, makePairing, memoryArea } from "./test-utils.ts";
 
 const posts: { body: Record<string, unknown> }[] = [];
 let onMessage: (message: { type: string; env?: unknown }) => void = () => {};
@@ -37,10 +37,10 @@ beforeEach(async () => {
       get: async () => ({ id: 1, url: "https://github.com/login" }),
     },
     scripting: {
-      executeScript: async (inject: unknown) => {
-        scripts.push(inject);
-        return [{ result: { passwordFilled: true } }];
-      },
+      executeScript: fakeScripting((name, args) => {
+        scripts.push({ name, args });
+        return { passwordFilled: true };
+      }),
     },
   });
 });

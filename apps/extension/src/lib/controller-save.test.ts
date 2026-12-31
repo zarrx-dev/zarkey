@@ -5,7 +5,7 @@ import {
   sealProgress,
 } from "@zarkey/protocol";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { makePairing, memoryArea } from "./test-utils.ts";
+import { fakeScripting, makePairing, memoryArea } from "./test-utils.ts";
 
 const posts: { path: string; body: Record<string, unknown> }[] = [];
 const deletes: string[] = [];
@@ -62,10 +62,10 @@ beforeEach(async () => {
       },
     },
     scripting: {
-      executeScript: async (inject: unknown) => {
-        scripts.push(inject);
-        return [{ result: {} }];
-      },
+      executeScript: fakeScripting((name, args) => {
+        scripts.push({ name, args });
+        return {};
+      }),
     },
   });
 });

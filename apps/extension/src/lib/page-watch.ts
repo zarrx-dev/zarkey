@@ -2,15 +2,15 @@
 // field to go, and show the card. It runs on every page, so it does nothing
 // until the user acts or the background has a card for this tab.
 
-import { createCard } from "./save-card.ts";
-import type { CardReply, CardUpdate, PageMessage } from "./save-messages.ts";
 import {
   passwordOnShow,
   readSubmitted,
   rememberPasswords,
   submittedByClick,
   submittedByEnter,
-} from "./submitted.ts";
+} from "./page/submitted.ts";
+import { createCard } from "./save-card.ts";
+import type { CardReply, CardUpdate, PageMessage } from "./save-messages.ts";
 
 /** How long no password field must be seen before the sign-in counts as through. */
 export const SETTLE_MS = 1_000;

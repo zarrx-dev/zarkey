@@ -1,6 +1,6 @@
 import { sealAnswer } from "@zarkey/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { makePairing, memoryArea } from "./test-utils.ts";
+import { fakeScripting, makePairing, memoryArea } from "./test-utils.ts";
 
 const posts: { path: string; body: Record<string, unknown> }[] = [];
 let onMessage: (message: { type: string; env?: unknown }) => void = () => {};
@@ -50,38 +50,26 @@ beforeEach(() => {
       get: async () => ({ id: 1, url: tabUrl }),
     },
     scripting: {
-      executeScript: async (inject: {
-        func: { name: string };
-        args: unknown[];
-      }) => {
-        const name = inject.func.name;
-        scripts.push({ name, args: inject.args });
+      executeScript: fakeScripting((name, args) => {
+        scripts.push({ name, args });
         if (name === "scanLoginForm") {
-          const fill = inject.args[0] as { password: string } | null;
-          return [
-            {
-              result: {
-                hasPassword: page === "password",
-                usernameFilled: false,
-                passwordFilled: page === "password" && fill !== null,
-              },
-            },
-          ];
+          const fill = args[0] as { password: string } | null;
+          return {
+            hasPassword: page === "password",
+            usernameFilled: false,
+            passwordFilled: page === "password" && fill !== null,
+          };
         }
         if (name === "scanIdentifierForm") {
           const isIdentifierPage = page === "identifier";
-          return [
-            {
-              result: {
-                isIdentifierPage,
-                filled: isIdentifierPage && inject.args[0] !== null,
-                isEmail: true,
-              },
-            },
-          ];
+          return {
+            isIdentifierPage,
+            filled: isIdentifierPage && args[0] !== null,
+            isEmail: true,
+          };
         }
-        return [{ result: { isCodePage: false, filled: false } }];
-      },
+        return { isCodePage: false, filled: false };
+      }),
     },
   });
 });

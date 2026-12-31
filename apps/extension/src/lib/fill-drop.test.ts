@@ -5,8 +5,14 @@ import { phoneOpenRequest, sealAnswer, sealProgress } from "@zarkey/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DropReply, DropUpdate, DropView } from "./drop-messages.ts";
 import type { View } from "./messages.ts";
+import { scans } from "./page/fill.ts";
 import type { StoredPairing } from "./state.ts";
-import { fakeAlarms, makePairing, memoryArea } from "./test-utils.ts";
+import {
+  fakeAlarms,
+  fakeScripting,
+  makePairing,
+  memoryArea,
+} from "./test-utils.ts";
 
 const relay = vi.hoisted(() => ({
   posts: [] as { q: string; env: never }[],
@@ -187,18 +193,13 @@ function fakeChrome() {
       unregisterContentScripts: async ({ ids }: { ids: string[] }) => {
         registered = registered.filter((s) => !ids.includes(s.id));
       },
-      executeScript: async (inject: {
-        target: { tabId: number };
-        func: { name: string };
-        args: unknown[];
-      }) => {
-        const { name } = inject.func;
-        scripts.push({ tabId: inject.target.tabId, name, args: inject.args });
-        const real = inject.func as (...args: unknown[]) => unknown;
-        const result =
-          page === "real" ? real(...inject.args) : scan(name, inject.args);
-        return [{ result }];
-      },
+      executeScript: fakeScripting((name, args, tabId) => {
+        scripts.push({ tabId, name, args });
+        const real = scans[name as keyof typeof scans] as (
+          ...all: unknown[]
+        ) => unknown;
+        return page === "real" ? real(...args) : scan(name, args);
+      }),
     },
   };
 }
