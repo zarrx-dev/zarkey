@@ -119,7 +119,7 @@ type ZarkeyAutofillNative = {
     hasCode: boolean,
   ): void;
   cancelAutofill(): void;
-  forgetRecentFills(): void;
+  forgetStore(): void;
   openSaveForm(error: string): void;
   rememberGeneratedPassword(
     path: string,
@@ -194,12 +194,15 @@ export function finishAutofill(
   );
 }
 
-/** Forgets which entries were just filled, when the store they came from is removed. */
-export function forgetRecentFills(): void {
+/**
+ * Forgets what autofill kept about the store's entries, when the store is removed: recent fills,
+ * remembered apps and generated passwords.
+ */
+export function forgetStore(): void {
   try {
-    autofillNative()?.forgetRecentFills();
+    autofillNative()?.forgetStore();
   } catch {
-    // The records expire on their own within minutes.
+    // The removal of the store goes on either way.
   }
 }
 

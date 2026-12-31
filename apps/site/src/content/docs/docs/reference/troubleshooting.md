@@ -92,6 +92,18 @@ Sync on the phone. The new date counts for the phone's own key too, without impo
 
 If the key is no longer in use, remove its device in **Settings**, **Keys**.
 
+## The key of ... has been revoked
+
+Zarkey does not save to a GPG key that has been revoked. Entries you already have still open. A new end date does not help, because a revoked key stays revoked. Remove it from the store:
+
+1. On the phone, go to **Settings**, **Keys** and tap the device the message names.
+2. Tap **Remove device**. Zarkey encrypts every entry again without that key.
+3. If the key was revoked because someone else may have it, change the passwords it could open. Old copies of the store still open with it.
+
+If that computer has a new key, add it after the old one is gone. In the store's folder on the computer, put the new public key in `.public-keys` and its key code on a line of its own in `.gpg-id`, then commit and push. Sync on the phone, check the fingerprint of the new key and tap **Trust**.
+
+A phone cannot remove its own key. Do that from another device that opens the store.
+
 ## No browser request on the phone
 
 Check three things on the phone:

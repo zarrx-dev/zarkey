@@ -30,7 +30,17 @@ object StoreFiles {
 
 /** The index file, shared by the service and the app module in one process. */
 class IndexFile(private val file: File) {
+  /** Where a new index is written before it replaces the file. */
+  private val temp = File(file.parentFile, "${file.name}.tmp")
+
   fun read(): AutofillIndex = synchronized(LOCK) { readLocked() }
+
+  /** Forgets every app: deletes the file, and a half-written copy of it. */
+  fun clear() = synchronized(LOCK) {
+    for (target in listOf(file, temp)) {
+      if (target.exists() && !target.delete()) throw java.io.IOException("Could not delete the autofill index")
+    }
+  }
 
   /** Applies `change`, and writes the file only when the result differs. Returns the new index. */
   fun update(change: (AutofillIndex) -> AutofillIndex): AutofillIndex = synchronized(LOCK) {
@@ -38,7 +48,6 @@ class IndexFile(private val file: File) {
     val after = change(before)
     if (after != before) {
       file.parentFile?.mkdirs()
-      val temp = File(file.parentFile, "${file.name}.tmp")
       temp.writeText(after.toJson())
       if (!temp.renameTo(file)) {
         temp.delete()

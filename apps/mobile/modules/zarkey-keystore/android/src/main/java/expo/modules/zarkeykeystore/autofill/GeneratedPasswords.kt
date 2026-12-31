@@ -41,6 +41,9 @@ class GeneratedPasswords(
   private val ttlMs: Long = TTL_MS,
   private val now: () -> Long = System::currentTimeMillis,
 ) {
+  /** Where the records are written before they replace the file. */
+  private val temp = File(file.parentFile, "${file.name}.tmp")
+
   /** Records the password just generated for an app or page. Returns the new record. */
   fun add(
     packageName: String?,
@@ -85,6 +88,13 @@ class GeneratedPasswords(
     if (items.any { it.id == id }) writeLocked(items.filter { it.id != id })
   }
 
+  /** Forgets every record: deletes the file, and a half-written copy of it. */
+  fun clear() = synchronized(LOCK) {
+    for (target in listOf(file, temp)) {
+      if (target.exists() && !target.delete()) throw java.io.IOException("Could not delete the generated passwords file")
+    }
+  }
+
   /** Records still alive; expired ones are removed from the file. */
   private fun readLocked(): List<GeneratedRecord> {
     val all = parse(try { if (file.isFile) file.readText() else null } catch (e: java.io.IOException) { null })
@@ -98,7 +108,6 @@ class GeneratedPasswords(
 
   private fun writeLocked(items: List<GeneratedRecord>) {
     file.parentFile?.mkdirs()
-    val temp = File(file.parentFile, "${file.name}.tmp")
     temp.writeText(toJson(items))
     if (!temp.renameTo(file)) {
       temp.delete()

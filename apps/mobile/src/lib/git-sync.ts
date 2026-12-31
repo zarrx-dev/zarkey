@@ -7,7 +7,7 @@ import {
   type SyncStatus,
   syncStatus,
 } from "@zarkey/native";
-import { errorDetail, keyExpiredText } from "./error-text";
+import { errorDetail, unusableKeyText } from "./error-text";
 import { fileExists, readTextFile } from "./files";
 import { appPaths } from "./paths";
 
@@ -38,10 +38,8 @@ export function describeError(error: unknown): string {
         ? `This phone doesn't have the key for ${recipient} yet. Sync on a device that has it.`
         : "This phone doesn't have all the keys for this store yet. Sync on a device that has them.";
     }
-    if (error.inner.kind === "key-expired") {
-      return keyExpiredText(error.inner.message);
-    }
-    return error.inner.message;
+    const { kind, message } = error.inner;
+    return unusableKeyText(kind, message) ?? message;
   }
   if (error instanceof Error) return error.message;
   return "Something went wrong";

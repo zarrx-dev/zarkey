@@ -111,6 +111,23 @@ class AutofillIndexTest {
   }
 
   @Test
+  fun indexFileClearForgetsEverything() {
+    val dir = Files.createTempDirectory("zk-index").toFile()
+    try {
+      val file = IndexFile(File(dir, IndexFile.NAME))
+      file.clear()
+      file.update { it.withEntryApp("site.com/alice", "com.a.b") }
+      File(dir, IndexFile.NAME + ".tmp").writeText("left behind")
+      file.clear()
+      assertFalse(File(dir, IndexFile.NAME).exists())
+      assertFalse(File(dir, IndexFile.NAME + ".tmp").exists())
+      assertTrue(file.read().apps.isEmpty())
+    } finally {
+      dir.deleteRecursively()
+    }
+  }
+
+  @Test
   fun storeFilesListsEntryNamesOnly() {
     val root = Files.createTempDirectory("zk-store").toFile()
     try {

@@ -11,6 +11,7 @@
 ### Changed
 
 - **site**: The privacy policy, the security model and the guides describe the icon and list in login boxes.
+- **site**: The troubleshooting page says what to do when a key has been revoked.
 
 ### Fixed
 
@@ -21,6 +22,10 @@
 - **extension**: A box that asks for an email or mobile number to send a code to is treated as a login box.
 - **extension**: The email is saved too when a site, such as Google, shows only the password box.
 - **extension**: The username is filled on a page where it sits beside masked PIN digits, a security answer or a card number.
+- **extension**: A security answer is no longer offered for saving as a password or a username.
+- **core**: Entries are no longer encrypted to a GPG key that has been revoked. Saving says whose key it is, or uses the new key when one with the same email is there.
+- **mobile**: Removing the store now also forgets which entries were used in which apps and on which sites, the passwords generated for it and the downloaded site icons.
+- **extension**: Saving a login, and save cards in other tabs, no longer wait for a tab that is frozen or showing an alert.
 
 ## 0.3.1 - 2026-12-31
 

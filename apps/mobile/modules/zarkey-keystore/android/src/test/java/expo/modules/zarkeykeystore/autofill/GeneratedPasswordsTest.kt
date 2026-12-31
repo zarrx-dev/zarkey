@@ -88,6 +88,18 @@ class GeneratedPasswordsTest {
   }
 
   @Test
+  fun clearForgetsEveryRecord() {
+    val store = store()
+    store.clear()
+    store.add("p", null, "a", "one", null)
+    File(folder.root, GeneratedPasswords.NAME + ".tmp").writeText("left behind")
+    store.clear()
+    assertFalse(File(folder.root, GeneratedPasswords.NAME).exists())
+    assertFalse(File(folder.root, GeneratedPasswords.NAME + ".tmp").exists())
+    assertNull(store.match("p", null, "one"))
+  }
+
+  @Test
   fun anUnsavedRecordStaysUnsavedAfterReading() {
     val store = store()
     store.add("p", null, "a", "pw", null, saved = false)

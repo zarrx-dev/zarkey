@@ -172,6 +172,10 @@ async function cardOf(tabId: number): Promise<CardView | null> {
   return view((await readOffers())[tabId]);
 }
 
+/**
+ * Posts at once and is never waited for: a busy tab, or one showing an alert(),
+ * answers late or never, and would hold up the queue and every other tab.
+ */
 async function send(tabId: number, card: CardView | null): Promise<void> {
   const update: CardUpdate = { type: "card:update", card };
   try {
@@ -184,7 +188,7 @@ async function send(tabId: number, card: CardView | null): Promise<void> {
 /** Tells every page with a card what it shows now. */
 export async function pushCards(): Promise<void> {
   for (const offer of Object.values(await serial(dropGoneChoices))) {
-    await send(offer.tabId, await view(offer));
+    void send(offer.tabId, await view(offer));
   }
 }
 
@@ -474,7 +478,7 @@ setSaveHook((event) =>
     await write(OFFERS_KEY, offers);
     await scheduleSweep();
     for (const offer of mine) {
-      await send(offer.tabId, await view(offers[offer.tabId]));
+      void send(offer.tabId, await view(offers[offer.tabId]));
     }
   }),
 );
@@ -498,7 +502,7 @@ export async function dropOffers(): Promise<void> {
     await removeTyped(null, await waitingItem());
     await scheduleSweep();
     for (const offer of Object.values(offers)) {
-      await send(offer.tabId, null);
+      void send(offer.tabId, null);
     }
   });
 }

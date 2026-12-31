@@ -728,8 +728,8 @@ impl Store {
     /// `progress(done, total)` is called once before the first entry and after each entry.
     /// An entry that fails is left untouched and listed in the report; the rest continue.
     ///
-    /// An expired recipient key is different: if any entry has one, nothing is written,
-    /// `progress` is not called and the result is `key-expired`.
+    /// An expired or revoked recipient key is different: if any entry has one, nothing is
+    /// written, `progress` is not called and the result is `key-expired` or `key-revoked`.
     pub fn reencrypt_all(
         &self,
         keyring: &Keyring,
@@ -742,8 +742,9 @@ impl Store {
     }
 
     /// Like `reencrypt_all`, for only the given entries (store-relative paths without `.gpg`).
-    /// An entry that does not exist is listed as failed. An expired recipient key of any of
-    /// these entries stops the whole run before anything is written (`key-expired`).
+    /// An entry that does not exist is listed as failed. An expired or revoked recipient key
+    /// of any of these entries stops the whole run before anything is written (`key-expired`
+    /// or `key-revoked`).
     pub fn reencrypt_entries(
         &self,
         keyring: &Keyring,
@@ -754,7 +755,7 @@ impl Store {
     ) -> Result<ReencryptReport> {
         let secret = keyring.secret_key().ok_or(Error::NoSecretKey)?;
         keys::check_passphrase(secret, passphrase)?;
-        // Look for expired recipients before writing anything. Removing a device narrows
+        // Look for unusable recipients before writing anything. Removing a device narrows
         // `.gpg-id` and then calls this: if entries failed one by one, the removed device
         // could still read them all.
         let mut checked: Vec<&SignedPublicKey> = Vec::new();
@@ -768,7 +769,9 @@ impl Store {
                     continue;
                 }
                 checked.push(key);
-                if let Err(e @ Error::KeyExpired(_)) = crypto::check_can_encrypt(key) {
+                if let Err(e @ (Error::KeyExpired(_) | Error::KeyRevoked(_))) =
+                    crypto::check_can_encrypt(key)
+                {
                     return Err(e);
                 }
             }
@@ -863,7 +866,8 @@ impl Store {
     /// fails with `no-trusted-recipients` and writes nothing. `None` means no filtering.
     ///
     /// Expired subkeys are passed over. A recipient with no usable key left because of expiry
-    /// fails with `key-expired` and nothing is written.
+    /// fails with `key-expired`, and one whose key is revoked with `key-revoked`; nothing is
+    /// written.
     pub fn write(
         &self,
         entry: &str,

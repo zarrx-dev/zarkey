@@ -69,7 +69,17 @@ const PAYMENT =
   /(?<![a-z])(?:cvv2?|cvc2?|csc|cvn|pin(?:[ _-]?code)?|(?:security|card)[ _-]?code|(?:card|cc)[ _-]?exp(?:iry|iration)?(?:[ _-]?(?:date|month|year))?)(?![a-z])/;
 
 /** Whether the field's name or label has the words. Its value is not read. */
-function isCalled(el: HTMLInputElement, pattern: RegExp): boolean {
+function isCalled(
+  el: HTMLInputElement,
+  pattern: RegExp,
+  texts = [
+    el.name,
+    el.id,
+    el.getAttribute("placeholder"),
+    el.getAttribute("aria-label"),
+    ...Array.from(el.labels ?? [], (label) => label.textContent),
+  ],
+): boolean {
   // These say it is a login field, whatever it is called.
   if (
     autocompleteTokens(el).some((t) =>
@@ -78,13 +88,7 @@ function isCalled(el: HTMLInputElement, pattern: RegExp): boolean {
   ) {
     return false;
   }
-  return [
-    el.name,
-    el.id,
-    el.getAttribute("placeholder"),
-    el.getAttribute("aria-label"),
-    ...Array.from(el.labels ?? [], (label) => label.textContent),
-  ].some((text) => pattern.test(wordsOf(text ?? "")));
+  return texts.some((text) => pattern.test(wordsOf(text ?? "")));
 }
 
 function isCardNumber(el: HTMLInputElement): boolean {
@@ -104,6 +108,15 @@ function isCaptcha(el: HTMLInputElement): boolean {
   return isCalled(el, /captcha/);
 }
 
+/** A security answer. Names and ids decide, as when filling. */
+function isAnswer(el: HTMLInputElement): boolean {
+  const names = [el.name, el.id];
+  // "passwordAnswer" and the like are passwords.
+  return (
+    isCalled(el, /answer/, names) && !isCalled(el, /password|passwd|pwd/, names)
+  );
+}
+
 function isOneTimeCode(el: HTMLInputElement): boolean {
   const words = wordsOf(`${el.name} ${el.id}`);
   return (
@@ -115,13 +128,16 @@ function isOneTimeCode(el: HTMLInputElement): boolean {
   );
 }
 
+/** A password field, or a revealed one, whatever it holds. */
+function isMasked(el: HTMLInputElement): boolean {
+  return el.type === "password" || (el.type === "text" && wasPassword.has(el));
+}
+
 /** A password field, or a revealed one now showing as text. */
 function isPassword(el: HTMLInputElement): boolean {
   // The autocomplete attribute alone does not count: sites put "new-password"
   // on ordinary text boxes to stop autofill.
-  const masked =
-    el.type === "password" || (el.type === "text" && wasPassword.has(el));
-  return masked && !isOneTimeCode(el) && !isPayment(el);
+  return isMasked(el) && !isOneTimeCode(el) && !isPayment(el) && !isAnswer(el);
 }
 
 /** A password field is on show, or the one submitted is, even as plain text. */
@@ -195,6 +211,8 @@ function identifierIn(
       el.form === form &&
       ["text", "email", "tel"].includes(el.type) &&
       !isPayment(el) &&
+      // "userAnswer" and the like name the account too, masked or shown.
+      !isAnswer(el) &&
       (el.type === "email" || namesAccount(el)),
   );
 }
@@ -253,6 +271,7 @@ export function readSubmitted(form: HTMLFormElement | null): Submitted | null {
       !isPayment(el) &&
       !isOneTimeCode(el) &&
       !isCaptcha(el) &&
+      !isAnswer(el) &&
       Boolean(
         first.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING,
       ),
@@ -347,7 +366,8 @@ export function submittedByClick(
 
 /** For Enter in a box: whether that sends a login. */
 export function submittedByEnter(box: HTMLInputElement): boolean {
-  if (isPassword(box)) {
+  // A masked answer is the last box of some logins: Enter there still sends.
+  if (isPassword(box) || (isMasked(box) && isAnswer(box))) {
     return true;
   }
   // In a form, Enter submits it and the submit event is seen.
