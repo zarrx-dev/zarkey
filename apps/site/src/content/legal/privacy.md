@@ -2,7 +2,7 @@
 
 title: Privacy policy
 description: What Zarkey stores, what the relay sees, which third parties are involved and what rights you have. No account, no ads, no tracking in the app.
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 This policy covers Zarkey: the Android app, the browser extension, the relay software and the hosted relay, and this website. It describes what the software does on the date above.
