@@ -139,6 +139,44 @@ function namesAccount(el: HTMLInputElement): boolean {
   );
 }
 
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * The account a password page already knows, kept in a box that is not shown.
+ * Empty when there is none, or when the boxes disagree.
+ */
+function unseenAccount(form: HTMLFormElement | null): string {
+  const marked = new Set<string>();
+  const named = new Set<string>();
+  for (const el of document.querySelectorAll("input")) {
+    const value = el.value.trim();
+    if (
+      el.form !== form ||
+      el.disabled ||
+      !value ||
+      !["text", "email", "tel", "hidden"].includes(el.type) ||
+      (el.type !== "hidden" && visible(el)) ||
+      wasPassword.has(el) ||
+      isPayment(el) ||
+      isOneTimeCode(el)
+    ) {
+      continue;
+    }
+    if (autocompleteTokens(el).includes("username")) {
+      marked.add(value);
+    } else if (
+      (el.type === "text" || el.type === "email") &&
+      (nameLike.test(el.name) || nameLike.test(el.id)) &&
+      value.length <= 256 &&
+      EMAIL.test(value)
+    ) {
+      named.add(value);
+    }
+  }
+  const values = [...(marked.size > 0 ? marked : named)];
+  return values.length === 1 ? values[0] : "";
+}
+
 /** The username field of a page that asks for it before the password. */
 function identifierIn(
   all: HTMLInputElement[],
@@ -212,10 +250,14 @@ export function readSubmitted(form: HTMLFormElement | null): Submitted | null {
         first.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING,
       ),
   );
-  const usernameField =
-    [...before].reverse().find(namesAccount) ?? before.at(-1);
+  const backwards = [...before].reverse();
+  const typed = backwards.find((el) => namesAccount(el) && el.value.trim());
+  const username =
+    typed?.value.trim() ||
+    unseenAccount(form) ||
+    (backwards.find(namesAccount) ?? before.at(-1))?.value.trim();
   return {
-    username: usernameField?.value.trim() ?? "",
+    username: username ?? "",
     password: field.value,
     field,
   };

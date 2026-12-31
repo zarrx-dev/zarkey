@@ -351,3 +351,113 @@ describe("whether a password field is left", () => {
     expect(passwordOnShow(field)).toBe(false);
   });
 });
+
+describe("an account kept in a box that is not shown", () => {
+  const unseen = (fields: string) =>
+    page(`<style>.gone { display: none }</style>
+      <form>${fields}<input type="password" id="p"><button>Next</button></form>`);
+  const username = () => {
+    type({ "#p": "pw" });
+    return read()?.username;
+  };
+
+  it.each([
+    `<input type="email" name="identifier" id="hiddenEmail" aria-hidden="true"
+       tabindex="-1" value="alex@mail.test" class="gone">`,
+    `<input type="text" autocomplete="username" style="display:none"
+       value="alex@mail.test">`,
+    `<input type="hidden" autocomplete="username" value="alex@mail.test">`,
+  ])("is the username: %s", (field) => {
+    unseen(field);
+    expect(username()).toBe("alex@mail.test");
+  });
+
+  it("is read when it follows the password", () => {
+    page(`<form><input type="password" id="p">
+      <input type="hidden" autocomplete="username" value="alex"></form>`);
+    expect(username()).toBe("alex");
+  });
+
+  it("is read outside any form", () => {
+    page(`<input type="hidden" autocomplete="username" value="alex">
+      <input type="password" id="p">`);
+    type({ "#p": "pw" });
+    expect(readSubmitted(null)?.username).toBe("alex");
+  });
+
+  it("loses to a username that was typed", () => {
+    unseen(`<input type="hidden" autocomplete="username" value="old@mail.test">
+      <input name="username" id="u">`);
+    type({ "#u": "alex" });
+    expect(username()).toBe("alex");
+  });
+
+  it("wins over an unnamed box", () => {
+    unseen(`<input type="hidden" autocomplete="username" value="alex">
+      <input id="other">`);
+    type({ "#other": "x7k2" });
+    expect(username()).toBe("alex");
+  });
+
+  it.each([
+    ["an empty honeypot", `<input type="email" name="email" class="gone">`],
+    [
+      "an email that is not one",
+      `<input type="email" name="email" class="gone" value="yes">`,
+    ],
+    [
+      "a hidden token",
+      `<input type="hidden" name="email" value="alex@mail.test">`,
+    ],
+    [
+      "an unnamed box",
+      `<input type="text" name="ref" class="gone" value="alex@mail.test">`,
+    ],
+    [
+      "a disabled box",
+      `<input type="hidden" autocomplete="username" value="alex" disabled>`,
+    ],
+    [
+      "a one-time code",
+      `<input type="hidden" autocomplete="username" name="otp" value="123456">`,
+    ],
+    [
+      "a card number",
+      `<input type="text" autocomplete="cc-number username" class="gone" value="4111">`,
+    ],
+    [
+      "two that differ",
+      `<input type="hidden" autocomplete="username" value="alex">
+       <input type="hidden" autocomplete="username" value="sam">`,
+    ],
+    [
+      "two emails that differ",
+      `<input type="email" name="email" class="gone" value="alex@mail.test">
+       <input type="email" id="login" class="gone" value="sam@mail.test">`,
+    ],
+  ])("is not taken from %s", (_name, fields) => {
+    unseen(fields);
+    // A card number stops the whole read.
+    expect(username() ?? "").toBe("");
+  });
+
+  it("prefers the one marked as the username", () => {
+    unseen(`<input type="email" name="email" class="gone" value="sam@mail.test">
+      <input type="hidden" autocomplete="username" value="alex@mail.test">`);
+    expect(username()).toBe("alex@mail.test");
+  });
+
+  it("is not taken from another form", () => {
+    page(`<form id="f"><input type="password" id="p"></form>
+      <form><input type="hidden" autocomplete="username" value="alex"></form>
+      <input type="hidden" autocomplete="username" value="sam">`);
+    expect(username()).toBe("");
+  });
+
+  it("is not a first page on its own", () => {
+    page(
+      `<form><input type="hidden" autocomplete="username" value="alex"></form>`,
+    );
+    expect(read()).toBeNull();
+  });
+});

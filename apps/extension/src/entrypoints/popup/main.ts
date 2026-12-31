@@ -1,5 +1,6 @@
 import QRCode from "qrcode";
 import { IS_DEV, REQUEST_LIFETIME_MS } from "../../lib/config.ts";
+import { removeHidden, setShowChosen } from "../../lib/drop-settings.ts";
 import {
   GENERATOR_KEY,
   loadOptions,
@@ -39,14 +40,22 @@ let current: View = {
   pending: [],
   offerSave: false,
   neverSave: [],
+  showInBoxes: false,
+  hiddenOn: [],
 };
 /** The one-shot result this popup already showed: kept until the user acts, since the background resets it to idle. */
 let shownResult: View | null = null;
 let page: PageProbe | null = null;
 /** The phone menu in the head. */
 let menuOpen = false;
-let screen: "home" | "settings" | "never" | "relay" | "generator" | "pending" =
-  "home";
+let screen:
+  | "home"
+  | "settings"
+  | "never"
+  | "hidden"
+  | "relay"
+  | "generator"
+  | "pending" = "home";
 /** The generator on show, while its screen is up. */
 let generator: Generator | null = null;
 /** The pending login whose Discard is being asked about. */
@@ -197,37 +206,59 @@ function pairedRelayRow(): string {
   return `<div><div class="zk-srow">${lead}<span class="zk-row__text"><span class="zk-row__title">Relay</span><span class="zk-srow__value">${esc(relayHost(current.pairedRelayUrl))}</span></span></div></div>`;
 }
 
-/** The switch for the card on web pages, and the sites it skips. */
-function saveRows(): string {
+/** A switch for something on web pages, and the row to the sites it skips. */
+function siteRows(opts: {
+  action: string;
+  icon: string;
+  label: string;
+  on: boolean;
+  list: { screen: "never" | "hidden"; label: string; sites: string[] };
+}): string {
   const lead = (name: string) =>
     icon(name).replace('class="zk-i"', 'class="zk-i zk-srow__icon"');
   const chevron = icon("chevron").replace(
     'class="zk-i"',
     'class="zk-i zk-srow__chev"',
   );
-  const count = current.neverSave.length;
-  const never = count
-    ? `<button class="zk-srow" data-action="never">${lead("globe")}<span class="zk-row__text"><span class="zk-row__title">Never save on</span></span><span class="zk-srow__trail">${count}</span>${chevron}</button>`
+  const { list } = opts;
+  const count = list.sites.length;
+  const row = count
+    ? `<button class="zk-srow" data-action="${list.screen}">${lead("globe")}<span class="zk-row__text"><span class="zk-row__title">${list.label}</span></span><span class="zk-srow__trail">${count}</span>${chevron}</button>`
     : "";
-  return `<div class="zk-popup__save"><button class="zk-swrow zk-swrow--setting" role="switch" aria-checked="${current.offerSave}" data-action="offer-save">${lead("download")}<span class="zk-row__text"><span class="zk-row__title">Offer to save logins</span></span><span class="zk-sw" aria-hidden="true"><i></i></span></button>${never}</div>`;
+  return `<div class="zk-popup__save"><button class="zk-swrow zk-swrow--setting" role="switch" aria-checked="${opts.on}" data-action="${opts.action}">${lead(opts.icon)}<span class="zk-row__text"><span class="zk-row__title">${opts.label}</span></span><span class="zk-sw" aria-hidden="true"><i></i></span></button>${row}</div>`;
 }
 
 function settingsView(): string {
-  return `<div class="zk-popup__head zk-popup__head--back"><button class="zk-icon-btn" data-action="back" aria-label="Back">${icon("back")}</button>Settings</div><div class="zk-popup__body zk-popup__body--list"><div>${current.phones.map(settingsRow).join("")}</div>${button("pair", "Pair another phone", "outlined", { icon: "plus" })}${saveRows()}${pairedRelayRow()}<p class="zk-popup__version">Zarkey ${esc(versionLabel())}</p></div>`;
+  const boxes = siteRows({
+    action: "show-boxes",
+    icon: "edit",
+    label: "Show in login boxes",
+    on: current.showInBoxes,
+    list: { screen: "hidden", label: "Hidden on", sites: current.hiddenOn },
+  });
+  const save = siteRows({
+    action: "offer-save",
+    icon: "download",
+    label: "Offer to save logins",
+    on: current.offerSave,
+    list: { screen: "never", label: "Never save on", sites: current.neverSave },
+  });
+  return `<div class="zk-popup__head zk-popup__head--back"><button class="zk-icon-btn" data-action="back" aria-label="Back">${icon("back")}</button>Settings</div><div class="zk-popup__body zk-popup__body--list"><div>${current.phones.map(settingsRow).join("")}</div>${button("pair", "Pair another phone", "outlined", { icon: "plus" })}${boxes}${save}${pairedRelayRow()}<p class="zk-popup__version">Zarkey ${esc(versionLabel())}</p></div>`;
 }
 
-function neverView(): string {
+/** A list of sites, each with Remove. */
+function sitesView(title: string, sites: string[], remove: string): string {
   const lead = icon("globe").replace(
     'class="zk-i"',
     'class="zk-i zk-srow__icon"',
   );
-  const rows = current.neverSave
+  const rows = sites
     .map((site) => {
       const name = esc(site);
-      return `<div class="zk-srow">${lead}<span class="zk-row__text"><span class="zk-row__title" title="${name}">${name}</span></span><span class="zk-srow__action"><button class="zk-btn zk-btn--tonal zk-btn--small" data-action="never-remove" data-id="${name}" aria-label="Remove ${name}">Remove</button></span></div>`;
+      return `<div class="zk-srow">${lead}<span class="zk-row__text"><span class="zk-row__title" title="${name}">${name}</span></span><span class="zk-srow__action"><button class="zk-btn zk-btn--tonal zk-btn--small" data-action="${remove}" data-id="${name}" aria-label="Remove ${name}">Remove</button></span></div>`;
     })
     .join("");
-  return `${backHead("Never save on")}<div class="zk-popup__body zk-popup__body--list zk-popup__body--pending"><div>${rows}</div></div>`;
+  return `${backHead(title)}<div class="zk-popup__body zk-popup__body--list zk-popup__body--pending"><div>${rows}</div></div>`;
 }
 
 function chip(name: string, label: string): string {
@@ -378,7 +409,7 @@ function render(): void {
   let html: string;
   const end = headEnd();
   const inSettings =
-    (screen === "settings" || screen === "never") &&
+    (screen === "settings" || screen === "never" || screen === "hidden") &&
     paired &&
     state.kind !== "pairing";
 
@@ -490,8 +521,10 @@ function render(): void {
   const inPending = screen === "pending" && state.kind === "idle";
   const next = inSettings
     ? screen === "never"
-      ? neverView()
-      : settingsView()
+      ? sitesView("Never save on", current.neverSave, "never-remove")
+      : screen === "hidden"
+        ? sitesView("Hidden on", current.hiddenOn, "hidden-remove")
+        : settingsView()
     : inRelay
       ? relayView()
       : inPending
@@ -562,6 +595,8 @@ async function refresh(): Promise<void> {
         pending: next.pending,
         offerSave: next.offerSave,
         neverSave: next.neverSave,
+        showInBoxes: next.showInBoxes,
+        hiddenOn: next.hiddenOn,
       }
     : next;
   if (pairFrom !== null && !pairStarting && current.state.kind !== "pairing") {
@@ -574,11 +609,14 @@ async function refresh(): Promise<void> {
     const now = current.phones.length;
     screen = now === 0 || now > before ? "home" : "settings";
   }
-  if (screen === "never" && current.neverSave.length === 0) {
+  if (
+    (screen === "never" && current.neverSave.length === 0) ||
+    (screen === "hidden" && current.hiddenOn.length === 0)
+  ) {
     screen = "settings";
   }
   if (current.phones.length === 0) {
-    if (screen === "settings" || screen === "never") {
+    if (screen === "settings" || screen === "never" || screen === "hidden") {
       screen = "home";
     }
     editingId = null;
@@ -639,35 +677,42 @@ async function act(action: string, id?: string): Promise<void> {
             ? "generate"
             : screen === "pending"
               ? "pending"
-              : screen === "never"
-                ? "never"
+              : screen === "never" || screen === "hidden"
+                ? screen
                 : "settings"
       }"]`;
-      screen = screen === "never" ? "settings" : "home";
+      screen = screen === "never" || screen === "hidden" ? "settings" : "home";
       editingId = null;
       discarding = null;
       render();
       return;
     case "never":
-      screen = "never";
+    case "hidden":
+      screen = action;
       pendingFocus = '[data-action="back"]';
       render();
       return;
     case "never-remove":
+    case "hidden-remove":
       pendingFocus = '[data-action="back"]';
       if (id) {
-        await removeNever(id);
+        await (action === "never-remove" ? removeNever : removeHidden)(id);
       }
       await refresh();
       return;
-    case "offer-save": {
-      const on = !current.offerSave;
+    case "offer-save":
+    case "show-boxes": {
+      const save = action === "offer-save";
+      const on = !(save ? current.offerSave : current.showInBoxes);
       // Asked before anything is awaited: the browser only asks from a click.
       const asked = on
         ? chrome.permissions.request({ origins: [...SITE_MATCHES] })
         : Promise.resolve(true);
-      pendingFocus = '[data-action="offer-save"]';
-      await Promise.all([setOfferChosen(on), asked.catch(() => false)]);
+      pendingFocus = `[data-action="${action}"]`;
+      await Promise.all([
+        (save ? setOfferChosen : setShowChosen)(on),
+        asked.catch(() => false),
+      ]);
       await refresh();
       return;
     }

@@ -45,6 +45,10 @@ It is sealed the same way and sent only after you click **Save**. It has no numb
 
 The card on the page never contains the password, and it reacts only to real clicks, not to clicks made by the page's scripts.
 
+**The icon and list in login boxes**
+
+The list opens only when you click or tab into a box, and opening it sends nothing. It shows the names of your paired phones, never your usernames or passwords. The page's scripts cannot read the list. It ignores clicks made by scripts, and clicks while it is covered, see-through or has just moved. A password you generate there is shown in the list until you use it or close the list.
+
 Extension version 0.1.0 cannot save a login this way. Its request to create a login holds the username typed on the sign-up page, and the phone makes the password.
 
 **At the relay**

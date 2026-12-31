@@ -14,6 +14,7 @@ import {
   IS_DEV,
   REQUEST_LIFETIME_MS,
 } from "./config.ts";
+import { hiddenList, showOn } from "./drop-settings.ts";
 import {
   scanCodeForm,
   scanFocusedBox,
@@ -199,7 +200,11 @@ async function saveEnded(
 }
 
 /** Fills the held password into the password field of this tab, once. */
-async function fillHeld(tabId: number, origin: string): Promise<boolean> {
+async function fillHeld(
+  tabId: number,
+  origin: string,
+  report = true,
+): Promise<boolean> {
   if (!held) {
     return false;
   }
@@ -222,8 +227,47 @@ async function fillHeld(tabId: number, origin: string): Promise<boolean> {
     return false;
   }
   dropHeld();
-  await setState({ kind: "filled", origin, username, tabId });
+  if (report) {
+    await setState({ kind: "filled", origin, username, tabId });
+  }
   return true;
+}
+
+/**
+ * The held password, for a dropdown opened on the next page: filled where
+ * probe() would fill it. The popup's state is left alone.
+ */
+export async function fillHeldPassword(
+  tabId: number,
+  origin: string,
+): Promise<boolean> {
+  if (held?.tabId !== tabId || held.origin !== origin) {
+    return false;
+  }
+  try {
+    if (!(await tabOn(tabId, origin))) {
+      return false;
+    }
+    const [signup] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: scanSignupForm,
+      args: [null],
+    });
+    if (signup?.result?.isSignup) {
+      return false;
+    }
+    const [login] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: scanLoginForm,
+      args: [null],
+    });
+    return (
+      login?.result?.hasPassword === true &&
+      (await fillHeld(tabId, origin, false))
+    );
+  } catch {
+    return false;
+  }
 }
 
 function httpOrigin(url: string | undefined): string | null {
@@ -277,6 +321,29 @@ async function targetTab(): Promise<chrome.tabs.Tab | undefined> {
   return (
     await chrome.tabs.query({ active: true, lastFocusedWindow: true })
   )[0];
+}
+
+/**
+ * A page that asked through its dropdown. The tab and origin are the browser's,
+ * never the page's word.
+ */
+export interface FillTarget {
+  tabId: number;
+  origin: string;
+  phoneId?: string;
+}
+
+/** The tab, only while it is still on that origin. */
+async function tabOn(
+  tabId: number,
+  origin: string,
+): Promise<chrome.tabs.Tab | undefined> {
+  try {
+    const tab = await chrome.tabs.get(tabId);
+    return httpOrigin(tab.url) === origin ? tab : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export async function setDevTarget(origin: string): Promise<void> {
@@ -365,27 +432,39 @@ async function trackUsername(tabId: number, origin: string): Promise<void> {
   }
 }
 
+/** What became of a generated password; no error when nothing was tried. */
+export type UseResult = { filled: boolean; error?: string };
+
 /**
  * Keeps a generated password in "Not saved yet", then fills it into the sign-up
  * or new-password page. The one the field held before is replaced; any other
- * stays, since it may already have been submitted.
+ * stays, since it may already have been submitted. With a target, how it went
+ * is returned to the page's dropdown and the popup's state is left alone.
  */
-export async function usePassword(password: string): Promise<void> {
-  const tab = await targetTab();
+export async function usePassword(
+  password: string,
+  target?: FillTarget,
+): Promise<UseResult> {
+  const tab = target
+    ? await tabOn(target.tabId, target.origin)
+    : await targetTab();
   if (!password || (await getState()).kind === "waiting") {
-    return;
+    return { filled: false };
   }
+  const report = async (state: PopupState): Promise<void> => {
+    if (!target) {
+      await setState(state);
+    }
+  };
   const origin = httpOrigin(tab?.url);
   if (tab?.id === undefined || !origin) {
-    await setState({ kind: "error", message: "No page to fill." });
-    return;
+    const message = "No page to fill.";
+    await report({ kind: "error", message });
+    return { filled: false, error: message };
   }
   const tabId = tab.id;
-  const failed: PopupState = {
-    kind: "error",
-    message: "No new-password field on this page.",
-    tabId,
-  };
+  const message = "No new-password field on this page.";
+  const failed: PopupState = { kind: "error", message, tabId };
   const earlier = await generatedOn(tabId, origin);
   let username: string;
   let replaced: string | undefined;
@@ -398,8 +477,8 @@ export async function usePassword(password: string): Promise<void> {
     username = scan?.result?.username ?? "";
     replaced = earlier[scan?.result?.held ?? -1]?.id;
   } catch {
-    await setState(failed);
-    return;
+    await report(failed);
+    return { filled: false, error: message };
   }
   const item = await addPending({
     tabId,
@@ -421,13 +500,14 @@ export async function usePassword(password: string): Promise<void> {
   }
   if (!filled) {
     await removePending(item.id);
-    await setState(failed);
-    return;
+    await report(failed);
+    return { filled: false, error: message };
   }
   if (replaced) {
     await removePending(replaced);
   }
-  await setState({ kind: "filled", origin, generated: true, tabId });
+  await report({ kind: "filled", origin, generated: true, tabId });
+  return { filled: true };
 }
 
 /** The password of a pending login, for the popup's Copy. */
@@ -485,6 +565,8 @@ export async function view(): Promise<View> {
       .map(({ id, origin, username }) => ({ id, origin, username })),
     offerSave: await offerOn(),
     neverSave: await neverList(),
+    showInBoxes: await showOn(),
+    hiddenOn: await hiddenList(),
   };
 }
 
@@ -602,27 +684,58 @@ async function fail(
   await setState({ kind: "error", message, ...owner });
 }
 
+/**
+ * Asks the phone for a login or a code. With a target it is a dropdown's
+ * request: it starts only when nothing else is under way, and a failure is
+ * returned instead of becoming the popup's state.
+ */
 export async function startFill(
   want: "login" | "code" = "login",
-): Promise<void> {
-  const tab = await targetTab();
+  target?: FillTarget,
+): Promise<string | undefined> {
+  const before = generation;
+  const tab = target
+    ? await tabOn(target.tabId, target.origin)
+    : await targetTab();
   const current = await getState();
-  if (current.kind === "waiting" && current.tabId !== tab?.id) {
+  if (target) {
+    if (current.kind === "waiting" || current.kind === "pairing") {
+      return;
+    }
+    if (
+      target.phoneId !== undefined &&
+      !(await setCurrentPairing(target.phoneId))
+    ) {
+      // Unpaired since the dropdown listed it: no other phone is asked unseen.
+      return;
+    }
+    // Checked right before stop(), so a second click or the popup wins.
+    if (generation !== before || active || pairingStarting) {
+      return;
+    }
+  } else if (current.kind === "waiting" && current.tabId !== tab?.id) {
     // One request at a time: leave the one waiting in another tab alone.
     return;
   }
   stop();
   dropHeld();
   const mine = generation;
-  const pairing = (await getBook()).current;
+  const pairing = target?.phoneId
+    ? await getPairing(target.phoneId)
+    : (await getBook()).current;
   const origin = httpOrigin(tab?.url);
-  if (!pairing) {
-    await setState({ kind: "error", message: "Pair with your phone first." });
+  const refuse = async (message: string): Promise<string | undefined> => {
+    if (target) {
+      return message;
+    }
+    await setState({ kind: "error", message });
     return;
+  };
+  if (!pairing) {
+    return refuse("Pair with your phone first.");
   }
   if (tab?.id === undefined || !origin) {
-    await setState({ kind: "error", message: "No page to fill." });
-    return;
+    return refuse("No page to fill.");
   }
   const { q, body } = newRequest(pairing.record, {
     origin,
@@ -642,6 +755,7 @@ export async function startFill(
     phoneName: displayName(pairing),
     want,
     deadline: 0,
+    ...(target ? { box: true } : {}),
   };
   const failure = await sendRequest(
     mine,
@@ -651,9 +765,13 @@ export async function startFill(
     beginSend({ tabId: tab.id }),
   );
   if (failure) {
-    await fail(mine, await relayFailure(pairing, failure.error), {
-      tabId: tab.id,
-    });
+    const message = await relayFailure(pairing, failure.error);
+    if (!target) {
+      await fail(mine, message, { tabId: tab.id });
+    } else if (mine === generation) {
+      stop();
+      return message;
+    }
     return;
   }
   if (mine !== generation) {
@@ -923,6 +1041,9 @@ async function handleAnswer(
         });
         return;
       }
+      // A box for a password or a code would have the code offered for saving.
+      // Before filling, since a page may submit as soon as it is filled.
+      await rememberFilled(tabId, origin, answer.code);
       const [codeResult] = await chrome.scripting.executeScript({
         target: { tabId },
         func: scanCodeForm,

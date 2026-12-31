@@ -9,10 +9,19 @@ export interface LoginScan {
  * Runs inside the page through `chrome.scripting.executeScript`, so it must
  * not use anything from outside its own body. With `fill` set to null it only
  * looks for a visible password field. Otherwise it also fills the username
- * field before that password field and the password field itself.
+ * field before that password field and the password field itself. The password
+ * field is the first one, or that of the form with the cursor (or with `box`).
+ * The content script, which calls it directly, passes `onFields` to get those
+ * two fields and every password field that counts.
  */
 export function scanLoginForm(
   fill: { username?: string; password: string } | null,
+  onFields?: (
+    username: HTMLInputElement | undefined,
+    password: HTMLInputElement,
+    passwords: HTMLInputElement[],
+  ) => void,
+  box?: HTMLInputElement,
 ): LoginScan {
   const doc = document;
   const win = doc.defaultView ?? window;
@@ -41,20 +50,44 @@ export function scanLoginForm(
     return true;
   }
 
+  // Card codes, one digit of a PIN and the like are masked but not passwords.
+  function notPassword(el: HTMLInputElement): boolean {
+    const hints = (el.getAttribute("autocomplete") ?? "").toLowerCase();
+    const names = `${el.name} ${el.id}`
+      .replace(/([a-z])([A-Z])|([A-Z])([A-Z][a-z])/g, "$1$3 $2$4")
+      .toLowerCase();
+    return (
+      hints.split(/\s+/).some((t) => t.startsWith("cc-")) ||
+      el.maxLength === 1 ||
+      /(?<![a-z])(cvv2?|cvc2?|csc|cvn|ccv|ssn|tin|card[ _-]?(security[ _-]?)?(code|number|num|no))(?![a-z])/.test(
+        names,
+      ) ||
+      (/answer/.test(names) && !/password|passwd|pwd/.test(names))
+    );
+  }
+
   const inputs = Array.from(doc.querySelectorAll("input")).filter(
     (el) => !el.disabled && !el.readOnly && visible(el),
   );
-  const password = inputs.find((el) => el.type === "password");
+  const passwords = inputs.filter(
+    (el) => el.type === "password" && !notPassword(el),
+  );
+  // With two login forms on a page, the one being used is meant.
+  const used = inputs.find((el) => el === (box ?? doc.activeElement))?.form;
+  const own = used ? passwords.find((el) => el.form === used) : undefined;
+  const password = own ?? passwords[0];
   if (!password) {
     return { hasPassword: false, usernameFilled: false, passwordFilled: false };
   }
-  if (!fill) {
-    return { hasPassword: true, usernameFilled: false, passwordFilled: false };
-  }
-
   const before = inputs.filter(
     (el) =>
-      ["text", "email", "tel"].includes(el.type) &&
+      (["text", "email", "tel"].includes(el.type) ||
+        // Some sign-in pages make the username box a search box.
+        (el.type === "search" &&
+          /(^|\s)username(\s|$)/i.test(
+            el.getAttribute("autocomplete") ?? "",
+          ))) &&
+      (!own || el.form === used) &&
       Boolean(
         password.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING,
       ),
@@ -69,6 +102,10 @@ export function scanLoginForm(
           nameLike.test(el.name) ||
           nameLike.test(el.id),
       ) ?? before[before.length - 1];
+  onFields?.(usernameField, password, passwords);
+  if (!fill) {
+    return { hasPassword: true, usernameFilled: false, passwordFilled: false };
+  }
 
   function setValue(el: HTMLInputElement, value: string): void {
     // The native setter skips any value tracker a framework put on the element.
@@ -178,8 +215,24 @@ export function scanSignupForm(
   const inputs = Array.from(doc.querySelectorAll("input")).filter(
     (el) => !el.disabled && !el.readOnly && visible(el),
   );
+  // Card codes, one digit of a PIN and the like are masked but not passwords.
+  function notPassword(el: HTMLInputElement): boolean {
+    const hints = (el.getAttribute("autocomplete") ?? "").toLowerCase();
+    const names = `${el.name} ${el.id}`
+      .replace(/([a-z])([A-Z])|([A-Z])([A-Z][a-z])/g, "$1$3 $2$4")
+      .toLowerCase();
+    return (
+      hints.split(/\s+/).some((t) => t.startsWith("cc-")) ||
+      el.maxLength === 1 ||
+      /(?<![a-z])(cvv2?|cvc2?|csc|cvn|ccv|ssn|tin|card[ _-]?(security[ _-]?)?(code|number|num|no))(?![a-z])/.test(
+        names,
+      ) ||
+      (/answer/.test(names) && !/password|passwd|pwd/.test(names))
+    );
+  }
   const passwords = inputs.filter(
-    (el) => el.type === "password" || revealed.includes(el),
+    (el) =>
+      (el.type === "password" || revealed.includes(el)) && !notPassword(el),
   );
 
   // The attribute is read as written: not every engine reflects the property.
@@ -346,7 +399,8 @@ export interface IdentifierScan {
  * Runs inside the page through `chrome.scripting.executeScript`, so it must
  * not use anything from outside its own body. Finds the page that asks for the
  * username or email first and the password on the next page. With `username`
- * set to null it only looks for that field. Otherwise it also fills it.
+ * set to null it only looks for that field. Otherwise it also fills it. Of
+ * several such fields, the one with the cursor is taken.
  */
 export function scanIdentifierForm(username: string | null): IdentifierScan {
   const doc = document;
@@ -387,14 +441,21 @@ export function scanIdentifierForm(username: string | null): IdentifierScan {
     return none;
   }
   const nameLike = /user|login|e-?mail|phone|mobile|account|identifier/i;
-  const field = inputs.find(
+  const matches = inputs.filter(
     (el) =>
-      ["text", "email", "tel"].includes(el.type) &&
-      (el.type === "email" ||
-        /username|email/i.test(el.autocomplete) ||
-        nameLike.test(el.name) ||
-        nameLike.test(el.id)),
+      // Some sign-in pages make the username box a search box.
+      (el.type === "search" &&
+        /(^|\s)username(\s|$)/i.test(el.getAttribute("autocomplete") ?? "")) ||
+      (["text", "email", "tel"].includes(el.type) &&
+        (el.type === "email" ||
+          /username|email/i.test(el.autocomplete) ||
+          // Read as written: the property can drop "webauthn".
+          /webauthn/i.test(el.getAttribute("autocomplete") ?? "") ||
+          nameLike.test(el.name) ||
+          nameLike.test(el.id))),
   );
+  // A newsletter box above the sign-in box must not take the username.
+  const field = matches.find((el) => el === doc.activeElement) ?? matches[0];
   if (!field) {
     return none;
   }
@@ -509,14 +570,31 @@ export interface CodeScan {
  * Runs inside the page through `chrome.scripting.executeScript`, so it must
  * not use anything from outside its own body. With `code` set to null it only
  * looks for a one-time-code field. Otherwise it also writes the code into that
- * field, or one character per box when the page uses a row of boxes.
+ * field, or one character per box when the page uses a row of boxes. A masked
+ * box that asks for a password or a code takes the code too. The content
+ * script, which calls it directly, passes `found`: `fields` (with `code` null)
+ * gets the code field or boxes, `loginBoxes` the boxes that ask for an email or
+ * mobile number to send a code to, and `passwordOrCode` that masked box.
  */
-export function scanCodeForm(code: string | null): CodeScan {
+export function scanCodeForm(
+  code: string | null,
+  found?: {
+    fields?: (fields: HTMLInputElement[]) => void;
+    loginBoxes?: (boxes: HTMLInputElement[]) => void;
+    passwordOrCode?: (box: HTMLInputElement) => void;
+  },
+): CodeScan {
   const doc = document;
   const win = doc.defaultView ?? window;
   const hasLayout = doc.documentElement.getBoundingClientRect().width > 0;
 
-  function visible(el: Element): boolean {
+  function transparent(el: Element): boolean {
+    const { opacity } = win.getComputedStyle(el);
+    return opacity !== "" && Number.parseFloat(opacity) === 0;
+  }
+
+  /** `clear` lets the element itself, not what is around it, be opacity 0. */
+  function visible(el: Element, clear = false): boolean {
     for (let n: Element | null = el; n; n = n.parentElement) {
       if (n.hasAttribute("hidden")) {
         return false;
@@ -524,11 +602,10 @@ export function scanCodeForm(code: string | null): CodeScan {
       if (n.getAttribute("aria-hidden") === "true") {
         return false;
       }
-      const s = win.getComputedStyle(n);
-      if (s.display === "none") {
+      if (win.getComputedStyle(n).display === "none") {
         return false;
       }
-      if (s.opacity !== "" && Number.parseFloat(s.opacity) === 0) {
+      if (!(clear && n === el) && transparent(n)) {
         return false;
       }
     }
@@ -580,15 +657,213 @@ export function scanCodeForm(code: string | null): CodeScan {
   const inputs = Array.from(doc.querySelectorAll("input")).filter(
     (el) => !el.disabled && !el.readOnly && visible(el),
   );
+
+  /** A box's text as plain words, for the wording rules. */
+  function cleaned(text: string): string {
+    return (
+      text
+        // A web page controls these texts, and the wording of a box is at its start.
+        .trimStart()
+        .slice(0, 200)
+        .toLowerCase()
+        // "One-time password" is a code, not a password.
+        .replace(
+          /one[^a-z0-9/]*time[^a-z0-9/]*(password|passwd|pwd|passcode)/g,
+          " otp ",
+        )
+        .replace(/\be[-_ ]mail/g, "email")
+        .replace(/\//g, " or ")
+        .replace(/[^a-z0-9]+/g, " ")
+        .trim()
+    );
+  }
+
+  /** "Password or ...", "... or your password". Takes cleaned text. */
+  function offersPassword(said: string): boolean {
+    return /\b(password|passwd|passphrase|pwd) or\b|\bor (your |a |an |the |login |account ){0,3}(password|passwd|passphrase|pwd)\b/.test(
+      said,
+    );
+  }
+
+  // The same rule as the username half of CodeWording.asks in the Android app:
+  // "enter mobile number to get OTP" asks for the number, not for the code.
+  function asksForAccount(text: string): boolean {
+    const said = cleaned(text);
+    // "Password or OTP" is not such a box.
+    if (offersPassword(said)) {
+      return false;
+    }
+    // What follows the thing to type when a code is only the reason for typing it.
+    const toCome =
+      /\b(to (get|receive|send|log ?in|sign ?in)|for (a |an |the |your )?(otp|one time|verification)|we (will |ll |shall )?(send|text|email|sms)|((a|an) )?(one time |verification )?(otp|code) will be sent)\b/.exec(
+        said,
+      );
+    if (!toCome) {
+      return false;
+    }
+    const before = said.slice(0, toCome.index);
+    if (/otp|code|2fa/.test(before)) {
+      return false;
+    }
+    const first = before
+      .split(" ")
+      .find(
+        (word) =>
+          !/^(enter|type|input|your|the|a|an|please|registered|valid|digit|\d*)$/.test(
+            word,
+          ),
+      );
+    return /user|login|mail|account|identifier|phone|mobile/.test(first ?? "");
+  }
+  const loginBoxes = inputs.filter(
+    (el) =>
+      !/one-time-code/i.test(el.autocomplete) &&
+      [el.placeholder, ...labelTexts(el)].some(asksForAccount),
+  );
+  found?.loginBoxes?.(loginBoxes);
+
+  const combined = inputs.filter(
+    (el) =>
+      el.type === "password" &&
+      !/new-password/i.test(el.getAttribute("autocomplete") ?? "") &&
+      [el.placeholder, ...labelTexts(el)].some((text) => {
+        const said = cleaned(text);
+        return (
+          offersPassword(said) && /\b(otps?|codes?|2fa|one ?time)\b/.test(said)
+        );
+      }),
+  );
+  // With two of them, which one is meant is not known.
+  const passwordOrCode = combined.length === 1 ? combined[0] : undefined;
+  if (passwordOrCode) {
+    found?.passwordOrCode?.(passwordOrCode);
+  }
+
   if (inputs.some((el) => el.type === "password")) {
+    // A page with a password is no code page, but that one box takes the code.
+    if (code !== null && passwordOrCode) {
+      setValue(passwordOrCode, code);
+      return { isCodePage: true, filled: true };
+    }
     return none;
   }
   const typeable = inputs.filter((el) =>
     ["text", "tel", "number", ""].includes(el.getAttribute("type") ?? ""),
   );
 
+  function labelTexts(el: HTMLInputElement): string[] {
+    const parts = [el.getAttribute("aria-label") ?? ""];
+    for (const label of Array.from(el.labels ?? [])) {
+      parts.push(label.textContent ?? "");
+    }
+    if (el.id) {
+      for (const label of Array.from(
+        doc.querySelectorAll(`label[for="${el.id.replace(/"/g, '\\"')}"]`),
+      )) {
+        parts.push(label.textContent ?? "");
+      }
+    }
+    return parts;
+  }
+  function labelText(el: HTMLInputElement): string {
+    return labelTexts(el).join(" ");
+  }
+
+  /** Lower case words, with camelCase split. */
+  function words(text: string): string {
+    return text
+      .replace(/([a-z])([A-Z])/g, "$1 $2")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ");
+  }
+  function hintTokens(el: Element): string[] {
+    return (el.getAttribute("autocomplete") ?? "").toLowerCase().split(/\s+/);
+  }
+  function cardHint(el: Element): boolean {
+    return hintTokens(el).some((t) => t.startsWith("cc-"));
+  }
+  /** A card's security code is typed like a one-time code but is not one. */
+  function isCardCode(el: HTMLInputElement): boolean {
+    if (hintTokens(el).includes("one-time-code")) {
+      return false;
+    }
+    const said = words(
+      `${el.name} ${el.id} ${el.placeholder} ${labelText(el)}`,
+    );
+    if (
+      cardHint(el) ||
+      /cvv|cvc|ccv|cvn|(?<![a-z])(csc(?![a-z])|((credit|debit|cc) ?)?card)/.test(
+        said,
+      )
+    ) {
+      return true;
+    }
+    // Many sites call a one-time code a security code too.
+    return (
+      /security ?code/.test(said) &&
+      Array.from((el.form ?? doc).querySelectorAll("input")).some(
+        (other) =>
+          other !== el &&
+          other.type !== "hidden" &&
+          (cardHint(other) ||
+            /card ?(number|num|no(?![a-z]))|cc ?num/.test(
+              words(`${other.name} ${other.id}`),
+            )),
+      )
+    );
+  }
+  const codeable = typeable.filter((el) => !isCardCode(el));
+  const hint = /otp|code|2fa|totp|verif|authenticat/i;
+  const notCode = /zip|postal|post-?code|promo|coupon|voucher|discount|gift/i;
+
+  /** Whether no other box to type into is around these. */
+  function alone(fields: HTMLInputElement[]): boolean {
+    let root: Element | null = fields[0].parentElement;
+    while (root && !fields.every((b) => root?.contains(b))) {
+      root = root.parentElement;
+    }
+    const scope = fields[0].closest("form") ?? root;
+    return (
+      root !== null &&
+      !typeable.some((el) => !fields.includes(el) && scope?.contains(el))
+    );
+  }
+
+  /** Boxes named alike and numbered in turn: otpCode-0, otpCode-1, ... */
+  function numbered(): HTMLInputElement[] | undefined {
+    for (const attribute of ["name", "id"]) {
+      const groups = new Map<
+        string,
+        { el: HTMLInputElement; index: number }[]
+      >();
+      for (const el of codeable) {
+        const match = /^(.*?)[-_.]?\[?(\d+)\]?$/.exec(
+          el.getAttribute(attribute) ?? "",
+        );
+        if (match && hint.test(match[1]) && !notCode.test(match[1])) {
+          const group = groups.get(match[1]) ?? [];
+          group.push({ el, index: Number(match[2]) });
+          groups.set(match[1], group);
+        }
+      }
+      for (const group of groups.values()) {
+        const fields = group.map((m) => m.el);
+        if (
+          group.length >= 4 &&
+          group.length <= 10 &&
+          group.every((m, i) => m.index === group[0].index + i) &&
+          alone(fields)
+        ) {
+          return fields;
+        }
+      }
+    }
+    return undefined;
+  }
+
   function finish(fields: HTMLInputElement[]): CodeScan {
     if (code === null) {
+      found?.fields?.(fields);
       return { isCodePage: true, filled: false };
     }
     if (fields.length === 1) {
@@ -637,7 +912,7 @@ export function scanCodeForm(code: string | null): CodeScan {
   }
 
   // A row of one-character boxes, with nothing else to type into around them.
-  const boxes = typeable.filter((el) => el.maxLength === 1);
+  const boxes = codeable.filter((el) => el.maxLength === 1);
   if (boxes.length >= 4 && boxes.length <= 10) {
     let root: Element | null = boxes[0].parentElement;
     while (root && !boxes.every((b) => root?.contains(b))) {
@@ -651,7 +926,7 @@ export function scanCodeForm(code: string | null): CodeScan {
     }
   }
 
-  const oneTime = typeable.filter((el) =>
+  const oneTime = codeable.filter((el) =>
     /one-time-code/i.test(el.autocomplete),
   );
   if (oneTime.length === 1) {
@@ -660,6 +935,33 @@ export function scanCodeForm(code: string | null): CodeScan {
   // Every box of a split row carries the one-time-code hint.
   if (oneTime.length >= 4 && oneTime.length <= 10) {
     return finish(oneTime);
+  }
+  // Some sites draw the digits themselves and lay one see-through input over
+  // them. It must be big enough to be that, not a hidden decoy.
+  if (oneTime.length === 0) {
+    const overlays = Array.from(doc.querySelectorAll("input")).filter((el) => {
+      if (
+        el.disabled ||
+        el.readOnly ||
+        !["text", "tel", "number", ""].includes(
+          el.getAttribute("type") ?? "",
+        ) ||
+        !/one-time-code/i.test(el.autocomplete) ||
+        !transparent(el) ||
+        !visible(el, true)
+      ) {
+        return false;
+      }
+      const rect = el.getBoundingClientRect();
+      return !hasLayout || (rect.width >= 120 && rect.height >= 24);
+    });
+    if (overlays.length === 1) {
+      return finish(overlays);
+    }
+  }
+  const series = numbered();
+  if (series) {
+    return finish(series);
   }
 
   // A row of equally sized small boxes on one line, whatever their maxlength.
@@ -699,29 +1001,21 @@ export function scanCodeForm(code: string | null): CodeScan {
       const text = row
         .map((el) => `${el.autocomplete} ${el.name} ${el.id}`)
         .join(" ");
-      if (root && others.length === 0 && !cardLike.test(text)) {
+      if (
+        root &&
+        others.length === 0 &&
+        !cardLike.test(text) &&
+        row.every((el) => codeable.includes(el))
+      ) {
         return finish(row);
       }
     }
   }
 
-  const hint = /otp|code|2fa|totp|verif|authenticat/i;
-  const notCode = /zip|postal|post-?code|promo|coupon|voucher|discount|gift/i;
-  function labelText(el: HTMLInputElement): string {
-    const parts = [el.getAttribute("aria-label") ?? ""];
-    for (const label of Array.from(el.labels ?? [])) {
-      parts.push(label.textContent ?? "");
+  const likely = codeable.filter((el) => {
+    if (loginBoxes.includes(el)) {
+      return false;
     }
-    if (el.id) {
-      for (const label of Array.from(
-        doc.querySelectorAll(`label[for="${el.id.replace(/"/g, '\\"')}"]`),
-      )) {
-        parts.push(label.textContent ?? "");
-      }
-    }
-    return parts.join(" ");
-  }
-  const likely = typeable.filter((el) => {
     const short =
       (el.maxLength >= 4 && el.maxLength <= 10) ||
       /numeric|tel/i.test(el.inputMode);

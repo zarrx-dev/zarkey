@@ -75,6 +75,44 @@ describe("scanIdentifierForm", () => {
     expect(input("#identifierId").value).toBe("typed");
   });
 
+  const twoBoxes = `<input type="email" id="news">
+    <input type="email" id="signin"><input type="text" id="city">`;
+
+  it("fills the matching box with the cursor, not the one above it", () => {
+    page(twoBoxes);
+    input("#signin").focus();
+    scanIdentifierForm("alex@example.com");
+    expect(input("#signin").value).toBe("alex@example.com");
+    expect(input("#news").value).toBe("");
+  });
+
+  it.each(["", "#city"])(
+    "fills the first one without a focused match (%s)",
+    (focused) => {
+      page(twoBoxes);
+      if (focused) {
+        input(focused).focus();
+      }
+      scanIdentifierForm("alex@example.com");
+      expect(input("#news").value).toBe("alex@example.com");
+      expect(input("#signin").value).toBe("");
+      expect(input("#city").value).toBe("");
+    },
+  );
+
+  it.each(["text", "email", "tel"])("counts a webauthn %s box", (type) => {
+    page(`<input type="${type}" name="x" autocomplete="webauthn">`);
+    expect(scanIdentifierForm("alex").filled).toBe(true);
+    expect(input("input").value).toBe("alex");
+  });
+
+  it("counts a search box only when it is marked as the username", () => {
+    page(`<input type="search" name="login">`);
+    expect(scanIdentifierForm("alex").filled).toBe(false);
+    page(`<input type="search" autocomplete="username">`);
+    expect(scanIdentifierForm("alex").filled).toBe(true);
+  });
+
   it("calls a plain text field a username field", () => {
     page(`<input type="text" name="login">`);
     expect(scanIdentifierForm("alex").isEmail).toBe(false);

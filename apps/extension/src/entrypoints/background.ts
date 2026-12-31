@@ -17,6 +17,14 @@ import {
   usePassword,
   view,
 } from "../lib/controller.ts";
+import { isDropMessageType, parseDropMessage } from "../lib/drop-messages.ts";
+import { HIDDEN_KEY, SHOW_KEY } from "../lib/drop-settings.ts";
+import {
+  dropStateChanged,
+  dropTabClosed,
+  handleDrop,
+  pushDrops,
+} from "../lib/fill-drop.ts";
 import type { Request } from "../lib/messages.ts";
 import {
   checkPairings,
@@ -35,7 +43,12 @@ import {
 } from "../lib/save-offer.ts";
 import { OFFER_KEY } from "../lib/save-settings.ts";
 import { isFromOwnPage, pageSender } from "../lib/sender.ts";
-import { CURRENT_KEY, PAIRINGS_KEY, setState } from "../lib/state.ts";
+import {
+  CURRENT_KEY,
+  PAIRINGS_KEY,
+  type PopupState,
+  setState,
+} from "../lib/state.ts";
 import { lockStorage } from "../lib/storage-access.ts";
 import {
   onUpdateAvailable,
@@ -106,6 +119,16 @@ export default defineBackground(() => {
       handlePage(message, from).then(respond, () => respond(null));
       return true;
     }
+    // So does the dropdown in a page's login boxes.
+    if (isDropMessageType(request)) {
+      const from = pageSender(sender);
+      const message = parseDropMessage(request);
+      if (!from || !message) {
+        return false;
+      }
+      handleDrop(message, from).then(respond, () => respond(null));
+      return true;
+    }
     // Apart from those, only our own pages may talk to the service worker.
     if (!isFromOwnPage(sender)) {
       return false;
@@ -125,22 +148,35 @@ export default defineBackground(() => {
   chrome.tabs.onRemoved.addListener((tabId) => {
     void tabClosed(tabId);
     void offerTabClosed(tabId);
+    void dropTabClosed(tabId);
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "session" && changes.state) {
       // A card's Save is off while another request waits.
       void pushCards();
+      const { oldValue, newValue } = changes.state;
+      void dropStateChanged(
+        oldValue as PopupState | undefined,
+        newValue as PopupState | undefined,
+      );
     } else if (
       area === "local" &&
       (changes[PAIRINGS_KEY] || changes[CURRENT_KEY])
     ) {
-      // A card lists the phones.
+      // A card and a dropdown list the phones.
       void pushCards();
-    } else if (area === "local" && changes[OFFER_KEY]) {
-      if (changes[OFFER_KEY].newValue === false) {
-        void dropOffers();
+      void pushDrops();
+    } else if (area === "local") {
+      if (changes[OFFER_KEY]) {
+        if (changes[OFFER_KEY].newValue === false) {
+          void dropOffers();
+        }
+        void syncRegistration();
       }
-      void syncRegistration();
+      if (changes[SHOW_KEY] || changes[HIDDEN_KEY]) {
+        void pushDrops();
+        void syncRegistration();
+      }
     }
   });
   chrome.permissions.onAdded.addListener(() => {
@@ -148,6 +184,7 @@ export default defineBackground(() => {
   });
   chrome.permissions.onRemoved.addListener(() => {
     void syncRegistration();
+    void pushDrops();
   });
   chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
     if (changeInfo.url !== undefined) {
