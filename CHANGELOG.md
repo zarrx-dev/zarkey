@@ -18,6 +18,8 @@
 - **mobile**: On sign-ins with a security check between the email and the password, as on AWS, the password box gets its suggestion.
 - **mobile**: Phones without a fingerprint now see "screen lock" where that is what they use, and the option is hidden where neither can be used.
 - **mobile**: On pages that contain parts of other sites, autofill now matches each part to its own site.
+- **mobile**: Boxes that ask for a password or a code, such as "Password or OTP", get the login suggestion, and the code too when the login has one. A box that asks for an email or mobile number to send a code to is a login box.
+- **mobile**: Zarkey no longer offers to save the hotspot or Wi-Fi password typed in the phone's settings.
 
 ## 0.3.0 - 2026-12-30
 

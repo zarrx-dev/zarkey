@@ -25,7 +25,6 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.regex.Matcher
 import java.util.regex.Pattern
-import kotlin.math.max
 
 /**
  * Zarkey as the phone's autofill service. Builds suggestions from file names and the local index
@@ -112,14 +111,18 @@ class ZarkeyAutofillService : AutofillService() {
     if (loginIds.isNotEmpty()) {
       val index = IndexFile(File(filesDir, IndexFile.NAME)).read()
       // "Generate password" only on a new-password screen, and only on its password fields.
-      val generateIds = form.generateTokens.mapNotNull { read.ids.getOrNull(it) }
+      // It saves an entry, so not where nothing is saved from.
+      val generateTokens = if (SaveRules.savesFrom(packageName)) form.generateTokens else emptyList()
+      val generateIds = generateTokens.mapNotNull { read.ids.getOrNull(it) }
       val generateTarget = if (generateIds.isEmpty()) null else {
         val label = if (domain == null && packageName != null) AppIcons.label(this, packageName) else null
         SaveRules.target(domain, form.webScheme, packageName, label)
       }
-      val reserved = if (generateTarget != null) 2 else 1
       var matches = EntryMatcher.suggest(domain, packageName, certificate, index, storeFiles, ownPackages).take(MAX_MATCHES)
-      if (inline != null) matches = matches.take(max(inline.second - reserved, 0))
+      if (inline != null) {
+        val code = recent != null && codeTokens.isNotEmpty()
+        matches = matches.take(FillPresentations.matchPlaces(inline.second, generateTarget != null, code))
+      }
       for (path in matches) {
         val sender = authentication(AutofillContract.MODE_FILL, path, loginIds, loginKinds, packageName, domain, codeFields.isNotEmpty())
         response.addDataset(
@@ -236,6 +239,7 @@ class ZarkeyAutofillService : AutofillService() {
    * site" where the platform supports a custom one.
    */
   private fun saveInfo(form: ParsedForm, read: ReadStructure, domain: String?, packageName: String?): SaveInfo? {
+    if (!SaveRules.savesFrom(packageName)) return null
     val settingOn = AutofillSettings.offerSaveLogins(File(filesDir, AutofillSettings.FILE_NAME))
     if (!SaveRules.offersSave(form, settingOn)) return null
     val passwordIds = form.tokens(FieldKind.PASSWORD).mapNotNull { read.ids.getOrNull(it) }
@@ -285,6 +289,10 @@ class ZarkeyAutofillService : AutofillService() {
     val sourcePackage = read.packageName
     if (sourcePackage != null && sourcePackage in ownPackages) {
       skip("own-package")
+      return
+    }
+    if (!SaveRules.savesFrom(sourcePackage)) {
+      skip("system-settings")
       return
     }
     val form = FieldParser.parse(read.roots)

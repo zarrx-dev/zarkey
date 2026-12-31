@@ -63,8 +63,8 @@ data class ParsedForm(
   /** The one-time-code fields are a row of one-character boxes, one digit each. */
   val splitCode: Boolean = false,
   /**
-   * The only input of the screen, when nothing names it but it looks like it could take a code.
-   * Only a possibility: see [OtpFollowUp.codeTokens].
+   * A box that could take a code without being a code box: the screen's only input when nothing
+   * names it, or the one password box that also names a code. See [OtpFollowUp.codeTokens].
    */
   val possibleCodeToken: Int? = null,
 ) {
@@ -120,7 +120,7 @@ object FieldParser {
   // into a code. No bare "pin" or "code": both are inside ordinary words.
   private val MORE_OTP_WORDS = listOf(
     "passcode", "two factor", "twofactor", "two step", "twostep", "2 step", "2step", "one time",
-    "digit code", "digitcode", "authentication code", "authenticationcode",
+    "digit code", "digitcode", "authentication code", "authenticationcode", "code sent to", "code we sent",
   )
   // A code, unless the screen is a card payment.
   private val SECURITY_CODE_WORDS = listOf("security code", "securitycode")
@@ -140,8 +140,8 @@ object FieldParser {
   private val SEPARATORS = Regex("[^a-z0-9]+")
   private val SPLIT_BOXES = 4..8
   private val SHORT_CODE = 4..10
-  private val PASSWORD_WORDS = listOf("password", "passwd", "passphrase", "pwd")
-  private val USERNAME_WORDS = listOf(
+  internal val PASSWORD_WORDS = listOf("password", "passwd", "passphrase", "pwd")
+  internal val USERNAME_WORDS = listOf(
     "user", "login", "email", "e-mail", "e_mail", "mail", "account", "identifier", "phone", "mobile",
   )
   private val EXCLUDED_WORDS = listOf("search", "captcha", "coupon", "promo", "zip", "postal", "cvv", "card")
@@ -177,7 +177,10 @@ object FieldParser {
     val fields = inputs.indices.mapNotNull { i ->
       kinds[i]?.let { ParsedField(inputs[i].view.token, it, it == FieldKind.PASSWORD && declaresNewPassword(inputs[i].view)) }
     }
-    val possible = views.singleOrNull()?.takeIf { fields.isEmpty() && couldTakeCode(it) }?.token
+    val passwordOrCode = inputs.indices
+      .singleOrNull { kinds[it] == FieldKind.PASSWORD && alsoNamesCode(inputs[it].view) }
+      ?.let { inputs[it].view.token }
+    val possible = views.singleOrNull()?.takeIf { fields.isEmpty() && couldTakeCode(it) }?.token ?: passwordOrCode
     return ParsedForm(fields, site.domain, site.scheme, inputs.size - fields.size, boxes != null, possible)
   }
 
@@ -239,8 +242,8 @@ object FieldParser {
 
   /**
    * Whether the field's names or visible label ask for a one-time code. A login box often says a
-   * code will be sent to it, so the label counts only when nothing else calls it a username, and
-   * on an email box the newer words count only in its id and name.
+   * code will be sent to it, so the label counts only when nothing else calls it a username or a
+   * password box, and on an email box the newer words count only in its id and name.
    */
   private fun saysCode(view: ViewSnapshot, cardScreen: Boolean): Boolean {
     val type = view.inputType
@@ -248,11 +251,8 @@ object FieldParser {
     val isEmailBox = view.htmlAttributes["type"]?.lowercase() == "email" ||
       ((type and CLASS_MASK) == CLASS_TEXT && (variation == TEXT_EMAIL || variation == TEXT_WEB_EMAIL))
     val saysUsername = isEmailBox || mentionsAny(view, USERNAME_WORDS)
-    val label = if (saysUsername) null else view.htmlAttributes["label"]?.lowercase()
-    fun anyIn(names: List<String>, words: List<String>) = names.any { raw ->
-      val name = OTP_LOOKALIKES.fold(raw) { rest, word -> rest.replace(word, " ") }
-      words.any { name.contains(it) }
-    }
+    val saysPassword = isPasswordInput(view) || mentionsAny(view, PASSWORD_WORDS)
+    val label = if (saysUsername || saysPassword) null else view.htmlAttributes["label"]?.lowercase()
     if (anyIn(names(view, withLabel = false) + listOfNotNull(label), OTP_WORDS)) return true
     if (isPasswordInput(view)) return false
     val named = if (isEmailBox) {
@@ -262,6 +262,34 @@ object FieldParser {
     }
     val words = if (cardScreen) MORE_OTP_WORDS else MORE_OTP_WORDS + SECURITY_CODE_WORDS
     return anyIn(named.map { it.replace(SEPARATORS, " ") }, words)
+  }
+
+  private fun anyIn(names: List<String>, words: List<String>) = names.any { raw ->
+    val name = OTP_LOOKALIKES.fold(raw) { rest, word -> rest.replace(word, " ") }
+    words.any { name.contains(it) }
+  }
+
+  /** The login a box asks for although it names a code, by its visible texts; see [CodeWording]. */
+  private fun loginDespiteCode(view: ViewSnapshot): FieldKind? {
+    val asked = listOfNotNull(
+      view.hint,
+      view.contentDescription,
+      view.htmlAttributes["placeholder"],
+      view.htmlAttributes["aria-label"],
+      view.htmlAttributes["label"],
+    ).map { CodeWording.asks(it) }
+    return when {
+      FieldKind.PASSWORD in asked -> FieldKind.PASSWORD
+      FieldKind.USERNAME in asked && !isPasswordInput(view) -> FieldKind.USERNAME
+      else -> null
+    }
+  }
+
+  /** A password box that names a code too. "Passcode" alone is just another word for the password. */
+  private fun alsoNamesCode(view: ViewSnapshot): Boolean {
+    if (isNeverCode(view)) return false
+    val named = names(view, withLabel = true)
+    return anyIn(named, OTP_WORDS) || anyIn(named.map { it.replace(SEPARATORS, " ") }, MORE_OTP_WORDS - "passcode")
   }
 
   /** The app's autofill hint `newPassword` or the page's `autocomplete="new-password"`. */
@@ -309,7 +337,7 @@ object FieldParser {
     // 2. Names the developer gave the field: one-time code before password, so a numeric
     // "otp_password" field is not mistaken for the password.
     if (mentionsAny(view, EXCLUDED_WORDS)) return null
-    if (!isNeverCode(view) && saysCode(view, cardScreen)) return FieldKind.ONE_TIME_CODE
+    if (!isNeverCode(view) && saysCode(view, cardScreen)) return loginDespiteCode(view) ?: FieldKind.ONE_TIME_CODE
 
     // 3. How the field is typed.
     val type = view.inputType
@@ -330,7 +358,7 @@ object FieldParser {
 
   /**
    * The view's names, lower case. `withLabel` adds the box's visible label, which Chromium
-   * reports as an attribute; only the code checks read it.
+   * reports as an attribute; only the code and card checks read it.
    */
   private fun names(view: ViewSnapshot, withLabel: Boolean): List<String> =
     givenNames(view, withLabel).map { it.lowercase() }

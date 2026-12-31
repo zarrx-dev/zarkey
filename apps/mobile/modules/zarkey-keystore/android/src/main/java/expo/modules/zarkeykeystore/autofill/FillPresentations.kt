@@ -26,6 +26,15 @@ internal object FillPresentations {
     FillIcon.DICE -> R.drawable.zarkey_ic_dice
   }
 
+  /**
+   * How many matching logins go into a keyboard strip of `places` suggestions: "Search Zarkey"
+   * always keeps one, and "Generate password" and the one-time code one each when offered.
+   */
+  fun matchPlaces(places: Int, generate: Boolean, code: Boolean): Int {
+    val reserved = 1 + (if (generate) 1 else 0) + (if (code) 1 else 0)
+    return (places - reserved).coerceAtLeast(0)
+  }
+
   /** Dropdown row. `subtitle` empty hides the second line. */
   fun dropdown(context: Context, title: String, subtitle: String, icon: FillIcon): RemoteViews {
     val views = RemoteViews(context.packageName, R.layout.zarkey_autofill_item)

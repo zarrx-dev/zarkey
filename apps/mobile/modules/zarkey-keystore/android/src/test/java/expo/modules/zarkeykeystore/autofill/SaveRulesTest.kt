@@ -77,6 +77,15 @@ class SaveRulesTest {
   }
 
   @Test
+  fun nothingIsSavedFromThePhonesSettings() {
+    assertFalse(SaveRules.savesFrom("com.android.settings"))
+    assertFalse(SaveRules.savesFrom("com.android.wifi.dialog"))
+    assertTrue(SaveRules.savesFrom("com.android.chrome"))
+    assertTrue(SaveRules.savesFrom("test.exampleshop.app"))
+    assertTrue(SaveRules.savesFrom(null))
+  }
+
+  @Test
   fun loginTakesTheFirstFilledUsernameAndPassword() {
     val signUp = form(
       0 to FieldKind.USERNAME,
