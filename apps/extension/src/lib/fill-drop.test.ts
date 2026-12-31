@@ -870,6 +870,73 @@ describe("a generated password", () => {
   });
 });
 
+describe("a page that does not answer", () => {
+  /** TAB's page is busy or shows an alert; the result makes its messages fail. */
+  function stick() {
+    const waiting: ((error: Error) => void)[] = [];
+    chrome.tabs.sendMessage = ((tabId: number, message: DropUpdate) => {
+      sent.push({ tabId, message });
+      return tabId === TAB
+        ? new Promise((_resolve, reject) => waiting.push(reject))
+        : Promise.resolve();
+    }) as typeof chrome.tabs.sendMessage;
+    return async () => {
+      for (const reject of waiting.splice(0)) {
+        reject(new Error("no receiving end"));
+      }
+      await settle();
+    };
+  }
+
+  async function oneStuck() {
+    const pairing = await paired();
+    await box();
+    await box(OTHER_TAB);
+    sent = [];
+    return { pairing, fail: stick() };
+  }
+
+  it("holds up no other tab, and is dropped once it is gone", async () => {
+    const { pairing, fail } = await oneStuck();
+    await paired("iQOO", 2);
+    expect(to(TAB)).not.toEqual([]);
+    expect(last(OTHER_TAB)?.view?.phones).toHaveLength(2);
+    expect((await box(OTHER_TAB)).view?.phones).toHaveLength(2);
+    await fill(pairing, "login", OTHER_TAB);
+    await answer(pairing, { status: "denied" });
+    expect(kind(last(OTHER_TAB)?.view)).toBe("ended");
+    expect(await state.getState()).toEqual({ kind: "idle" });
+
+    await fail();
+    expect(session.data.dropPages).toEqual({ [OTHER_TAB]: ORIGIN });
+    sent = [];
+    await paired("Nothing", 3);
+    expect(to(TAB)).toEqual([]);
+    expect(to(OTHER_TAB)).not.toEqual([]);
+  });
+
+  it("is told of its own fill in order, and the request still ends", async () => {
+    const { pairing } = await oneStuck();
+    await fill(pairing);
+    sent = [];
+    await approve(pairing);
+    expect(to(TAB)[0].filled).toBe(true);
+    expect(to(TAB).length).toBeGreaterThan(1);
+    expect(await state.getState()).toEqual({ kind: "idle" });
+  });
+
+  it("stays when the tab has another origin's page by then", async () => {
+    const { fail } = await oneStuck();
+    await paired("iQOO", 2);
+    tabs.set(TAB, "https://other.test/");
+    await box();
+    await fail();
+    expect(session.data.dropPages).toMatchObject({
+      [TAB]: "https://other.test",
+    });
+  });
+});
+
 describe("switching off, hiding and unpairing", () => {
   async function twoOpen() {
     const pairing = await paired();

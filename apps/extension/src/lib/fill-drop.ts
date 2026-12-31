@@ -151,11 +151,25 @@ async function viewFor(page: Page): Promise<DropView | null> {
   };
 }
 
-/** False when the page is gone: the tab closed, moved to another origin, or without the script. */
+/** A later failure's cleanup: the tab may have a page of another origin by now. */
+function removePage({ tabId, origin }: Page): Promise<void> {
+  return serial(async () => {
+    if ((await read<string>(PAGES_KEY))[tabId] === origin) {
+      await put(PAGES_KEY, tabId, null);
+    }
+  });
+}
+
+/**
+ * Posts in the queue's order, without waiting for the page: a busy one, or one
+ * showing an alert, would hold up every other tab. False when the tab closed or
+ * moved to another origin; a page without the script is removed afterwards.
+ */
 async function send(
-  { tabId, origin }: Page,
+  page: Page,
   update: Omit<DropUpdate, "type">,
 ): Promise<boolean> {
+  const { tabId, origin } = page;
   try {
     // Checked right before sending: another site in the tab must get nothing.
     const tab = await chrome.tabs.get(tabId);
@@ -163,7 +177,11 @@ async function send(
       return false;
     }
     const message: DropUpdate = { type: "drop:update", ...update };
-    await chrome.tabs.sendMessage(tabId, message, { frameId: 0 });
+    chrome.tabs
+      .sendMessage(tabId, message, { frameId: 0 })
+      .catch(() => removePage(page))
+      // Storage failing here leaves the entry for the next push to try.
+      .catch(() => {});
     return true;
   } catch {
     return false;
