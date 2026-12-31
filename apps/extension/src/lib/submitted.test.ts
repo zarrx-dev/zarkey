@@ -378,6 +378,32 @@ describe("a masked security answer", () => {
     type({ "#u": "alex", "#p": "pw" });
     expect(read()).toEqual({ username: "alex", password: "pw" });
   });
+
+  it.each(["userAnswer", "loginAnswer"])(
+    "is not the username of a page without a password, as %s",
+    (name) => {
+      page(`<form><input name="${name}" id="a"></form>`);
+      type({ "#a": "rex" });
+      expect(read()).toBeNull();
+      el("#a").type = "password";
+      reveal("#a");
+      expect(read()).toBeNull();
+    },
+  );
+
+  it("does not hide the username box after it", () => {
+    page(`<form><input name="userAnswer" id="a">
+      <input name="username" id="u"></form>`);
+    type({ "#a": "rex", "#u": "alex" });
+    expect(read()).toEqual({ username: "alex", password: "" });
+  });
+
+  it("is a username where autocomplete says so", () => {
+    page(`<form><input name="loginAnswer" autocomplete="username" id="u">
+      </form>`);
+    type({ "#u": "alex" });
+    expect(read()).toEqual({ username: "alex", password: "" });
+  });
 });
 
 describe("whether a password field is left", () => {

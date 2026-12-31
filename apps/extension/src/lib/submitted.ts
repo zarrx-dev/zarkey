@@ -211,6 +211,8 @@ function identifierIn(
       el.form === form &&
       ["text", "email", "tel"].includes(el.type) &&
       !isPayment(el) &&
+      // "userAnswer" and the like name the account too, masked or shown.
+      !isAnswer(el) &&
       (el.type === "email" || namesAccount(el)),
   );
 }

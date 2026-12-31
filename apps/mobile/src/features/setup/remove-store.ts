@@ -1,6 +1,8 @@
 import { removeStore } from "@zarkey/native";
 import { forgetStore } from "../../../modules/zarkey-keystore";
+import { forgetLastUsed } from "../../lib/last-used";
 import { appPaths } from "../../lib/paths";
+import { clearSiteIcons } from "../../lib/site-icons";
 import { removeIfPresent, removeIncomingStores } from "./setup-files";
 
 /**
@@ -14,6 +16,8 @@ export function removeStoreAndRemote(): void {
   removeIfPresent(appPaths.trustedKeys);
   removeIfPresent(appPaths.localFolders);
   removeIfPresent(appPaths.recent);
+  forgetLastUsed();
+  clearSiteIcons();
   removeIfPresent(appPaths.gitSshKey);
   removeIfPresent(appPaths.gitHttpsToken);
   removeIncomingStores();

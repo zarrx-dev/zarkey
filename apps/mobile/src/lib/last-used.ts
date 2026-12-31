@@ -52,6 +52,17 @@ export function setLastUsed(host: string, path: string): void {
   }
 }
 
+/** Forgets what was sent where, on disk and in memory. Never throws. */
+export function forgetLastUsed(): void {
+  recentLogins.clear();
+  try {
+    const f = file();
+    if (f.exists) f.delete();
+  } catch {
+    // The file stays; the rest of the removal still goes on.
+  }
+}
+
 /** Notes, in memory, the entry whose login was just sent to a site through a browser. */
 export function noteLoginSent(rid: string, host: string, path: string): void {
   recentLogins.set(`${rid}:${siteKey(host)}`, { path, at: Date.now() });
