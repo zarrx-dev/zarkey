@@ -99,6 +99,19 @@ class SaveRulesTest {
   }
 
   @Test
+  fun onAChangePasswordScreenTheNewPasswordIsSaved() {
+    val change = ParsedForm(
+      listOf(
+        ParsedField(1, FieldKind.PASSWORD, currentPassword = true),
+        ParsedField(2, FieldKind.PASSWORD, declaredNewPassword = true),
+      ),
+      null,
+    )
+    assertEquals("new", SaveRules.login(change) { mapOf(1 to "old", 2 to "new")[it] }?.password)
+    assertEquals("old", SaveRules.login(change) { mapOf(1 to "old")[it] }?.password)
+  }
+
+  @Test
   fun loginWithoutAUsernameIsPasswordOnly() {
     val login = SaveRules.login(form(1 to FieldKind.PASSWORD)) { "pw" }
     assertNotNull(login)

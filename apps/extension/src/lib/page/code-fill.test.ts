@@ -468,6 +468,33 @@ describe("scanCodeForm", () => {
   });
 });
 
+describe("a box that says one-time password", () => {
+  it.each([
+    'placeholder="One-time password"',
+    'aria-label="one time PIN"',
+    'name="oneTimePassword"',
+    'name="one_time_password"',
+  ])("is a code box: %s", (attribute) => {
+    page(`<input type="text" ${attribute}>`);
+    expect(scanCodeForm("482913")).toEqual({ isCodePage: true, filled: true });
+    expect(all("input")[0].value).toBe("482913");
+  });
+
+  it("leaves the password box beside it a password box", () => {
+    page(`<form><input name="username">
+      <input type="password" id="p">
+      <input type="text" id="o" placeholder="One-time password">
+      <button type="submit">Log in</button></form>`);
+    expect(boxKind(all("#p")[0])).toBe("login");
+    expect(boxKind(all("#o")[0])).toBeNull();
+    expect(scanCodeForm("482913").filled).toBe(false);
+    const filled = scanLoginForm({ username: "alex", password: "s3cret" });
+    expect(filled.passwordFilled).toBe(true);
+    expect(all("#p")[0].value).toBe("s3cret");
+    expect(all("#o")[0].value).toBe("");
+  });
+});
+
 describe("a masked box for a password or a code", () => {
   const masked = (text: string, more = "") =>
     `<input type="password" id="x" placeholder="${text}" ${more}>`;
@@ -570,7 +597,6 @@ const askingForAccount = shared.wordings
   .map((wording) => wording.text);
 const askingForCode = shared.wordings
   .filter((wording) => wording.asks === null)
-  .filter((wording) => wording.browserCodeBox !== false)
   .map((wording) => wording.text);
 
 describe("scanCodeForm and a box that only mentions a code", () => {

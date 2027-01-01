@@ -75,7 +75,8 @@ export const CARD_ROW =
 
 export const ONE_TIME_CODE_HINT = /one-time-code/i;
 /** A name, id or label of a box for a code, when filling. */
-export const CODE_HINT = /otp|code|2fa|totp|verif|authenticat/i;
+export const CODE_HINT =
+  /otp|code|2fa|totp|verif|authenticat|one[^a-z0-9/]*time[^a-z0-9/]*(password|passwd|pwd|pin)/i;
 /** Codes that are typed by hand and are not one-time codes. */
 export const NOT_CODE =
   /zip|postal|post-?code|promo|coupon|voucher|discount|gift/i;
