@@ -8,6 +8,8 @@ internal object BoxRules {
   )
   // With a card number on the screen; the extension's CARD_CODE_BESIDE_NUMBER.
   private val CARD_CODE_BESIDE_NUMBER = listOf("cvv", "cvc")
+  // A security answer, a bank's memorable word included; the extension's ANSWER_NAME.
+  private val ANSWER_WORDS = listOf("answer", "memorable")
   // The second of three password boxes asks for the first one again.
   private val SAYS_AGAIN = Regex("confirm|repeat|retype|re type|again|verify")
 
@@ -24,9 +26,9 @@ internal object BoxRules {
       view.autofillHints.any { it.lowercase().startsWith("creditcard") }
 
   /**
-   * A masked box for a card code, an id number, a security answer or one character of a PIN.
-   * Only the developer's names are read, as the extension does. `cardScreen` says the screen has
-   * a card number box.
+   * A masked box for a card code, an id number, a security answer (a memorable word too) or one
+   * character of a PIN. Only the developer's names are read, as the extension does. `cardScreen`
+   * says the screen has a card number box.
    */
   fun isMaskedButNoPassword(view: ViewSnapshot, cardScreen: Boolean): Boolean {
     val masked = view.htmlAttributes["type"]?.lowercase() == "password" || FieldParser.isPasswordInput(view)
@@ -38,7 +40,7 @@ internal object BoxRules {
       .lowercase()
     if (NOT_PASSWORD_NAME.containsMatchIn(names)) return true
     // "passwordAnswer" and the like are passwords.
-    if ("answer" in names && FieldParser.PASSWORD_WORDS.none { it in names }) return true
+    if (ANSWER_WORDS.any { it in names } && FieldParser.PASSWORD_WORDS.none { it in names }) return true
     if (!cardScreen) return false
     val words = names.replace(FieldParser.NOT_LETTERS, " ")
     return (CARD_CODE_BESIDE_NUMBER + FieldParser.SECURITY_CODE_WORDS).any { it in words }

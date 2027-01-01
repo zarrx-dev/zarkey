@@ -406,6 +406,21 @@ describe("a masked security answer", () => {
   });
 });
 
+describe("a masked memorable word", () => {
+  it.each(["memorable_word", "memorableInfo", "memorable-place"])(
+    "is not the password to save, before or after it: %s",
+    (name) => {
+      const word = `<input type="password" name="${name}" id="m">`;
+      const password = `<input type="password" name="password" id="p">`;
+      for (const boxes of [password + word, word + password]) {
+        page(`<form><input name="username" id="u">${boxes}</form>`);
+        type({ "#u": "alex", "#p": "pw", "#m": "rex" });
+        expect(read()).toEqual({ username: "alex", password: "pw" });
+      }
+    },
+  );
+});
+
 describe("whether a password field is left", () => {
   it("counts a visible one, and the submitted one shown as text", () => {
     page(`<div id="box"><input type="password" id="p"></div>`);

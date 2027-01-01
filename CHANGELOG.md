@@ -31,6 +31,8 @@
 - **mobile**: A hidden security answer or single PIN digit is no longer taken for a password or a sign-up.
 - **extension**: A box that only says "One-time password" or "One-time PIN" is found as a code box.
 - **extension**: More hidden card codes are left alone, and a new-password box whose hint mentions your current password still gets the new password.
+- **extension**: On a sign-in that also asks for a memorable word, the username and password are filled and saved, and the memorable word is left alone.
+- **mobile**: On a sign-in that also asks for a memorable word, the password is no longer put into the memorable word box.
 
 ## 0.3.1 - 2026-12-31
 

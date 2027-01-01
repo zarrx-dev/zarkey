@@ -38,8 +38,8 @@ export const LOGIN_FIELD_HINTS = [
 ];
 /** A name that says password, so that "passwordAnswer" is one. */
 export const PASSWORD_NAME = /password|passwd|pwd/;
-/** A security answer. */
-export const ANSWER_NAME = /answer/;
+/** A security answer, a bank's memorable word included. */
+export const ANSWER_NAME = /answer|memorable/;
 const SECRET = "password|passwd|passcode|pass|pwd|pw";
 /** "Current password", "old pwd", "password (current)". Takes plain words. */
 const SAYS_CURRENT = new RegExp(

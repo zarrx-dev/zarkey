@@ -693,6 +693,7 @@ class FieldParserTest {
         masked(2, "securityAnswer"),
         masked(3, "pin1", limit = 1),
         masked(4, "password"),
+        masked(5, "memorableInfo"),
       ),
     )
     assertEquals(listOf(1 to FieldKind.USERNAME, 4 to FieldKind.PASSWORD), kinds(form))
@@ -708,7 +709,7 @@ class FieldParserTest {
 
   @Test
   fun namesThatOnlyLookAlikeAndDeclarationsStayPasswords() {
-    listOf("account_cvvx", "tinder_password", "password_answer", "pin").forEach {
+    listOf("account_cvvx", "tinder_password", "password_answer", "memorable_password", "pin").forEach {
       val box = web(1, mapOf("type" to "password", "name" to it, "maxlength" to "4"))
       assertEquals(it, listOf(1 to FieldKind.PASSWORD), kinds(FieldParser.parse(page(box))))
     }
@@ -738,15 +739,22 @@ class FieldParserTest {
 
   @Test
   fun aSignInWithAMemorableWordStillSavesThePassword() {
-    val form = FieldParser.parse(
-      page(
-        web(1, mapOf("type" to "text", "name" to "username")),
-        web(2, mapOf("type" to "password", "name" to "password", "autocomplete" to "current-password")),
-        web(3, mapOf("type" to "password", "name" to "memorable_word")),
-      ),
-    )
-    assertEquals("2", saved(form))
-    assertTrue(form.generateTokens.isEmpty())
+    val username = web(1, mapOf("type" to "text", "name" to "username"))
+    val password = web(2, mapOf("type" to "password", "name" to "password"))
+    val declared = web(2, password.htmlAttributes + ("autocomplete" to "current-password"))
+    listOf("memorable_word", "memorableInfo", "memorable-place").forEach {
+      val word = web(3, mapOf("type" to "password", "name" to it))
+      listOf(
+        page(username, declared, word),
+        page(username, password, word),
+        page(username, word, password),
+      ).forEach { screen ->
+        val form = FieldParser.parse(screen)
+        assertEquals(it, setOf(1 to FieldKind.USERNAME, 2 to FieldKind.PASSWORD), kinds(form).toSet())
+        assertEquals(it, "2", saved(form))
+        assertTrue(it, form.generateTokens.isEmpty())
+      }
+    }
   }
 
   @Test

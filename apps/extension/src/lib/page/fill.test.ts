@@ -249,6 +249,37 @@ describe("scanLoginForm", () => {
     expect(scanLoginForm(creds).passwordFilled).toBe(true);
   });
 
+  it.each(["memorable_word", "memorableInfo", "memorable-place"])(
+    "leaves a memorable box empty beside the password: %s",
+    (name) => {
+      page(`<form><input name="username" id="u">
+        <input type="password" name="password" id="p">
+        <input type="password" name="${name}" id="m"></form>`);
+      scanLoginForm(creds);
+      expect(input("#u").value).toBe("alex-dev");
+      expect(input("#p").value).toBe("s3cret pass");
+      expect(input("#m").value).toBe("");
+    },
+  );
+
+  it.each(["memorable_word", "memorableInfo", "memorable-place"])(
+    "fills the password past a memorable box before it: %s",
+    (name) => {
+      page(`<form><input name="username" id="u">
+        <input type="password" name="${name}" id="m">
+        <input type="password" name="password" id="p"></form>`);
+      scanLoginForm(creds);
+      expect(input("#u").value).toBe("alex-dev");
+      expect(input("#p").value).toBe("s3cret pass");
+      expect(input("#m").value).toBe("");
+    },
+  );
+
+  it("still takes a memorable password box", () => {
+    page(`<input type="password" name="memorable_password">`);
+    expect(scanLoginForm(creds).passwordFilled).toBe(true);
+  });
+
   it("reports no login form without a visible password field", () => {
     page(`<input type="text"><input type="password" style="display:none">`);
     expect(scanLoginForm(null).hasPassword).toBe(false);
