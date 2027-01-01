@@ -200,6 +200,45 @@ describe("scanLoginForm", () => {
     expect(input("#x").value).toBe("");
   });
 
+  it.each(['name="cardcvv"', 'name="cardCvc"', 'name="ccCvv"', 'name="cccvc"'])(
+    "does not take a card code named as one word for a password: %s",
+    (attributes) => {
+      page(`<input type="password" id="x" ${attributes}>`);
+      expect(scanLoginForm(creds).hasPassword).toBe(false);
+    },
+  );
+
+  it.each([
+    'name="securityCode"',
+    'name="security_code"',
+    'name="txtcvvno"',
+    'name="xcvcvalue"',
+  ])(
+    "beside a card number, does not take a masked box for a password: %s",
+    (attributes) => {
+      page(`<form><input name="cardNumber">
+        <input type="password" id="x" ${attributes}></form>`);
+      expect(scanLoginForm(creds).hasPassword).toBe(false);
+      expect(input("#x").value).toBe("");
+    },
+  );
+
+  it.each([
+    'name="securityCode"',
+    'name="txtcvvno"',
+    'name="securityCode" autocomplete="current-password"',
+  ])("without a card number, still takes a password box: %s", (attributes) => {
+    page(`<input type="password" id="x" ${attributes}>`);
+    expect(scanLoginForm(creds).passwordFilled).toBe(true);
+  });
+
+  it("takes a declared password box beside a card number", () => {
+    page(`<form><input name="cardNumber">
+      <input type="password" name="securityCode"
+        autocomplete="current-password"></form>`);
+    expect(scanLoginForm(creds).passwordFilled).toBe(true);
+  });
+
   it.each([
     'name="pin"',
     'name="setting"',

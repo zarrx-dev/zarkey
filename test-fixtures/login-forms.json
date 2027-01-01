@@ -185,8 +185,7 @@
           "name": "current_password",
           "label": "Current password",
           "autocomplete": "current-password",
-          "expect": { "phone": "new-password", "browser": "password" },
-          "why": "On a new-password screen the phone puts a generated password into every password box, the current one too."
+          "expect": "password"
         },
         {
           "type": "password",
@@ -210,8 +209,7 @@
           "type": "password",
           "name": "old_password",
           "label": "Current password",
-          "expect": { "phone": "new-password", "browser": "password" },
-          "why": "The phone does not read which box is named as the current password."
+          "expect": "password"
         },
         {
           "type": "password",
@@ -224,6 +222,97 @@
           "name": "confirm_password",
           "label": "Confirm new password",
           "expect": "new-password"
+        }
+      ]
+    },
+    {
+      "name": "change password with old and new only",
+      "button": "Save",
+      "boxes": [
+        {
+          "type": "password",
+          "name": "old_password",
+          "label": "Old password",
+          "expect": "password"
+        },
+        {
+          "type": "password",
+          "name": "new_password",
+          "label": "New password",
+          "expect": "new-password"
+        }
+      ]
+    },
+    {
+      "name": "change password with old_password and password",
+      "button": "Save",
+      "boxes": [
+        { "type": "password", "name": "old_password", "expect": "password" },
+        {
+          "type": "password",
+          "name": "password",
+          "expect": { "phone": "password", "browser": "new-password" },
+          "why": "The browser offers a new password in the box beside the current one in a form; the phone only when the box says it is new."
+        }
+      ]
+    },
+    {
+      "name": "three unnamed password boxes",
+      "button": "Save",
+      "boxes": [
+        { "type": "password", "name": "p1", "expect": "password" },
+        { "type": "password", "name": "p2", "expect": "new-password" },
+        { "type": "password", "name": "p3", "expect": "new-password" }
+      ]
+    },
+    {
+      "name": "new password whose hint mentions the current one",
+      "button": "Save",
+      "boxes": [
+        {
+          "type": "password",
+          "name": "current_password",
+          "label": "Current password",
+          "expect": "password"
+        },
+        {
+          "type": "password",
+          "name": "new_password",
+          "placeholder": "Must differ from your current password",
+          "expect": "new-password"
+        },
+        {
+          "type": "password",
+          "name": "confirm_password",
+          "label": "Confirm password",
+          "expect": "new-password"
+        }
+      ]
+    },
+    {
+      "name": "sign-in with a memorable word",
+      "button": "Log in",
+      "boxes": [
+        {
+          "type": "text",
+          "name": "username",
+          "label": "Username",
+          "expect": { "phone": "username", "browser": "none" },
+          "why": "The browser takes the two masked boxes for a new-password form, which has no login box."
+        },
+        {
+          "type": "password",
+          "name": "password",
+          "label": "Password",
+          "autocomplete": "current-password",
+          "expect": "password"
+        },
+        {
+          "type": "password",
+          "name": "memorable_word",
+          "label": "Memorable word",
+          "expect": { "phone": "password", "browser": "new-password" },
+          "why": "The browser offers a new password in the box beside the current one in a form; the phone only when the box says it is new."
         }
       ]
     },
@@ -345,8 +434,31 @@
           "name": "f1",
           "label": "One-time password",
           "maxlength": 6,
-          "expect": { "phone": "code", "browser": "none" },
-          "why": "The browser's code words have no 'one time'."
+          "expect": "code"
+        }
+      ]
+    },
+    {
+      "name": "lone one-time password label",
+      "button": "Verify",
+      "boxes": [
+        {
+          "type": "text",
+          "name": "f1",
+          "label": "One-time password",
+          "expect": "code"
+        }
+      ]
+    },
+    {
+      "name": "lone one-time PIN placeholder",
+      "button": "Verify",
+      "boxes": [
+        {
+          "type": "text",
+          "name": "f1",
+          "placeholder": "One-time PIN",
+          "expect": "code"
         }
       ]
     },
@@ -544,8 +656,7 @@
           "name": "expiry",
           "label": "Expiry",
           "autocomplete": "cc-exp",
-          "expect": { "phone": "username", "browser": "none" },
-          "why": "The phone takes the masked CVV for a password and the box before it for its username."
+          "expect": "none"
         },
         {
           "type": "password",
@@ -553,8 +664,38 @@
           "label": "CVV",
           "autocomplete": "cc-csc",
           "maxlength": 3,
-          "expect": { "phone": "password", "browser": "none" },
-          "why": "The phone takes every masked box for a password; the browser leaves card codes out."
+          "expect": "none"
+        }
+      ]
+    },
+    {
+      "name": "card payment without autocomplete",
+      "button": "Pay",
+      "boxes": [
+        {
+          "type": "text",
+          "name": "holder",
+          "label": "Name on card",
+          "expect": "none"
+        },
+        {
+          "type": "text",
+          "name": "cardNumber",
+          "label": "Card number",
+          "expect": "none"
+        },
+        {
+          "type": "text",
+          "name": "expiry",
+          "label": "Expiry",
+          "expect": "none"
+        },
+        {
+          "type": "password",
+          "name": "cvv",
+          "label": "CVV",
+          "maxlength": 3,
+          "expect": "none"
         }
       ]
     },
@@ -578,6 +719,23 @@
       ]
     },
     {
+      "name": "card form with a masked securityCode box",
+      "button": "Pay",
+      "boxes": [
+        { "type": "text", "name": "cardNumber", "expect": "none" },
+        { "type": "text", "name": "expiry", "expect": "none" },
+        { "type": "password", "name": "securityCode", "expect": "none" }
+      ]
+    },
+    {
+      "name": "card form with a box named cardcvv",
+      "button": "Pay",
+      "boxes": [
+        { "type": "text", "name": "expiry", "expect": "none" },
+        { "type": "password", "name": "cardcvv", "expect": "none" }
+      ]
+    },
+    {
       "name": "PIN in one-digit masked boxes",
       "button": "Continue",
       "boxes": [
@@ -585,29 +743,29 @@
           "type": "password",
           "name": "pin1",
           "maxlength": 1,
-          "expect": { "phone": "new-password", "browser": "none" },
-          "why": "The phone reads several masked boxes as password and confirm; the browser leaves one-character boxes out."
+          "expect": { "phone": "code", "browser": "none" },
+          "why": "The phone takes a row of one-character boxes for a code, masked or not; the browser looks for none on a page with a masked box."
         },
         {
           "type": "password",
           "name": "pin2",
           "maxlength": 1,
-          "expect": { "phone": "new-password", "browser": "none" },
-          "why": "The phone reads several masked boxes as password and confirm; the browser leaves one-character boxes out."
+          "expect": { "phone": "code", "browser": "none" },
+          "why": "The phone takes a row of one-character boxes for a code, masked or not; the browser looks for none on a page with a masked box."
         },
         {
           "type": "password",
           "name": "pin3",
           "maxlength": 1,
-          "expect": { "phone": "new-password", "browser": "none" },
-          "why": "The phone reads several masked boxes as password and confirm; the browser leaves one-character boxes out."
+          "expect": { "phone": "code", "browser": "none" },
+          "why": "The phone takes a row of one-character boxes for a code, masked or not; the browser looks for none on a page with a masked box."
         },
         {
           "type": "password",
           "name": "pin4",
           "maxlength": 1,
-          "expect": { "phone": "new-password", "browser": "none" },
-          "why": "The phone reads several masked boxes as password and confirm; the browser leaves one-character boxes out."
+          "expect": { "phone": "code", "browser": "none" },
+          "why": "The phone takes a row of one-character boxes for a code, masked or not; the browser looks for none on a page with a masked box."
         }
       ]
     },
@@ -625,15 +783,64 @@
           "type": "password",
           "name": "password",
           "label": "Password",
-          "expect": { "phone": "new-password", "browser": "password" },
-          "why": "The phone counts the masked answer as a second password, so it sees a new-password screen."
+          "expect": "password"
         },
         {
           "type": "password",
           "name": "security_answer",
           "label": "Your answer",
-          "expect": { "phone": "new-password", "browser": "none" },
-          "why": "The phone takes every masked box for a password; the browser leaves answers out."
+          "expect": "none"
+        }
+      ]
+    },
+    {
+      "name": "security answer before the password",
+      "button": "Log in",
+      "boxes": [
+        { "type": "text", "name": "f1", "expect": "username" },
+        { "type": "password", "name": "securityAnswer", "expect": "none" },
+        { "type": "password", "name": "password", "expect": "password" }
+      ]
+    },
+    {
+      "name": "masked PIN digits beside the password",
+      "button": "Log in",
+      "boxes": [
+        {
+          "type": "text",
+          "name": "username",
+          "label": "Username",
+          "expect": "username"
+        },
+        {
+          "type": "password",
+          "name": "password",
+          "label": "Password",
+          "expect": "password"
+        },
+        {
+          "type": "password",
+          "name": "pin1",
+          "maxlength": 1,
+          "expect": "none"
+        },
+        {
+          "type": "password",
+          "name": "pin2",
+          "maxlength": 1,
+          "expect": "none"
+        },
+        {
+          "type": "password",
+          "name": "pin3",
+          "maxlength": 1,
+          "expect": "none"
+        },
+        {
+          "type": "password",
+          "name": "pin4",
+          "maxlength": 1,
+          "expect": "none"
         }
       ]
     },
@@ -805,24 +1012,9 @@
     { "text": "Mobile OTP", "asks": null },
     { "text": "Mobile OTP to sign in", "asks": null },
     { "text": "OTP", "asks": null },
-    {
-      "text": "One-time password",
-      "asks": null,
-      "browserCodeBox": false,
-      "why": "The browser's code words have no 'one time'."
-    },
-    {
-      "text": "one time password",
-      "asks": null,
-      "browserCodeBox": false,
-      "why": "The browser's code words have no 'one time'."
-    },
-    {
-      "text": "onetimepassword",
-      "asks": null,
-      "browserCodeBox": false,
-      "why": "The browser's code words have no 'one time'."
-    },
+    { "text": "One-time password", "asks": null },
+    { "text": "one time password", "asks": null },
+    { "text": "onetimepassword", "asks": null },
     { "text": "Enter one-time password or OTP", "asks": null },
     { "text": "Password reset code", "asks": null },
     { "text": "Check your email to get the code", "asks": null },

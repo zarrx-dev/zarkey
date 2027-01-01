@@ -26,6 +26,11 @@
 - **core**: Entries are no longer encrypted to a GPG key that has been revoked. Saving says whose key it is, or uses the new key when one with the same email is there.
 - **mobile**: Removing the store now also forgets which entries were used in which apps and on which sites, the passwords generated for it and the downloaded site icons.
 - **extension**: Saving a login, and save cards in other tabs, no longer wait for a tab that is frozen or showing an alert.
+- **mobile**: "Generate password" on a change-password page no longer overwrites your current password, and saving there keeps the new one.
+- **mobile**: A card's hidden security code is no longer taken for a password, or the box before it for a username.
+- **mobile**: A hidden security answer or single PIN digit is no longer taken for a password or a sign-up.
+- **extension**: A box that only says "One-time password" or "One-time PIN" is found as a code box.
+- **extension**: More hidden card codes are left alone, and a new-password box whose hint mentions your current password still gets the new password.
 
 ## 0.3.1 - 2026-12-31
 

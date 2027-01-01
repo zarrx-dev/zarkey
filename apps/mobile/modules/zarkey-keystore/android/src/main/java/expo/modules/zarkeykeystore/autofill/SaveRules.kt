@@ -44,13 +44,14 @@ object SaveRules {
 
   /**
    * The values to save: the first non-empty username, and the first non-empty password (a sign-up
-   * form asks twice, both the same). Null without a password.
+   * form asks twice, both the same) in the order of [ParsedForm.saveTokens]. Null without one.
    */
   fun login(form: ParsedForm, textOf: (token: Int) -> String?): SavedLogin? {
-    fun first(kind: FieldKind): String? =
-      form.tokens(kind).firstNotNullOfOrNull { textOf(it)?.takeIf { text -> text.isNotEmpty() } }
-    val password = first(FieldKind.PASSWORD) ?: return null
-    return SavedLogin(first(FieldKind.USERNAME)?.trim()?.takeIf { it.isNotEmpty() }, password)
+    fun first(tokens: List<Int>): String? =
+      tokens.firstNotNullOfOrNull { textOf(it)?.takeIf { text -> text.isNotEmpty() } }
+    // On a change-password screen the new password is the one to keep, not the current one.
+    val password = first(form.saveTokens) ?: return null
+    return SavedLogin(first(form.tokens(FieldKind.USERNAME))?.trim()?.takeIf { it.isNotEmpty() }, password)
   }
 
   /** The values are exactly what was just filled from an entry, so there is nothing new to save. */

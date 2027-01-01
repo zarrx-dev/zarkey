@@ -42,6 +42,10 @@ data class ViewSnapshot(
    */
   val lengthLimit: Int?
     get() = htmlAttributes["maxlength"]?.toIntOrNull()?.takeIf { it > 0 && it < Int.MAX_VALUE } ?: maxLength
+
+  /** The page's autocomplete tokens, lower case. */
+  val autocompleteTokens: List<String>
+    get() = htmlAttributes["autocomplete"]?.lowercase()?.split(' ', '\t').orEmpty()
 }
 
 data class ParsedField(
@@ -49,6 +53,14 @@ data class ParsedField(
   val kind: FieldKind,
   /** The app or page declares a password field as a new password (sign-up, change password). */
   val declaredNewPassword: Boolean = false,
+  /** A password field for the password in use now: [BoxRules.isCurrentPassword], or first of three. */
+  val currentPassword: Boolean = false,
+  /** A current one by more than its autocomplete: its words, or being first of three. */
+  val saidCurrent: Boolean = false,
+  /** A password field whose names or label name a password. */
+  val namedPassword: Boolean = false,
+  /** A password field whose names or label say "new password". */
+  val namedNewPassword: Boolean = false,
 )
 
 /** The login fields found on a screen. */
@@ -75,15 +87,29 @@ data class ParsedForm(
     get() = webDomain != null
 
   /**
-   * The password fields a generated password goes into, or empty when this is not a new-password
-   * screen: a password field declared as new, or two or more password fields (password and
-   * confirm). An ordinary sign-in screen has neither.
+   * The password fields a generated password goes into, never the current one, or empty when this
+   * is not a new-password screen: a field declared as new, two or more fields besides the current
+   * one (password and confirm), or one named new beside a current one.
    */
   val generateTokens: List<Int>
     get() {
-      val passwords = fields.filter { it.kind == FieldKind.PASSWORD }
-      val isNewPasswordScreen = passwords.any { it.declaredNewPassword } || passwords.size >= 2
-      return if (isNewPasswordScreen) passwords.map { it.token } else emptyList()
+      val (current, others) = fields.filter { it.kind == FieldKind.PASSWORD }.partition { it.currentPassword }
+      val isNewPasswordScreen = others.any { it.declaredNewPassword } || others.size >= 2 ||
+        (current.isNotEmpty() && others.singleOrNull()?.namedNewPassword == true)
+      return if (isNewPasswordScreen) others.map { it.token } else emptyList()
+    }
+
+  /**
+   * The password fields a typed password is saved from, the likeliest first: the new ones, then,
+   * on a screen that shows which box is current or which holds a password, another than the
+   * current one, then any.
+   */
+  val saveTokens: List<Int>
+    get() {
+      val (current, others) = fields.filter { it.kind == FieldKind.PASSWORD }.partition { it.currentPassword }
+      val currentIsSaid = current.any { it.saidCurrent }
+      val beside = if (current.isEmpty()) emptyList() else others.filter { currentIsSaid || it.namedPassword }
+      return (generateTokens + beside.map { it.token } + tokens(FieldKind.PASSWORD)).distinct()
     }
 
   /** Fields an entry's login and password can be put into. */
@@ -123,7 +149,7 @@ object FieldParser {
     "digit code", "digitcode", "authentication code", "authenticationcode", "code sent to", "code we sent",
   )
   // A code, unless the screen is a card payment.
-  private val SECURITY_CODE_WORDS = listOf("security code", "securitycode")
+  internal val SECURITY_CODE_WORDS = listOf("security code", "securitycode")
   // Typed like a one-time code but never one.
   private val NOT_CODE_WORDS = listOf("cvc", "csc", "ccv", "voucher", "discount", "gift")
   // A number box named with one of these whole words asks for a number, not a code.
@@ -132,8 +158,8 @@ object FieldParser {
     "age", "year", "years", "birth", "birthday", "birthdate", "birthyear", "dob",
   )
   // Where one word ends and the next starts in `birthYear` or `OTPAmount`.
-  private val CAMEL_HUMP = Regex("(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
-  private val NOT_LETTERS = Regex("[^a-z]+")
+  internal val CAMEL_HUMP = Regex("(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+  internal val NOT_LETTERS = Regex("[^a-z]+")
   // Ordinary words that happen to contain "otp".
   private val OTP_LOOKALIKES = listOf("footpr", "footpa", "rootpa", "hotpl")
   private val CARD_NUMBER = Regex("card ?(number|num|no(?![a-z]))|cc ?num")
@@ -165,7 +191,7 @@ object FieldParser {
     val firstPassword = kinds.indexOf(FieldKind.PASSWORD)
     if (firstPassword > 0 && FieldKind.USERNAME !in kinds.subList(0, firstPassword)) {
       for (i in firstPassword - 1 downTo 0) {
-        if (kinds[i] == null && isPlainTextField(inputs[i].view)) {
+        if (kinds[i] == null && isPlainTextField(inputs[i].view, cardScreen)) {
           kinds[i] = FieldKind.USERNAME
           break
         }
@@ -174,14 +200,29 @@ object FieldParser {
     val hasLogin = kinds.any { it == FieldKind.USERNAME || it == FieldKind.PASSWORD }
     val boxes = if (hasLogin) null else splitRow(views, kinds)
     boxes?.forEach { kinds[it] = FieldKind.ONE_TIME_CODE }
-    val fields = inputs.indices.mapNotNull { i ->
-      kinds[i]?.let { ParsedField(inputs[i].view.token, it, it == FieldKind.PASSWORD && declaresNewPassword(inputs[i].view)) }
-    }
+    val leading = BoxRules.firstsOfThree(views, kinds, cardScreen)
+    val fields = inputs.indices.mapNotNull { i -> kinds[i]?.let { field(inputs[i].view, it, leading) } }
     val passwordOrCode = inputs.indices
       .singleOrNull { kinds[it] == FieldKind.PASSWORD && alsoNamesCode(inputs[it].view) }
       ?.let { inputs[it].view.token }
-    val possible = views.singleOrNull()?.takeIf { fields.isEmpty() && couldTakeCode(it) }?.token ?: passwordOrCode
+    val possible = views.singleOrNull()?.takeIf { fields.isEmpty() && couldTakeCode(it, cardScreen) }?.token
+      ?: passwordOrCode
     return ParsedForm(fields, site.domain, site.scheme, inputs.size - fields.size, boxes != null, possible)
+  }
+
+  /** `leading` are the boxes taken for the current password by their place alone. */
+  private fun field(view: ViewSnapshot, kind: FieldKind, leading: Set<Int>): ParsedField {
+    if (kind != FieldKind.PASSWORD) return ParsedField(view.token, kind)
+    val leads = view.token in leading
+    return ParsedField(
+      view.token,
+      kind,
+      declaredNewPassword = declaresNewPassword(view),
+      currentPassword = leads || BoxRules.isCurrentPassword(view),
+      saidCurrent = leads || BoxRules.saysCurrentPassword(view),
+      namedPassword = mentionsAny(view, PASSWORD_WORDS, withLabel = true),
+      namedNewPassword = BoxRules.saysNewPassword(view),
+    )
   }
 
   /**
@@ -203,8 +244,8 @@ object FieldParser {
   }
 
   /** Numeric or short, and nothing says it is something else. */
-  private fun couldTakeCode(view: ViewSnapshot): Boolean {
-    if (!mayBeCode(view) || isNamedLikeAmount(view)) return false
+  private fun couldTakeCode(view: ViewSnapshot, cardScreen: Boolean): Boolean {
+    if (!mayBeCode(view) || isNamedLikeAmount(view) || BoxRules.isMaskedButNoPassword(view, cardScreen)) return false
     val klass = view.inputType and CLASS_MASK
     val htmlType = view.htmlAttributes["type"]?.lowercase()
     val length = view.lengthLimit
@@ -225,15 +266,13 @@ object FieldParser {
   }
 
   private fun isNeverCode(view: ViewSnapshot): Boolean =
-    hasCardHint(view) || mentionsAny(view, EXCLUDED_WORDS + NOT_CODE_WORDS, withLabel = true)
-
-  private fun hasCardHint(view: ViewSnapshot): Boolean =
-    view.htmlAttributes["autocomplete"]?.lowercase()?.split(' ', '\t')?.any { it.startsWith("cc-") } == true
+    BoxRules.hasCardHint(view) || mentionsAny(view, EXCLUDED_WORDS + NOT_CODE_WORDS, withLabel = true)
 
   private fun isCardField(view: ViewSnapshot): Boolean =
-    hasCardHint(view) || names(view, withLabel = true).any { CARD_NUMBER.containsMatchIn(it.replace(SEPARATORS, " ")) }
+    BoxRules.hasCardHint(view) ||
+      names(view, withLabel = true).any { CARD_NUMBER.containsMatchIn(it.replace(SEPARATORS, " ")) }
 
-  private fun isPasswordInput(view: ViewSnapshot): Boolean {
+  internal fun isPasswordInput(view: ViewSnapshot): Boolean {
     val klass = view.inputType and CLASS_MASK
     val variation = view.inputType and VARIATION_MASK
     return (klass == CLASS_TEXT && (variation == TEXT_PASSWORD || variation == TEXT_VISIBLE_PASSWORD || variation == TEXT_WEB_PASSWORD)) ||
@@ -295,19 +334,20 @@ object FieldParser {
   /** The app's autofill hint `newPassword` or the page's `autocomplete="new-password"`. */
   internal fun declaresNewPassword(view: ViewSnapshot): Boolean {
     if (view.autofillHints.any { it.lowercase() in NEW_PASSWORD_HINTS }) return true
-    return view.htmlAttributes["autocomplete"]?.lowercase()?.split(' ', '\t')?.contains("new-password") == true
+    return "new-password" in view.autocompleteTokens
   }
 
   private class Candidate(val view: ViewSnapshot, val kind: FieldKind?)
 
-  private fun isPlainTextField(view: ViewSnapshot): Boolean {
+  private fun isPlainTextField(view: ViewSnapshot, cardScreen: Boolean): Boolean {
     val type = view.inputType
     if ((type and CLASS_MASK) != CLASS_TEXT && type != 0) return false
     if (view.htmlTag != null) {
       val htmlType = view.htmlAttributes["type"]?.lowercase()
       if (htmlType != null && htmlType !in setOf("text", "email", "tel", "")) return false
     }
-    return !mentionsAny(view, EXCLUDED_WORDS)
+    return !mentionsAny(view, EXCLUDED_WORDS) && !BoxRules.hasCardHint(view) &&
+      !BoxRules.isMaskedButNoPassword(view, cardScreen)
   }
 
   /** The kind of one field, or null when it looks like nothing we fill. */
@@ -325,14 +365,18 @@ object FieldParser {
         key in USERNAME_HINTS -> return FieldKind.USERNAME
       }
     }
-    html["autocomplete"]?.lowercase()?.split(' ', '\t')?.forEach { token ->
+    for (token in view.autocompleteTokens) {
       when (token) {
         "one-time-code" -> return FieldKind.ONE_TIME_CODE
         "current-password", "new-password" -> return FieldKind.PASSWORD
         "username", "email", "tel" -> return FieldKind.USERNAME
       }
     }
-    if (htmlType == "password") return FieldKind.PASSWORD
+    // A card box is nothing we fill, and only a declaration above outweighs that.
+    if (BoxRules.hasCardHint(view)) return null
+    if (htmlType == "password") {
+      return if (BoxRules.isMaskedButNoPassword(view, cardScreen)) null else FieldKind.PASSWORD
+    }
 
     // 2. Names the developer gave the field: one-time code before password, so a numeric
     // "otp_password" field is not mistaken for the password.
@@ -343,6 +387,8 @@ object FieldParser {
     val type = view.inputType
     val klass = type and CLASS_MASK
     val variation = type and VARIATION_MASK
+    // After the code words, so a masked one-character "otp" box stays a code box.
+    if (BoxRules.isMaskedButNoPassword(view, cardScreen)) return null
     if (isPasswordInput(view)) return FieldKind.PASSWORD
     if (mentionsAny(view, PASSWORD_WORDS)) return FieldKind.PASSWORD
     if (klass == CLASS_TEXT && (variation == TEXT_EMAIL || variation == TEXT_WEB_EMAIL)) return FieldKind.USERNAME
@@ -363,15 +409,19 @@ object FieldParser {
   private fun names(view: ViewSnapshot, withLabel: Boolean): List<String> =
     givenNames(view, withLabel).map { it.lowercase() }
 
-  /** The same names as the app or page wrote them. */
-  private fun givenNames(view: ViewSnapshot, withLabel: Boolean): List<String> = listOfNotNull(
-    view.idEntry,
-    view.hint,
-    view.contentDescription,
-    view.htmlAttributes["name"],
-    view.htmlAttributes["id"],
-    view.htmlAttributes["placeholder"],
-    view.htmlAttributes["aria-label"],
+  /** The names only the developer reads: resource id, name and id. */
+  internal fun developerNames(view: ViewSnapshot): List<String> =
+    listOfNotNull(view.idEntry, view.htmlAttributes["name"], view.htmlAttributes["id"])
+
+  /**
+   * The same names as the app or page wrote them, from the most telling to the least, which
+   * [BoxRules] relies on.
+   */
+  internal fun givenNames(view: ViewSnapshot, withLabel: Boolean): List<String> = developerNames(view) + listOfNotNull(
     if (withLabel) view.htmlAttributes["label"] else null,
+    view.htmlAttributes["aria-label"],
+    view.contentDescription,
+    view.hint,
+    view.htmlAttributes["placeholder"],
   )
 }

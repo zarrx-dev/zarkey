@@ -630,6 +630,193 @@ class FieldParserTest {
     assertEquals(listOf(2, 3), form.generateTokens)
   }
 
+  private fun masked(token: Int, id: String, limit: Int? = null) =
+    input(token) { copy(idEntry = id, inputType = textPassword, maxLength = limit) }
+
+  @Test
+  fun theCurrentPasswordNeverGetsAGeneratedOne() {
+    listOf("oldPassword", "current_pwd", "existingPassword").forEach { id ->
+      val form = FieldParser.parse(page(masked(1, id), masked(2, "newPassword"), masked(3, "confirm")))
+      assertEquals(listOf(2, 3), form.generateTokens)
+      assertEquals(listOf(1, 2, 3), form.tokens(FieldKind.PASSWORD))
+    }
+    val labelled = FieldParser.parse(
+      page(
+        input(1) { copy(hint = "Password (current)", inputType = textPassword) },
+        input(2) { copy(hint = "New password", inputType = textPassword) },
+      ),
+    )
+    assertEquals(listOf(2), labelled.generateTokens)
+  }
+
+  @Test
+  fun besideACurrentPasswordOneUnnamedBoxGetsNothing() {
+    assertTrue(FieldParser.parse(page(masked(1, "old_password"), masked(2, "password"))).generateTokens.isEmpty())
+    assertTrue(FieldParser.parse(page(masked(1, "old_password"))).generateTokens.isEmpty())
+  }
+
+  @Test
+  fun wordsThatOnlyContainOldOrSayNewFirstAreNotCurrent() {
+    val form = FieldParser.parse(page(masked(1, "threshold_password"), masked(2, "confirm_password")))
+    assertEquals(listOf(1, 2), form.generateTokens)
+    val newBox = input(1) { copy(hint = "New password, not your current password", inputType = textPassword) }
+    assertEquals(listOf(1, 2), FieldParser.parse(page(newBox, masked(2, "confirm"))).generateTokens)
+    val declared = input(1) { copy(autofillHints = listOf("newPassword"), idEntry = "old_password") }
+    assertEquals(listOf(1), FieldParser.parse(page(declared)).generateTokens)
+  }
+
+  @Test
+  fun nativeCardBoxesAreNothingAndNeverTheUsername() {
+    val hinted = FieldParser.parse(
+      page(
+        input(1) { copy(autofillHints = listOf("creditCardExpirationDate")) },
+        input(2) { copy(autofillHints = listOf("creditCardSecurityCode"), inputType = numberPassword) },
+      ),
+    )
+    assertTrue(hinted.fields.isEmpty())
+    val beside = FieldParser.parse(
+      page(input(1) { copy(autofillHints = listOf("creditCardNumber")) }, masked(2, "password")),
+    )
+    assertEquals(listOf(2 to FieldKind.PASSWORD), kinds(beside))
+    listOf("et_cvc", "cvnInput", "ssn", "tin").forEach {
+      val form = FieldParser.parse(page(input(1) { copy(idEntry = "expiry") }, masked(2, it)))
+      assertTrue(it, form.fields.isEmpty())
+      assertNull(form.possibleCodeToken)
+    }
+  }
+
+  @Test
+  fun nativeAnswersAndPinDigitsAreNotPasswords() {
+    val form = FieldParser.parse(
+      page(
+        input(1),
+        masked(2, "securityAnswer"),
+        masked(3, "pin1", limit = 1),
+        masked(4, "password"),
+      ),
+    )
+    assertEquals(listOf(1 to FieldKind.USERNAME, 4 to FieldKind.PASSWORD), kinds(form))
+    assertTrue(form.generateTokens.isEmpty())
+  }
+
+  @Test
+  fun aRowOfMaskedOneCharacterBoxesAloneIsASplitCode() {
+    val form = FieldParser.parse(page(*(1..4).map { masked(it, "pin$it", limit = 1) }.toTypedArray()))
+    assertTrue(form.splitCode)
+    assertTrue(form.tokens(FieldKind.PASSWORD).isEmpty())
+  }
+
+  @Test
+  fun namesThatOnlyLookAlikeAndDeclarationsStayPasswords() {
+    listOf("account_cvvx", "tinder_password", "password_answer", "pin").forEach {
+      val box = web(1, mapOf("type" to "password", "name" to it, "maxlength" to "4"))
+      assertEquals(it, listOf(1 to FieldKind.PASSWORD), kinds(FieldParser.parse(page(box))))
+    }
+    val declared = listOf(
+      masked(1, "security_answer").copy(autofillHints = listOf("password")),
+      web(1, mapOf("type" to "password", "name" to "cvv", "autocomplete" to "current-password")),
+      web(1, mapOf("type" to "password", "name" to "answer", "autocomplete" to "new-password")),
+    )
+    declared.forEach { assertEquals(listOf(1 to FieldKind.PASSWORD), kinds(FieldParser.parse(page(it)))) }
+  }
+
+  /** The password a save keeps when every box holds its own token as its text. */
+  private fun saved(form: ParsedForm, typed: (Int) -> String? = { "$it" }) = SaveRules.login(form, typed)?.password
+
+  @Test
+  fun besideACurrentPasswordTheOtherPasswordBoxIsSaved() {
+    listOf("old_password", "currentPwd").forEach {
+      val form = FieldParser.parse(page(masked(1, it), masked(2, "password")))
+      assertEquals(it, "2", saved(form))
+      assertEquals(it, "1", saved(form) { token -> if (token == 1) "1" else "" })
+    }
+    // Known as current by autocomplete only: the other box has to name a password.
+    val declared = web(1, mapOf("type" to "password", "autocomplete" to "current-password"))
+    val named = web(2, mapOf("type" to "password", "name" to "password"))
+    assertEquals("2", saved(FieldParser.parse(page(declared, named))))
+  }
+
+  @Test
+  fun aSignInWithAMemorableWordStillSavesThePassword() {
+    val form = FieldParser.parse(
+      page(
+        web(1, mapOf("type" to "text", "name" to "username")),
+        web(2, mapOf("type" to "password", "name" to "password", "autocomplete" to "current-password")),
+        web(3, mapOf("type" to "password", "name" to "memorable_word")),
+      ),
+    )
+    assertEquals("2", saved(form))
+    assertTrue(form.generateTokens.isEmpty())
+  }
+
+  @Test
+  fun theFirstOfThreeUnnamedPasswordBoxesIsTheCurrentOne() {
+    val form = FieldParser.parse(page(masked(1, "p1"), masked(2, "p2"), masked(3, "p3")))
+    assertEquals(listOf(2, 3), form.generateTokens)
+    assertEquals("2", saved(form))
+    assertEquals(listOf(1, 2, 3), form.tokens(FieldKind.PASSWORD))
+    // A masked box that is no password does not end the run.
+    val answered = page(masked(1, "p1"), masked(2, "securityAnswer"), masked(3, "p2"), masked(4, "p3"))
+    assertEquals(listOf(3, 4), FieldParser.parse(answered).generateTokens)
+    val declared = input(1) { copy(autofillHints = listOf("newPassword"), inputType = textPassword) }
+    assertEquals(listOf(1, 2, 3), FieldParser.parse(page(declared, masked(2, "p2"), masked(3, "p3"))).generateTokens)
+    val named = page(masked(1, "new_password"), masked(2, "p2"), masked(3, "p3"))
+    assertEquals(listOf(1, 2, 3), FieldParser.parse(named).generateTokens)
+  }
+
+  @Test
+  fun aSignInBesideASignUpKeepsItsOwnPasswordBox() {
+    val above = FieldParser.parse(
+      page(input(1) { copy(idEntry = "username") }, masked(2, "password"),
+        input(3) { copy(idEntry = "email") }, masked(4, "password"), masked(5, "confirm")),
+    )
+    assertEquals(listOf(2, 4, 5), above.generateTokens)
+    val below = FieldParser.parse(
+      page(input(1) { copy(idEntry = "email") }, masked(2, "password"), masked(3, "confirm"),
+        input(4) { copy(idEntry = "username") }, masked(5, "password")),
+    )
+    assertEquals(listOf(2, 3, 5), below.generateTokens)
+  }
+
+  @Test
+  fun aSignUpWithAPinAfterTheConfirmBoxHasNoCurrentPassword() {
+    listOf("confirm_password", "repeatPassword", "retype", "password_again", "verify").forEach {
+      val form = FieldParser.parse(page(masked(1, "password"), masked(2, it), masked(3, "pin", limit = 6)))
+      assertEquals(it, listOf(1, 2, 3), form.generateTokens)
+      assertEquals(it, "1", saved(form))
+    }
+  }
+
+  @Test
+  fun theFirstTextThatSaysCurrentOrNewPasswordDecides() {
+    val newBox = input(2) {
+      copy(idEntry = "new_password", hint = "Must differ from your current password", inputType = textPassword)
+    }
+    assertEquals(
+      listOf(2, 3),
+      FieldParser.parse(page(masked(1, "current_password"), newBox, masked(3, "confirm"))).generateTokens,
+    )
+    val oldBox = input(1) {
+      copy(idEntry = "old_password", hint = "Different from your new password", inputType = textPassword)
+    }
+    assertEquals(listOf(2, 3), FieldParser.parse(page(oldBox, masked(2, "password"), masked(3, "confirm"))).generateTokens)
+  }
+
+  @Test
+  fun aMaskedCardCodeIsNoPasswordByItsName() {
+    listOf("cardcvv", "cardCvc", "ccCvv", "cccvc").forEach {
+      assertTrue(it, FieldParser.parse(page(masked(1, it))).fields.isEmpty())
+    }
+    val number = web(1, mapOf("type" to "text", "name" to "cardNumber"))
+    listOf("securityCode", "security_code", "txtcvvno", "xcvcvalue").forEach {
+      val box = web(2, mapOf("type" to "password", "name" to it))
+      assertTrue(it, FieldParser.parse(page(number, box)).fields.isEmpty())
+      assertEquals(it, listOf(2 to FieldKind.PASSWORD), kinds(FieldParser.parse(page(box))))
+      val declared = web(2, mapOf("type" to "password", "name" to it, "autocomplete" to "current-password"))
+      assertEquals(it, listOf(2 to FieldKind.PASSWORD), kinds(FieldParser.parse(page(number, declared))))
+    }
+  }
+
   @Test
   fun plainSignInScreenShowsNoGenerate() {
     val form = FieldParser.parse(
