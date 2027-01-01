@@ -81,6 +81,17 @@ describe("scanSignupForm", () => {
     expect(fillAll()).toEqual({ p1: "new", p2: "new", a: "", c: "" });
   });
 
+  it.each(["memorable_word", "memorableInfo", "memorable-place"])(
+    "finds no new-password box beside a memorable box: %s",
+    (name) => {
+      page(`<form><input name="username">
+        <input type="password" name="password" id="p">
+        <input type="password" name="${name}" id="m"></form>`);
+      expect(fillAll()).toEqual({ p: "", m: "" });
+      expect(scanSignupForm(null).isSignup).toBe(false);
+    },
+  );
+
   it("ignores hidden new-password fields", () => {
     page(`<form>
       <input type="text" name="username">

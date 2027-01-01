@@ -297,8 +297,7 @@
           "type": "text",
           "name": "username",
           "label": "Username",
-          "expect": { "phone": "username", "browser": "none" },
-          "why": "The browser takes the two masked boxes for a new-password form, which has no login box."
+          "expect": "username"
         },
         {
           "type": "password",
@@ -311,8 +310,31 @@
           "type": "password",
           "name": "memorable_word",
           "label": "Memorable word",
-          "expect": { "phone": "password", "browser": "new-password" },
-          "why": "The browser offers a new password in the box beside the current one in a form; the phone only when the box says it is new."
+          "expect": "none"
+        }
+      ]
+    },
+    {
+      "name": "sign-in with a memorable word, no autocomplete",
+      "button": "Log in",
+      "boxes": [
+        {
+          "type": "text",
+          "name": "username",
+          "label": "Username",
+          "expect": "username"
+        },
+        {
+          "type": "password",
+          "name": "password",
+          "label": "Password",
+          "expect": "password"
+        },
+        {
+          "type": "password",
+          "name": "memorable_word",
+          "label": "Memorable word",
+          "expect": "none"
         }
       ]
     },

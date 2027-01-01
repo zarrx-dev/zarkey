@@ -37,6 +37,18 @@ describe("boxKind", () => {
     expect(kindOf()).toBeNull();
   });
 
+  it.each(["memorable_word", "memorableInfo", "memorable-place"])(
+    "keeps a sign-in with a second masked box a login: %s",
+    (name) => {
+      page(`<form><input name="username" id="x">
+        <input type="password" name="password" id="p">
+        <input type="password" name="${name}" id="m"></form>`);
+      expect(kindOf()).toBe("login");
+      expect(kindOf("#p")).toBe("login");
+      expect(kindOf("#m")).toBeNull();
+    },
+  );
+
   it("keeps the current password of a change form a login box", () => {
     page(`<form><input type="password" id="x" autocomplete="current-password">
       <input type="password" autocomplete="new-password"></form>`);
