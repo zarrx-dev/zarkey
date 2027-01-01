@@ -244,6 +244,79 @@
       ]
     },
     {
+      "name": "change password with old_password and password",
+      "button": "Save",
+      "boxes": [
+        { "type": "password", "name": "old_password", "expect": "password" },
+        {
+          "type": "password",
+          "name": "password",
+          "expect": { "phone": "password", "browser": "new-password" },
+          "why": "The browser offers a new password in the box beside the current one in a form; the phone only when the box says it is new."
+        }
+      ]
+    },
+    {
+      "name": "three unnamed password boxes",
+      "button": "Save",
+      "boxes": [
+        { "type": "password", "name": "p1", "expect": "password" },
+        { "type": "password", "name": "p2", "expect": "new-password" },
+        { "type": "password", "name": "p3", "expect": "new-password" }
+      ]
+    },
+    {
+      "name": "new password whose hint mentions the current one",
+      "button": "Save",
+      "boxes": [
+        {
+          "type": "password",
+          "name": "current_password",
+          "label": "Current password",
+          "expect": "password"
+        },
+        {
+          "type": "password",
+          "name": "new_password",
+          "placeholder": "Must differ from your current password",
+          "expect": "new-password"
+        },
+        {
+          "type": "password",
+          "name": "confirm_password",
+          "label": "Confirm password",
+          "expect": "new-password"
+        }
+      ]
+    },
+    {
+      "name": "sign-in with a memorable word",
+      "button": "Log in",
+      "boxes": [
+        {
+          "type": "text",
+          "name": "username",
+          "label": "Username",
+          "expect": { "phone": "username", "browser": "none" },
+          "why": "The browser takes the two masked boxes for a new-password form, which has no login box."
+        },
+        {
+          "type": "password",
+          "name": "password",
+          "label": "Password",
+          "autocomplete": "current-password",
+          "expect": "password"
+        },
+        {
+          "type": "password",
+          "name": "memorable_word",
+          "label": "Memorable word",
+          "expect": { "phone": "password", "browser": "new-password" },
+          "why": "The browser offers a new password in the box beside the current one in a form; the phone only when the box says it is new."
+        }
+      ]
+    },
+    {
       "name": "first page: email on a sign-in path",
       "button": "Next",
       "path": "/signin",
@@ -643,6 +716,23 @@
           "maxlength": 3,
           "expect": "none"
         }
+      ]
+    },
+    {
+      "name": "card form with a masked securityCode box",
+      "button": "Pay",
+      "boxes": [
+        { "type": "text", "name": "cardNumber", "expect": "none" },
+        { "type": "text", "name": "expiry", "expect": "none" },
+        { "type": "password", "name": "securityCode", "expect": "none" }
+      ]
+    },
+    {
+      "name": "card form with a box named cardcvv",
+      "button": "Pay",
+      "boxes": [
+        { "type": "text", "name": "expiry", "expect": "none" },
+        { "type": "password", "name": "cardcvv", "expect": "none" }
       ]
     },
     {

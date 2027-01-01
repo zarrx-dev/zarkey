@@ -14,6 +14,7 @@ import {
   ANSWER_NAME,
   CAPTCHA,
   CARD_CODE,
+  CARD_CODE_BESIDE_NUMBER,
   CARD_NUMBER,
   CARD_NUMBER_NEARBY,
   LOGIN_FIELD_HINTS,
@@ -67,6 +68,19 @@ export function marksUsername(el: HTMLInputElement): boolean {
   return autocompleteTokens(el).includes("username");
 }
 
+// Payment boxes around a box.
+
+/** Whether a card number box is in the same form, or, outside one, the page. */
+function besideCardNumber(el: HTMLInputElement): boolean {
+  return Array.from((el.form ?? document).querySelectorAll("input")).some(
+    (other) =>
+      other !== el &&
+      other.type !== "hidden" &&
+      (hasCardHint(other) ||
+        CARD_NUMBER_NEARBY.test(plainWords(`${other.name} ${other.id}`))),
+  );
+}
+
 // Masked boxes that are no password, when filling.
 
 /** Card codes, one digit of a PIN and the like are masked but not passwords. */
@@ -76,7 +90,11 @@ export function notPasswordWhenFilling(el: HTMLInputElement): boolean {
     hasCardHint(el) ||
     el.maxLength === 1 ||
     NOT_PASSWORD_NAME.test(names) ||
-    (ANSWER_NAME.test(names) && !PASSWORD_NAME.test(names))
+    (ANSWER_NAME.test(names) && !PASSWORD_NAME.test(names)) ||
+    // "securityCode" alone can be a password; a declared login box always is.
+    (CARD_CODE_BESIDE_NUMBER.test(names) &&
+      !autocompleteTokens(el).some((t) => LOGIN_FIELD_HINTS.includes(t)) &&
+      besideCardNumber(el))
   );
 }
 
@@ -149,14 +167,5 @@ export function isCardCodeNotOneTime(el: HTMLInputElement): boolean {
     return true;
   }
   // Many sites call a one-time code a security code too.
-  return (
-    SECURITY_CODE.test(said) &&
-    Array.from((el.form ?? document).querySelectorAll("input")).some(
-      (other) =>
-        other !== el &&
-        other.type !== "hidden" &&
-        (hasCardHint(other) ||
-          CARD_NUMBER_NEARBY.test(plainWords(`${other.name} ${other.id}`))),
-    )
-  );
+  return SECURITY_CODE.test(said) && besideCardNumber(el);
 }

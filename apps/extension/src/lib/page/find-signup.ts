@@ -40,14 +40,14 @@ function markedCurrent(el: HTMLInputElement): boolean {
   const labelledBy = (el.getAttribute("aria-labelledby") ?? "")
     .split(/\s+/)
     .map((id) => document.getElementById(id)?.textContent ?? "");
-  return [
+  return saysCurrentPassword([
     el.name,
     el.id,
-    el.placeholder,
-    el.getAttribute("aria-label") ?? "",
     ...labelsOf(el),
+    el.getAttribute("aria-label") ?? "",
     ...labelledBy,
-  ].some(saysCurrentPassword);
+    el.placeholder,
+  ]);
 }
 
 /** Only the form's own submit button and the page path count, never a link. */

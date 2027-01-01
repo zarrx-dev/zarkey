@@ -30,6 +30,7 @@
 - **mobile**: A card's hidden security code is no longer taken for a password, or the box before it for a username.
 - **mobile**: A hidden security answer or single PIN digit is no longer taken for a password or a sign-up.
 - **extension**: A box that only says "One-time password" or "One-time PIN" is found as a code box.
+- **extension**: More hidden card codes are left alone, and a new-password box whose hint mentions your current password still gets the new password.
 
 ## 0.3.1 - 2026-12-31
 

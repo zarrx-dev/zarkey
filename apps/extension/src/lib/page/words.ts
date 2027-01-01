@@ -40,13 +40,20 @@ export const LOGIN_FIELD_HINTS = [
 export const PASSWORD_NAME = /password|passwd|pwd/;
 /** A security answer. */
 export const ANSWER_NAME = /answer/;
+const SECRET = "password|passwd|passcode|pass|pwd|pw";
 /** "Current password", "old pwd", "password (current)". Takes plain words. */
-const SAYS_CURRENT =
-  /(current|existing|\bold) ?(account |login )?(password|passwd|passcode|pass|pwd|pw)|(password|passwd|passcode|pass|pwd|pw) ?(current|existing|old\b)/;
+const SAYS_CURRENT = new RegExp(
+  `(current|existing|\\bold) ?(account |login )?(${SECRET})|(${SECRET}) ?(current|existing|old\\b)`,
+);
+const SAYS_NEW = new RegExp(
+  `\\bnew ?(account |login )?(${SECRET})|(${SECRET}) ?new\\b`,
+);
 const NEW_WORD = /\bnew\b/;
 /** Masked boxes that are not passwords, when filling: card codes and ids. */
 export const NOT_PASSWORD_NAME =
-  /(?<![a-z])(cvv2?|cvc2?|csc|cvn|ccv|ssn|tin|card[ _-]?(security[ _-]?)?(code|number|num|no))(?![a-z])/;
+  /(?<![a-z])((card|cc)?(cvv2?|cvc2?)|csc|cvn|ccv|ssn|tin|card[ _-]?(security[ _-]?)?(code|number|num|no))(?![a-z])/;
+/** With a card number beside it, a masked box so named holds the card's code. */
+export const CARD_CODE_BESIDE_NUMBER = /cvv|cvc|security[^a-z0-9]*code/;
 
 // Payment, seen when saving.
 
@@ -160,12 +167,24 @@ export function wordingOf(text: string): string {
   );
 }
 
-/** "Current password", "old_pwd", "existingPassword", "password (current)". */
-export function saysCurrentPassword(text: string): boolean {
-  const words = splitCamel(text)
-    .toLowerCase()
-    .replace(/[^a-z]+/g, " ");
-  const match = SAYS_CURRENT.exec(words);
-  // "New password, not your current password" is the new field.
-  return match !== null && !NEW_WORD.test(words.slice(0, match.index));
+/**
+ * Whether a box's texts mean the current password: "Current password",
+ * "old_pwd", "password (current)". The first text that says current or new
+ * password decides, so give them from the most telling to the least.
+ */
+export function saysCurrentPassword(texts: string[]): boolean {
+  for (const text of texts) {
+    const words = splitCamel(text)
+      .toLowerCase()
+      .replace(/[^a-z]+/g, " ");
+    const current = SAYS_CURRENT.exec(words);
+    // "New password, not your current password" is the new field.
+    if (current) {
+      return !NEW_WORD.test(words.slice(0, current.index));
+    }
+    if (SAYS_NEW.test(words)) {
+      return false;
+    }
+  }
+  return false;
 }

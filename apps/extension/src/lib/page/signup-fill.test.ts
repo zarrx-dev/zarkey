@@ -343,6 +343,32 @@ describe("scanSignupForm on a change-password form", () => {
     expect(fillAll()).toEqual({ old: "", p: "new" });
   });
 
+  it.each([
+    `name="new_password"`,
+    `name="newPassword"`,
+    `aria-label="New password"`,
+  ])(
+    "fills a new field by %s whose hint says to differ from the current one",
+    (mark) => {
+      page(`<form>
+        <input type="password" id="old" name="current_password">
+        <input type="password" id="p" ${mark}
+          placeholder="Must differ from your current password">
+        <input type="password" id="c" name="confirm_password">
+      </form>`);
+      expect(fillAll()).toEqual({ old: "", p: "new", c: "new" });
+    },
+  );
+
+  it("keeps the current field whose hint mentions the new password", () => {
+    page(`<form>
+      <input type="password" id="old" name="old_password"
+        placeholder="Must be different from your new password">
+      <input type="password" id="p">
+    </form>`);
+    expect(fillAll()).toEqual({ old: "", p: "new" });
+  });
+
   it("treats the first of three unmarked fields as the current one", () => {
     page(`<form>
       <input type="password" id="a">
